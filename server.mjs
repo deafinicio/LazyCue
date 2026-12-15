@@ -1,0 +1,234 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { initialState, applyAction, liveState, timerRemaining, InputError, text } from './lib/state.mjs';
+import { ObsBridge } from './lib/obs.mjs';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const token = () => randomBytes(24).toString('base64url');
+const equal = (a, b) => {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const left = Buffer.from(a), right = Buffer.from(b);
+  return left.length === right.length && timingSafeEqual(left, right);
+};
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
+export function createOverlayServer({ dataDir = path.join(root, 'data'), port = Number(process.env.PORT || 3000), host = '0.0.0.0' } = {}) {
+  fs.mkdirSync(path.join(dataDir, 'assets'), { recursive: true });
+  const secretsPath = path.join(dataDir, 'secrets.json'), statePath = path.join(dataDir, 'state.json');
+  const secrets = fs.existsSync(secretsPath) ? JSON.parse(fs.readFileSync(secretsPath, 'utf8')) : { control: token(), overlay: token(), audience: token() };
+  if (!fs.existsSync(secretsPath)) fs.writeFileSync(secretsPath, JSON.stringify(secrets), { mode: 0o600 });
+  let state = initialState();
+  if (fs.existsSync(statePath)) {
+    const saved = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    if (saved.version !== 1 || !saved.live || !Array.isArray(saved.queue)) throw new Error('Непідтримуваний формат data/state.json');
+    state = saved;
+    // Restart is always safe: keep drafts/presets, but require an explicit take to air.
+    state = applyAction(state, { type: 'live.clear' });
+    state.live.timer.remainingMs = timerRemaining(state.live.timer);
+    state.live.timer.status = 'paused'; state.live.timer.endsAt = null;
+    state.polls.forEach(p => { if (p.status === 'open') p.status = 'closed'; });
+  }
+  let ballots = {};
+  const ballotsPath = path.join(dataDir, 'ballots.json');
+  if (fs.existsSync(ballotsPath)) ballots = JSON.parse(fs.readFileSync(ballotsPath, 'utf8'));
+  const sessions = new Map(), clients = new Set(), rate = new Map(), obs = new ObsBridge();
+  let interfaces = {};
+  try { interfaces = os.networkInterfaces(); } catch { /* Restricted environments may deny interface enumeration; localhost still works. */ }
+  const addresses = Object.values(interfaces).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address);
+  const hosts = new Set(['localhost', '127.0.0.1', '[::1]', os.hostname().toLowerCase(), ...addresses]);
+  const publicUrl = process.env.PUBLIC_URL ? new URL(process.env.PUBLIC_URL) : null;
+  if (publicUrl) {
+    if (publicUrl.protocol !== 'https:' || publicUrl.pathname !== '/') throw new Error('PUBLIC_URL має бути HTTPS-адресою без шляху');
+    hosts.add(publicUrl.hostname.toLowerCase());
+  }
+  function persist() {
+    fs.writeFileSync(statePath + '.tmp', JSON.stringify(state)); fs.renameSync(statePath + '.tmp', statePath);
+  }
+  function publicPoll() {
+    const poll = state.polls.find(p => p.id === state.activePollId);
+    if (!poll) return null;
+    return { id: poll.id, question: poll.question, status: poll.status, reveal: poll.reveal, options: poll.options.map(o => ({ id: o.id, label: o.label, ...(poll.reveal ? { votes: o.votes } : {}) })), total: poll.options.reduce((n, o) => n + o.votes, 0) };
+  }
+  function payload(kind) {
+    return { now: Date.now(), state: kind === 'overlay' ? liveState(state) : state };
+  }
+  function broadcast() {
+    for (const client of clients) {
+      if (!client.res.destroyed) client.res.write(`event: state\ndata: ${JSON.stringify(payload(client.kind))}\n\n`);
+    }
+  }
+  function dispatch(action) { state = applyAction(state, action); persist(); broadcast(); return state; }
+  function json(res, status, value) {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value));
+  }
+  function limit(key, max, windowMs) {
+    const now = Date.now(), item = rate.get(key);
+    if (!item || item.until < now) { rate.set(key, { until: now + windowMs, count: 1 }); return; }
+    if (++item.count > max) throw Object.assign(new Error('Забагато спроб. Зачекайте хвилину.'), { status: 429 });
+  }
+  function session(req) {
+    const id = req.headers.cookie?.split(';').map(x => x.trim()).find(x => x.startsWith('studio_session='))?.slice(15);
+    return id && (sessions.get(id) || 0) > Date.now();
+  }
+  async function body(req, max = 100000) {
+    if (!req.headers['content-type']?.startsWith('application/json')) throw new InputError('Потрібен JSON');
+    const chunks = []; let length = 0;
+    for await (const chunk of req) {
+      length += chunk.length;
+      if (length > max) throw Object.assign(new Error('Файл або запит завеликий'), { status: 413 });
+      chunks.push(chunk);
+    }
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new InputError('Неправильний JSON'); }
+  }
+  function meta(req) {
+    const p = server.address()?.port || port;
+    const base = `http://${req.headers.host}`;
+    const audienceBase = publicUrl?.origin || (addresses[0] ? `http://${addresses[0]}:${p}` : base);
+    return { base, lan: addresses.map(ip => `http://${ip}:${p}`), overlayUrl: `${base}/overlay?key=${secrets.overlay}`, audienceUrl: `${audienceBase}/vote?key=${secrets.audience}`, audiencePublic: !!publicUrl, operatorCode: secrets.control, obs: obs.status(), assetList: fs.readdirSync(path.join(dataDir, 'assets')).filter(n => /^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(n)).map(n => `/assets/${n}`) };
+  }
+  const server = http.createServer(async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
+    try {
+      const rawHost = req.headers.host || '';
+      const hostname = new URL(`http://${rawHost}`).hostname;
+      if (!hosts.has(hostname.toLowerCase())) return json(res, 403, { error: 'Неприпустима адреса сервера' });
+      const url = new URL(req.url, `http://${rawHost}`), route = url.pathname;
+      if (req.method === 'POST') {
+        if (req.headers.origin && ![`http://${rawHost}`, publicUrl?.origin].includes(req.headers.origin)) return json(res, 403, { error: 'Запит з іншого сайту заборонено' });
+      }
+      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.0.0' });
+      if (route === '/api/auth' && req.method === 'POST') {
+        limit(`login:${req.socket.remoteAddress}`, 12, 60000);
+        const input = await body(req);
+        if (!equal(input.token, secrets.control)) return json(res, 401, { error: 'Неправильний код оператора' });
+        const id = token(); sessions.set(id, Date.now() + 12 * 3600000);
+        res.setHeader('Set-Cookie', `studio_session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`);
+        return json(res, 200, { ok: true });
+      }
+      if (route === '/api/logout' && req.method === 'POST') {
+        res.setHeader('Set-Cookie', 'studio_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+        return json(res, 200, { ok: true });
+      }
+      if (route === '/api/overlay/events' || route === '/api/events') {
+        const isOverlay = route.includes('overlay');
+        if (isOverlay ? !equal(url.searchParams.get('key'), secrets.overlay) : !session(req)) return json(res, 401, { error: 'Потрібен доступ' });
+        if (clients.size >= 100) return json(res, 503, { error: 'Забагато панелей та оверлеїв' });
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
+        const client = { kind: isOverlay ? 'overlay' : 'control', res };
+        clients.add(client); res.write(`event: state\ndata: ${JSON.stringify(payload(client.kind))}\n\n`);
+        req.on('close', () => clients.delete(client)); return;
+      }
+      if (route === '/api/poll' || route === '/api/vote') {
+        if (!equal(url.searchParams.get('key'), secrets.audience)) return json(res, 401, { error: 'Посилання на голосування недійсне' });
+        if (req.method === 'GET' && route === '/api/poll') {
+          limit(`poll:${req.socket.remoteAddress}`, 3000, 60000);
+          return json(res, 200, { poll: publicPoll(), name: state.brand.name });
+        }
+        if (req.method === 'POST' && route === '/api/vote') {
+          limit(`vote:${req.socket.remoteAddress}`, 180, 60000);
+          const input = await body(req);
+          if (!/^[a-f0-9-]{36}$/i.test(input.voterId || '')) throw new InputError('Неправильний ідентифікатор браузера');
+          const poll = state.polls.find(p => p.id === input.pollId);
+          if (!poll || poll.status !== 'open' || poll.id !== state.activePollId) throw new InputError('Голосування закрите');
+          if (ballots[input.pollId]?.includes(input.voterId)) return json(res, 409, { error: 'Цей браузер уже проголосував' });
+          dispatch({ type: 'poll.vote', data: { pollId: input.pollId, optionId: input.optionId } });
+          ballots[input.pollId] ||= []; ballots[input.pollId].push(input.voterId);
+          fs.writeFileSync(ballotsPath + '.tmp', JSON.stringify(ballots)); fs.renameSync(ballotsPath + '.tmp', ballotsPath);
+          return json(res, 200, { ok: true });
+        }
+      }
+      if (route.startsWith('/api/')) {
+        if (!session(req)) return json(res, 401, { error: 'Увійдіть за кодом оператора' });
+        if (route === '/api/state' && req.method === 'GET') return json(res, 200, { ...payload('control'), meta: meta(req) });
+        if (route === '/api/action' && req.method === 'POST') {
+          limit(`action:${req.socket.remoteAddress}`, 240, 60000);
+          const action = await body(req);
+          if (action.type === 'poll.vote') throw new InputError('Голосуйте через сторінку учасника');
+          dispatch(action); return json(res, 200, payload('control'));
+        }
+        if (route === '/api/assets' && req.method === 'POST') {
+          const input = await body(req, 7200000);
+          if (typeof input.data !== 'string') throw new InputError('Оберіть зображення');
+          const match = input.data.match(/^data:image\/(png|jpeg|webp|gif);base64,([a-zA-Z0-9+/=]+)$/);
+          if (!match) throw new InputError('Підтримуються PNG, JPG, WebP та GIF. SVG не приймається.');
+          const bytes = Buffer.from(match[2], 'base64');
+          if (bytes.length > 5 * 1024 * 1024) throw new InputError('Максимум 5 МБ');
+          const type = match[1];
+          const valid = type === 'png' ? bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])) : type === 'jpeg' ? bytes[0] === 255 && bytes[1] === 216 : type === 'webp' ? bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' : /^GIF8[79]a$/.test(bytes.toString('ascii', 0, 6));
+          if (!valid) throw new InputError('Вміст файлу не відповідає формату зображення');
+          const assetDir = path.join(dataDir, 'assets');
+          if (fs.readdirSync(assetDir).length >= 100) throw new InputError('Ліміт бібліотеки: 100 зображень');
+          const name = `${randomUUID()}.${type === 'jpeg' ? 'jpg' : type}`;
+          fs.writeFileSync(path.join(assetDir, name), bytes);
+          return json(res, 200, { asset: `/assets/${name}` });
+        }
+        if (route === '/api/obs/connect' && req.method === 'POST') return json(res, 200, await obs.connect(await body(req)));
+        if (route === '/api/obs/disconnect' && req.method === 'POST') { obs.disconnect(); return json(res, 200, obs.status()); }
+        if (route === '/api/obs/inputs' && req.method === 'GET') return json(res, 200, await obs.request('GetInputList'));
+        if (route === '/api/obs/filters' && req.method === 'GET') return json(res, 200, await obs.request('GetSourceFilterList', { sourceName: text(url.searchParams.get('source'), 200) }));
+        if (route === '/api/obs/filter' && req.method === 'POST') {
+          const input = await body(req), sourceName = text(input.sourceName, 200), filterName = text(input.filterName, 200);
+          const { filters } = await obs.request('GetSourceFilterList', { sourceName });
+          const filter = filters.find(f => f.filterName === filterName);
+          if (!filter) throw new InputError('Фільтр не знайдено');
+          if (typeof input.enabled === 'boolean') await obs.request('SetSourceFilterEnabled', { sourceName, filterName, filterEnabled: input.enabled });
+          if (input.amount !== undefined) {
+            if (filter.filterKind !== 'clut_filter' || typeof input.amount !== 'number' || input.amount < 0 || input.amount > 1) throw new InputError('Інтенсивність доступна лише для Apply LUT: 0–100%');
+            await obs.request('SetSourceFilterSettings', { sourceName, filterName, filterSettings: { clut_amount: input.amount }, overlay: true });
+          }
+          return json(res, 200, { ok: true });
+        }
+        return json(res, 404, { error: 'Маршрут не знайдено' });
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Метод не підтримується' });
+      let file;
+      if (/^\/assets\/[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(route)) file = path.join(dataDir, route.slice(1));
+      else {
+        const routes = { '/': 'index.html', '/control': 'index.html', '/overlay': 'overlay.html', '/vote': 'vote.html' };
+        const name = routes[route] || route.slice(1);
+        if (!/^[a-zA-Z0-9_.-]+$/.test(name)) return json(res, 404, { error: 'Не знайдено' });
+        file = path.join(root, 'public', name);
+      }
+      if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return json(res, 404, { error: 'Не знайдено' });
+      res.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+      if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res);
+    } catch (error) {
+      if (!res.headersSent) json(res, error.status || (error instanceof InputError ? 400 : 500), { error: error instanceof InputError || error.status ? error.message : 'Помилка сервера або OBS. Перевірте підключення.' });
+      else res.end();
+      if (!(error instanceof InputError) && !error.status) console.error(error.message);
+    }
+  });
+  const heartbeat = setInterval(() => {
+    for (const c of clients) c.res.write(`event: clock\ndata: ${Date.now()}\n\n`);
+    for (const [key, value] of rate) if (value.until < Date.now()) rate.delete(key);
+    for (const [key, until] of sessions) if (until < Date.now()) sessions.delete(key);
+  }, 5000); heartbeat.unref();
+  return {
+    server, secrets, getState: () => structuredClone(state),
+    async start() { await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); }); return server.address(); },
+    async close() { clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
+    addresses
+  };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const app = createOverlayServer();
+  try {
+    const address = await app.start();
+    const local = `http://127.0.0.1:${address.port}`;
+    console.log(`\n  SPACE / OBS OVERLAY STUDIO\n\n  Панель: ${local}/control\n  Код оператора: ${app.secrets.control}\n  OBS Browser Source: ${local}/overlay?key=${app.secrets.overlay}\n\n  Оператор у мережі:\n${app.addresses.map(ip => `  http://${ip}:${address.port}/control`).join('\n')}\n\n  Не закривайте це вікно під час ефіру. Зупинка: Ctrl+C\n`);
+    if (process.argv.includes('--open')) {
+      const url = `${local}/control#token=${app.secrets.control}`;
+      const launch = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+      const child = spawn(...launch, { stdio: 'ignore' }); child.on('error', () => {}); child.unref();
+    }
+    const stop = () => app.close().then(() => process.exit());
+    process.on('SIGINT', stop); process.on('SIGTERM', stop);
+  } catch (error) { console.error(error.code === 'EADDRINUSE' ? 'Порт 3000 зайнятий. Закрийте інший екземпляр або задайте PORT.' : error.message); process.exitCode = 1; }
+}

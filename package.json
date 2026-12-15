@@ -1,0 +1,9 @@
+{
+  "name": "obs-weboverlay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Локальна режисерська панель та прозора графіка для OBS Studio",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node server.mjs --open", "test": "node --test test/*.test.mjs", "check": "node --check server.mjs && node --check public/app.js && node --check public/overlay.js && node --check public/vote.js" }
+}
