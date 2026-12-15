@@ -76,7 +76,7 @@ function actionLabel(type) { return ({'question.take':'Запитання пок
 function values(form) { return Object.fromEntries(new FormData(form)); }
 function onForm(id,handler) { const form=$(`#${id}`); if(form) form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('button[type=submit]');if(b)b.disabled=true;try{await handler(values(form),form);}catch(err){toast(err.message,true);}finally{if(b)b.disabled=false;}}; }
 function bindForms() {
-  onForm('question-form',async(d,f)=>{ if(!d.id)delete d.id;await act('question.save',d); f.reset(); f.elements.id.value='';$('#char-count').textContent='0';toast('Запитання додано в чергу'); });
+  onForm('question-form',async(d,f)=>{ if(!d.id)delete d.id;await act('question.save',d); f.reset(); f.elements.id.value='';$('#char-count').textContent='0';f.querySelector('button[type=submit]').innerHTML='Додати в чергу <span>＋</span>';toast('Запитання збережено в черзі'); });
   const q=$('#question-form textarea');if(q) q.oninput=()=>$('#char-count').textContent=q.value.length;
   onForm('title-form',async d=>{await act('title.take',d);toast('Титр показано');});
   if($('#save-speaker')) $('#save-speaker').onclick=()=>safe(async()=>{const f=$('#title-form');if(!f.reportValidity())return;await act('speaker.save',values(f));toast('Ведучого збережено');});
@@ -89,7 +89,7 @@ function bindForms() {
   onForm('poll-form',async(d,f)=>{await act('poll.create',{question:d.question,options:d.options.split('\n').map(s=>s.trim()).filter(Boolean)});f.reset();f.closest('details').open=false;toast('Голосування створено без показу в ефірі');});
   onForm('scene-form',async(d,f)=>{await act('scene.save',d);f.reset();toast('Композицію збережено');});
   onForm('slate-form',async(d,f)=>{await act('slate.set',{...d,countdown:f.elements.countdown.checked,visible:true});toast('Заставку показано');});
-  onForm('obs-form',async(d,f)=>{const r=await request('/api/obs/connect',{port:Number(d.port),password:d.password});f.elements.password.value='';meta.obs=r;$('#obs-state').textContent='OBS підключено';await loadObs();toast('OBS підключено');});
+  onForm('obs-form',async(d,f)=>{$('#obs-state').textContent='Підключення до OBS…';let r;try{r=await request('/api/obs/connect',{port:Number(d.port),password:d.password});}catch(error){$('#obs-state').textContent=error.message;throw error;}f.elements.password.value='';meta.obs=r;$('#obs-state').textContent='OBS підключено';await loadObs();toast('OBS підключено');});
   if($('#load-obs')) $('#load-obs').onclick=()=>safe(loadObs);
   if($('#disconnect-obs')) $('#disconnect-obs').onclick=()=>safe(async()=>{await request('/api/obs/disconnect',{});$('#obs-state').textContent='OBS відключено';$('#obs-filters').replaceChildren();});
   if($('#obs-source')) $('#obs-source').onchange=()=>safe(loadFilters);
