@@ -21,6 +21,7 @@ try {
   await page.locator('.queue-item').waitFor();
   assert.equal(app.getState().live.question,null);
   await page.locator('.queue-item [data-command="question.take"]').click();
+  await page.waitForFunction(()=>document.querySelector('#layer-count').textContent==='1 шар');
   const overlay=await context.newPage();overlay.on('pageerror',e=>errors.push(e.message));await overlay.goto(`${base}/overlay?key=${app.secrets.overlay}`);
   await overlay.locator('.question-text').waitFor();
   assert.match(await overlay.locator('.question-text').textContent(),/освітню сесію/);
@@ -46,12 +47,16 @@ try {
   await page.request.post(base+'/api/action',{data:{type:'question.save',data:{name:'<b>Олена</b>',text:'<img src=x onerror=alert(1)> Запитання'}}});
   const q=app.getState().queue[0];await page.request.post(base+'/api/action',{data:{type:'question.take',data:{id:q.id}}});await overlay.getByText('<img src=x onerror=alert(1)> Запитання',{exact:true}).waitFor();assert.equal(await overlay.locator('#question-layer img').count(),0);
   assert.equal(await overlay.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgba(0, 0, 0, 0)');
+  for(const old of app.getState().queue)await page.request.post(base+'/api/action',{data:{type:'question.delete',data:{id:old.id}}});
   await page.request.post(base+'/api/action',{data:{type:'question.save',data:{name:'Олена',text:'Як можна організувати освітню сесію в нашому закладі?'}}});
   await page.request.post(base+'/api/action',{data:{type:'question.take',data:{id:app.getState().queue[0].id}}});
   await page.request.post(base+'/api/action',{data:{type:'timer.set',data:{seconds:45,label:'Час на відповідь'}}});
   await page.locator('[data-tab=question]').click();
+  await page.waitForFunction(()=>document.querySelector('#layer-count').textContent==='2 шари');
+  await page.evaluate(()=>scrollTo(0,0));
   if(process.env.SCREENSHOT_DIR){fs.mkdirSync(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'studio-desktop.png'),fullPage:true});}
   await page.setViewportSize({width:390,height:844});await page.locator('[data-tab=timer]').click();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.evaluate(()=>scrollTo(0,0));
   if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'studio-mobile.png'),fullPage:true});
   assert.deepEqual(errors,[]);
   console.log('PASS: two operators, transparent overlay, live question/title, timer, style, poll + audience vote, scene, effects, slate, clear, XSS, mobile layout.');
