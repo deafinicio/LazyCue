@@ -1,5 +1,6 @@
 const key = new URLSearchParams(location.search).get('key');
 const stage = document.querySelector('#stage');
+if(new URLSearchParams(location.search).has('preview'))document.documentElement.classList.add('preview-mode');
 let state, offset = 0, effectId;
 const html = value => String(value ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
 const cache = new Map();
