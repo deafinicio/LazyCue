@@ -21,7 +21,7 @@ try {
   await page.locator('.queue-item').waitFor();
   assert.equal(app.getState().live.question,null);
   await page.locator('.queue-item [data-command="question.take"]').click();
-  const overlay=await context.newPage();await overlay.goto(`${base}/overlay?key=${app.secrets.overlay}`);
+  const overlay=await context.newPage();overlay.on('pageerror',e=>errors.push(e.message));await overlay.goto(`${base}/overlay?key=${app.secrets.overlay}`);
   await overlay.locator('.question-text').waitFor();
   assert.match(await overlay.locator('.question-text').textContent(),/освітню сесію/);
   const second=await browser.newContext(),operator=await second.newPage();
@@ -46,6 +46,9 @@ try {
   await page.request.post(base+'/api/action',{data:{type:'question.save',data:{name:'<b>Олена</b>',text:'<img src=x onerror=alert(1)> Запитання'}}});
   const q=app.getState().queue[0];await page.request.post(base+'/api/action',{data:{type:'question.take',data:{id:q.id}}});await overlay.getByText('<img src=x onerror=alert(1)> Запитання',{exact:true}).waitFor();assert.equal(await overlay.locator('#question-layer img').count(),0);
   assert.equal(await overlay.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgba(0, 0, 0, 0)');
+  await page.request.post(base+'/api/action',{data:{type:'question.save',data:{name:'Олена',text:'Як можна організувати освітню сесію в нашому закладі?'}}});
+  await page.request.post(base+'/api/action',{data:{type:'question.take',data:{id:app.getState().queue[0].id}}});
+  await page.request.post(base+'/api/action',{data:{type:'timer.set',data:{seconds:45,label:'Час на відповідь'}}});
   await page.locator('[data-tab=question]').click();
   if(process.env.SCREENSHOT_DIR){fs.mkdirSync(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'studio-desktop.png'),fullPage:true});}
   await page.setViewportSize({width:390,height:844});await page.locator('[data-tab=timer]').click();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

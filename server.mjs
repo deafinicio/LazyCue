@@ -112,6 +112,8 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
         return json(res, 200, { ok: true });
       }
       if (route === '/api/logout' && req.method === 'POST') {
+        const id = req.headers.cookie?.split(';').map(x => x.trim()).find(x => x.startsWith('studio_session='))?.slice(15);
+        if (id) sessions.delete(id);
         res.setHeader('Set-Cookie', 'studio_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
         return json(res, 200, { ok: true });
       }
