@@ -52,7 +52,7 @@ try {
   await page.request.post(base+'/api/action',{data:{type:'question.take',data:{id:app.getState().queue[0].id}}});
   await page.request.post(base+'/api/action',{data:{type:'timer.set',data:{seconds:45,label:'Час на відповідь'}}});
   await page.locator('[data-tab=question]').click();
-  await page.waitForFunction(()=>document.querySelector('#layer-count').textContent==='2 шари');
+  try{await page.waitForFunction(()=>document.querySelector('#layer-count').textContent==='2 шари',null,{timeout:8000});}catch(error){console.error('SYNC DIAGNOSTIC',JSON.stringify({serverRevision:app.getState().revision,serverLive:app.getState().live,panel:await page.locator('#live-summary').textContent(),panelRevision:await page.locator('#app').getAttribute('data-revision'),errors}));throw error;}
   await page.evaluate(()=>scrollTo(0,0));
   if(process.env.SCREENSHOT_DIR){fs.mkdirSync(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'studio-desktop.png'),fullPage:true});}
   await page.setViewportSize({width:390,height:844});await page.locator('[data-tab=timer]').click();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
