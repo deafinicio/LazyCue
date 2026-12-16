@@ -58,3 +58,47 @@
 .still :is(.waves,.orbits){animation:none}
 .still :is(.count-track>div,.timer-progress>div,.poll-bar){transition:none}
 
+
+/* Full-frame scenes */
+.slate{padding:0;isolation:isolate;overflow:hidden}
+.slate .caption{display:flex;flex-direction:column;align-items:center;flex:none;width:86%;z-index:1}
+.slate .caption>*{max-width:100%;flex:none}
+.slate>.cover,.slate>.scenery,.slate>.sky{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.cover{filter:brightness(calc(1 - var(--shade)))}
+[data-background=youtube] .slate{flex-direction:row;gap:3%}
+.slate>iframe{border:0;width:54%;aspect-ratio:16/9;flex:none}
+[data-background=youtube] .caption{width:37%}
+[data-background=youtube] .caption h1{font-size:56px}
+[data-background=youtube] .slate-time{font-size:100px}
+.on-slate[data-background=youtube] :is(#logo-layer,#effect-layer){display:none}
+[data-background=aurora] .slate{background:#041529}
+[data-background=aurora] .scenery i{position:absolute;inset:-30%;background:radial-gradient(ellipse 48% 16% at 50% 50%,transparent 34%,#00f5bb80 59%,#4283ff25 84%,transparent);animation:ribbon 17s ease-in-out infinite alternate;filter:blur(28px)}
+[data-background=aurora] .scenery i:nth-child(2){animation-delay:-12s;rotate:67deg;filter:hue-rotate(76deg) blur(48px)}
+[data-background=aurora] .scenery i:last-child{animation-delay:-6s;rotate:175deg;opacity:.55}
+@keyframes ribbon{from{transform:translate(-21%,-18%) rotate(-35deg) scale(1.45)}to{transform:translate(25%,29%) rotate(43deg) scale(1.9)}}
+[data-background=eclipse] .slate{background:radial-gradient(circle at 50% 50%,#160e28,#040318)}
+[data-background=eclipse] .scenery i:first-child{position:absolute;width:870px;height:870px;border-radius:50%;top:50%;left:50%;translate:-50% -50%;box-shadow:0 0 16px #ffd692,10px -7px 55px #ff8335,-40px 26px 170px #ac417d;background:#09091a;animation:turn 26s linear infinite}
+[data-background=mesh] .slate{background:linear-gradient(#070e24,#151e46 60%,#503092)}
+[data-background=mesh] .scenery{perspective:480px}
+[data-background=mesh] .scenery i:first-child{position:absolute;inset:40% -90% -80%;background:linear-gradient(90deg,#9883ff99 2px,transparent 2px),linear-gradient(#76cfff88 2px,transparent 2px);background-size:110px 110px;transform:rotateX(67deg);mask-image:linear-gradient(transparent,#fff);animation:glide 4s linear infinite}
+@keyframes glide{to{background-position:0 110px}}
+[data-background=dusk] .slate{background:linear-gradient(175deg,#23173c,#903f69 46%,#ff9358 78%,#482347)}
+[data-background=dusk] .scenery i{position:absolute;bottom:-35%;width:140%;height:62%;left:-30%;background:#160f30;border-radius:50%;rotate:8deg;animation:swell 12s ease-in-out infinite alternate}
+[data-background=dusk] .scenery i:first-child{background:#411a49;bottom:-31%;rotate:-10deg;animation-delay:-9s}
+[data-background=dusk] .scenery i:last-child{background:#0c1028;bottom:-44%;rotate:-4deg}
+@keyframes swell{to{transform:translate(20%,-8%)}}
+[data-background=stars] .slate{background:radial-gradient(ellipse at 85% 80%,#543b94,transparent 55%),radial-gradient(ellipse at 0 0,#144c84,transparent 65%),#070c23}
+.sky i{position:absolute;width:5px;height:5px;background:white;border-radius:100%;box-shadow:0 0 12px 3px #bbdfff;animation:twinkle 8s ease-in-out infinite alternate}
+@keyframes twinkle{from{transform:translateY(60px) scale(.4);opacity:.18}to{transform:translateY(-60px);opacity:.87}}
+.still :is(.sky,.scenery) i{animation-play-state:paused}
+.effect-pulse{inset:38px;border-width:12px;box-shadow:inset 0 0 90px var(--accent),0 0 32px var(--accent);animation-duration:2.3s}
+.effect-sweep{background:linear-gradient(110deg,transparent 24%,var(--edge) 42%,#ffffffaf 49%,var(--accent) 50%,transparent 62%);animation-duration:1.8s}
+#stage:not([data-layout=wide]) :is(.question,.lower-third){width:calc(100% - 2 * var(--margin));max-width:100%}
+#stage:not([data-layout=wide]) .slate h1{font-size:64px}
+#stage:not([data-layout=wide]) .slate>iframe{width:86%}
+#stage:not([data-layout=wide])[data-background=youtube] .slate{flex-direction:column}
+#stage:not([data-layout=wide])[data-background=youtube] .caption{width:86%;height:42%;justify-content:center}
+#stage:not([data-layout=wide]) .slate-time{font-size:114px}
+#stage[data-layout=portrait] .art{height:100%;width:180%;left:-40%}
+@keyframes confetti{to{transform:translate(var(--drift),2100px) rotate(var(--spin));opacity:.1}}
+

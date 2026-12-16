@@ -65,3 +65,17 @@ test('Manual poll counts are bounded and only active poll receives votes',()=>{
   s=applyAction(s,{type:'poll.close'});
   assert.throws(()=>applyAction(s,{type:'poll.vote',data:{pollId:poll.id,optionId}}));
 });
+
+test('Slate owns its deadline, validates media and preserves the corner timer',()=>{
+  let s=applyAction(initialState(),{type:'timer.take',data:{seconds:30}},100);
+  const data={visible:true,title:'Початок',countdown:true,seconds:600,background:'youtube',source:'https://youtu.be/abcdefghijk?t=3',loop:true};
+  s=applyAction(s,{type:'slate.set',data},500);
+  assert.equal(s.live.slate.endsAt,600500);
+  assert.equal(s.live.slate.source,'https://www.youtube.com/watch?v=abcdefghijk');
+  assert.equal(s.live.timer.endsAt,30100);
+  assert.throws(()=>applyAction(s,{type:'slate.set',data:{...data,source:'https://youtube.com.example.org/watch?v=abcdefghijk'}}));
+  assert.throws(()=>applyAction(s,{type:'output.set',data:{size:'-1x200'}}));
+  s=applyAction(s,{type:'slate.hide'});
+  assert.equal(s.live.slate.visible,false);
+  assert.equal(s.live.timer.visible,true);
+});

@@ -60,30 +60,81 @@ function styleStage(b){
   if(!moving())stage.getAnimations({subtree:true}).filter(a=>a.constructor.name==='Animation').forEach(a=>a.finish());
 }
 
-function fit() { stage.style.transform = `scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})`; }
+function fit(){
+  const [width,height]=(state?.output||'1920x1080').split('x').map(Number);
+  const layout=width===height?'square':width<height?'portrait':'wide';
+  const w=layout==='wide'?1920:1080,h=layout==='portrait'?1920:1080;
+  stage.dataset.layout=layout;
+  stage.dataset.output=width+'x'+height;
+  const scale=Math.min(innerWidth/w,innerHeight/h);
+  Object.assign(stage.style,{width:w+'px',height:h+'px',transform:'translate('+((innerWidth-w*scale)/2)+'px,'+((innerHeight-h*scale)/2)+'px) scale('+scale+')'});
+}
+function backdrop(s){
+  const source=html(s.source);
+  switch(s.background){
+    case 'image':return '<img class="cover" alt="" src="'+source+'">';
+    case 'video':return '<video class="cover" muted autoplay playsinline '+(s.loop?'loop':'')+' src="'+source+'"></video>';
+    case 'youtube':{
+      const id=new URL(s.source).searchParams.get('v');
+      if(!/^[\w-]{11}$/.test(id))return '';
+      return '<iframe title="YouTube" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media" src="https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&mute=1&playsinline=1'+(s.loop?'&loop=1&playlist='+id:'')+'"></iframe>';
+    }
+    case 'stars':return '<div class="sky">'+Array.from({length:90},(_,i)=>'<i style="left:'+((i*37)%101)+'%;top:'+((i*i*13)%103)+'%;animation-delay:-'+(i%16)+'s"></i>').join('')+'</div>';
+    case 'eclipse':case 'mesh':case 'aurora':case 'dusk':return '<div class="scenery"><i></i><i></i><i></i></div>';
+    default:return artworkSVG;
+  }
+}
+function slateView(s,b){
+  if(!s.visible)return '';
+  return '<div class="slate graphic" data-take="'+html(s.takeId)+'" style="--shade:'+((s.shade??45)/100)+'">'+backdrop(s)+
+    '<div class="caption">'+(b.name?'<div class="slate-brand">'+html(b.name)+'</div>':'')+'<h1>'+html(s.title)+'</h1><p>'+html(s.subtitle)+'</p>'+
+    (s.countdown?'<div class="slate-time" data-time></div><div class="count-track"><div data-progress></div></div>':'')+'</div></div>';
+}
+function drawClock(selector,remain,duration){
+  const node=stage.querySelector(selector);
+  if(!node)return;
+  const sec=Math.ceil(remain/1000),hours=Math.floor(sec/3600),minutes=Math.floor(sec/60)%60;
+  const label=(hours?hours+':':'')+String(minutes).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+  const time=node.querySelector('[data-time]');
+  if(time&&time.textContent!==label)time.textContent=label;
+  node.querySelector('[data-progress]')?.style.setProperty('width',Math.min(100,remain/duration*100)+'%');
+  node.classList.toggle('finished',remain<=0);
+}
+function tick(){
+  if(!state)return;
+  const {timer:t,slate:s}=state.live, now=Date.now()+offset;
+  const left=t.status==='running'?Math.max(0,t.endsAt-now):t.remainingMs;
+  drawClock('.timer-box',left,t.durationMs);
+  if(s.visible&&s.countdown)drawClock('.slate',s.endsAt?Math.max(0,s.endsAt-now):left,s.seconds*1000||t.durationMs);
+}
+
 addEventListener('resize', fit); fit();
 function render() {
   if (!state) return;
   const { live, brand, poll } = state;
   stage.className = `${brand.theme} ${brand.reducedMotion ? 'reduced' : ''} ${live.slate.visible ? 'on-slate' : ''}`;
   stage.style.setProperty('--accent', brand.accent); stage.style.setProperty('--margin', `${brand.margin}px`); stage.style.setProperty('--scale', brand.scale);
-  styleStage(brand);
+  fit();styleStage(brand);
+  stage.dataset.background=live.slate.background||brand.backdrop||'waves';
+  if(stage.dataset.layout!=='wide')stage.style.setProperty('--scale',Math.min(brand.scale,1));
   const q = live.question, t = live.title;
   paint('question-layer', q ? `<div class="question graphic ${q.text.length > 220 ? 'long' : ''}" data-take="${html(q.takeId)}"><div class="question-top"><span class="question-avatar">${html(q.name.slice(0,1))}</span><span class="question-person">${html(q.name)}</span><span class="question-tag">${html(q.tag)}</span></div><div class="question-text">${html(q.text)}</div></div>` : '');
   paint('title-layer', t ? `<div class="lower-third graphic ${q ? 'raised' : ''}" data-take="${html(t.takeId)}"><div class="person-name">${html(t.name)}</div><div class="person-role">${html(t.role)}</div></div>` : '');
-  if(q&&t)requestAnimationFrame(()=>{const question=document.querySelector('.question'),title=document.querySelector('.lower-third');if(question&&title)title.style.bottom=`${brand.margin+50+question.offsetHeight*brand.scale+24}px`;});
+  if(q&&t)requestAnimationFrame(()=>{const question=document.querySelector('.question'),title=document.querySelector('.lower-third');if(question&&title)title.style.bottom=`${brand.margin+50+question.offsetHeight*Number(stage.style.getPropertyValue("--scale"))+24}px`;});
   paint('timer-layer', live.timer.visible ? `<div class="timer-box graphic"><div class="timer-label">${html(live.timer.label)}</div><div class="timer-time" data-time></div><div class="timer-progress"><div data-progress></div></div></div>` : '');
   paint('logo-layer', live.logo.visible && live.logo.asset ? `<img class="logo graphic ${live.logo.position === 'top-right' ? 'right' : ''} ${live.logo.position === 'top-right' && live.timer.visible && !live.slate.visible ? 'timer-near' : ''}" src="${html(live.logo.asset)}" style="width:${live.logo.width}px" alt="Логотип">` : '');
   const ticker = live.ticker;
   paint('ticker-layer', ticker.visible && ticker.text ? `<div class="ticker graphic"><div class="ticker-label">ІНФОРМАЦІЯ</div><div class="ticker-window"><div class="ticker-text" style="--duration:${Math.max(8, ticker.text.length * 14 / ticker.speed)}s"><span>${html(ticker.text)}</span><span aria-hidden="true">${html(ticker.text)}</span></div></div></div>` : '');
   const total = poll?.options.reduce((s, o) => s + o.votes, 0) || 0;
   paint('poll-layer', poll ? `<div class="poll graphic"><div class="poll-eyebrow">${poll.status === 'open' ? 'ГОЛОСУВАННЯ ВІДКРИТО' : 'ГОЛОСУВАННЯ'}</div><div class="poll-question">${html(poll.question)}</div>${poll.options.map((o,i) => `<div class="poll-row"><div class="poll-option"><span>${String.fromCharCode(65+i)} · ${html(o.label)}</span>${poll.reveal ? `<strong>${total ? Math.round(o.votes / total * 100) : 0}%</strong>` : ''}</div>${poll.reveal ? `<div class="poll-track"><div class="poll-bar" style="width:${total ? o.votes/total*100 : 0}%"></div></div>` : ''}</div>`).join('')}<div class="poll-foot">${poll.reveal ? `Отримано відповідей: ${total}` : 'Посилання для відповіді — у чаті зустрічі'}</div></div>` : '');
-  paint('slate-layer', live.slate.visible ? `<div class="slate graphic">${artworkSVG}<div class="slate-brand">${html(brand.name)}</div><h1>${html(live.slate.title)}</h1><p>${html(live.slate.subtitle)}</p>${live.slate.countdown ? '<div class="slate-time" data-time></div><div class="count-track"><div data-progress></div></div>' : ''}</div>` : '');
-  const slate=stage.querySelector('.slate');
-  if(live.slate.visible && slate){
-    const heading=slate.querySelector('h1');
-    heading.style.fontSize='';
-    for(let size=74;size>=34 && slate.scrollHeight>1080;size-=4)heading.style.fontSize=size+'px';
+  paint('slate-layer',slateView(live.slate,brand));
+  tick();
+  const caption=stage.querySelector('.caption');
+  if(live.slate.visible&&caption){
+    caption.style.transform='';
+    const bounds=caption.parentElement;
+    const available=bounds.clientHeight*(live.slate.background==='youtube'&&stage.dataset.layout!=='wide'?.45:.87);
+    caption.style.transform='scale('+Math.min(1,available/caption.scrollHeight)+')';
   }
   if(!moving() && brand.reducedMotion)document.querySelector('#effect-layer').replaceChildren();
   const fx = live.effect;
@@ -94,7 +145,7 @@ function render() {
       if (fx.kind === 'confetti') {
         for (let i = 0; i < 45; i++) {
           const p = document.createElement('i'); p.className = 'confetto';
-          p.style.cssText = `left:${Math.random()*1920}px;--fall:${2.5+Math.random()*2}s;--delay:${Math.random()*.7}s;--drift:${Math.random()*400-200}px;--spin:${Math.random()*700-350}deg;background:${i%3 ? brand.accent : '#c9bbff'}`;
+          p.style.cssText = `left:${Math.random()*stage.clientWidth}px;--fall:${2.5+Math.random()*2}s;--delay:${Math.random()*.7}s;--drift:${Math.random()*400-200}px;--spin:${Math.random()*700-350}deg;background:${i%3 ? brand.accent : '#c9bbff'}`;
           layer.append(p);
         }
       } else if (['pulse','sweep'].includes(fx.kind)) { const el=document.createElement('div'); el.className=`effect-${fx.kind}`; layer.append(el); }
@@ -103,29 +154,14 @@ function render() {
   }
   tick();
 }
-function tick() {
-  if (!state) return;
-  const t = state.live.timer, remain = t.status === 'running' ? Math.max(0,t.endsAt-Date.now()-offset) : t.remainingMs;
-  const sec = Math.ceil(remain/1000), hours=Math.floor(sec/3600), minutes=Math.floor(sec/60)%60;
-  const label = `${hours ? `${hours}:` : ''}${String(minutes).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;
-  document.querySelectorAll('[data-time]').forEach(el => { if(el.textContent!==label)el.textContent = label; });
-  document.querySelectorAll('[data-progress]').forEach(el=>el.style.setProperty('width', `${Math.min(100, remain / t.durationMs * 100)}%`));
-  document.querySelector('.timer-box')?.classList.toggle('finished',remain <= 0);
-}
 media.addEventListener('change',()=>{if(state)render()});
 if(new URLSearchParams(location.search).has('proof') && window.parent!==window){
   addEventListener('message',e=>{
     if(e.origin!==location.origin||e.source!==parent||!e.data?.brand)return;
-    const {brand,kind}=e.data;
     cache.clear();
     for(const el of stage.children)el.replaceChildren();
-    state={brand,live:{
-      question:kind==='cards'?{name:'Марія',text:'Як створити власний стиль трансляції?',tag:'Запитання',takeId:'sample'}:null,
-      title:kind==='cards'?{name:'Андрій Коваль',role:'Ведучий',takeId:'sample'}:null,
-      timer:{visible:kind==='cards',status:'running',endsAt:Date.now()+178000,durationMs:300000,label:'До початку'},
-      slate:{visible:kind==='slate',title:'Невдовзі починаємо',subtitle:'Дякуємо, що ви з нами',countdown:true},
-      ticker:{},logo:{},effect:{}
-    },poll:kind==='poll'?{question:'Який формат вам до вподоби?',options:[{label:'Інтерв’ю',votes:36},{label:'Майстер-клас',votes:64}],reveal:true,status:'open'}:null};
+    effectId=undefined;
+    state=e.data;
     render();
   });
 }else if (key) {

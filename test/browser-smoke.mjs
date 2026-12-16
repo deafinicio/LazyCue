@@ -15,6 +15,9 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`${base}/control#token=${app.secrets.control}`);
   await page.locator('#app').waitFor({state:'visible'});
+  const proof=page.frameLocator('#proof-frame');
+  await proof.locator('.slate-time').waitFor({timeout:8000});
+  await page.locator('[data-tab=question]').click();
   await page.locator('#question-form [name=name]').fill('Олена');
   await page.locator('#question-form [name=text]').fill('Як можна організувати освітню сесію в нашому закладі?');
   await page.locator('#question-form button[type=submit]').click();
@@ -29,7 +32,7 @@ try {
   await operator.goto(`${base}/control`);await operator.locator('#login-form [name=token]').fill(app.secrets.control);await operator.locator('#login-form button').click();await operator.locator('#app').waitFor({state:'visible'});
   await operator.locator('[data-tab=speakers]').click();await operator.locator('#title-form [name=name]').fill('Олександр Бондар');await operator.locator('#title-form [name=role]').fill('Ведучий освітньої сесії');await operator.locator('#title-form button[type=submit]').click();
   await overlay.locator('.person-name').waitFor();assert.equal(await overlay.locator('.person-name').textContent(),'Олександр Бондар');
-  await page.locator('[data-tab=timer]').click();await page.locator('[data-seconds="60"]').click();await page.locator('[data-command="timer.start"]').click();await overlay.locator('[data-time]').waitFor();
+  await page.locator('[data-tab=timer]').click();await page.locator('[data-seconds="60"]').click();await page.locator('#timer-form button[type=submit]').click();await overlay.locator('[data-time]').waitFor();
   await page.locator('[data-command="timer.pause"]').click();
   await page.locator('[data-tab=graphics]').click();await page.locator('#brand-form [name=theme]').selectOption('light');await page.locator('#brand-form button[type=submit]').click();await overlay.locator('#stage.light').waitFor();
   await page.locator('#brand-form [name=theme]').selectOption('midnight');await page.locator('#brand-form button[type=submit]').click();
@@ -38,8 +41,8 @@ try {
   const audienceContext=await browser.newContext(),audience=await audienceContext.newPage();await audience.goto(`${base}/vote?key=${app.secrets.audience}`);await audience.locator('[data-option]').first().click();await audience.getByText('Дякуємо, вашу відповідь прийнято.').waitFor();
   await page.locator('[data-command="poll.reveal"]').click();await overlay.getByText('100%').waitFor();
   await page.locator('[data-tab=scenes]').click();await page.locator('#scene-form [name=name]').fill('Запитання аудиторії');await page.locator('#scene-form button[type=submit]').click();await page.locator('[data-command="scene.take"]').waitFor();
-  await page.locator('[data-tab=effects]').click();await page.locator('[data-command="effect.fire"]').first().click();await overlay.locator('.confetto').first().waitFor();
-  await page.locator('#slate-form [name=title]').fill('Невдовзі розпочинаємо');await page.locator('#slate-form button[type=submit]').click();await overlay.locator('.slate').waitFor();
+  await page.locator('[data-tab=effects]').click();await page.locator('#effect-form button').click();await overlay.locator('.confetto').first().waitFor();
+  await page.locator('[data-tab=slate]').click();await page.locator('#slate-form [name=title]').fill('Невдовзі розпочинаємо');await page.locator('#slate-form button[type=submit]').click();await overlay.locator('.slate').waitFor();
   await page.locator('[data-tab=obs]').click();assert.match(await page.locator('#editor').textContent(),/WebSocket/);
   await page.locator('[data-tab=connect]').click();assert.match(await page.locator('#editor').textContent(),/Browser/);
   await page.locator('#clear-live').click();await overlay.locator('.slate').waitFor({state:'detached'});assert.equal(await overlay.locator('.question').count(),0);

@@ -9,7 +9,7 @@ let memory;
 function seed() {
   let state=initialState();state.brand.name='Overlay Studio';
   state=applyAction(state,{type:'question.save',data:{name:'Глядач',text:'Як показати запитання поверх відео під час трансляції?'}});
-  state=applyAction(state,{type:'question.take',data:{id:state.queue[0].id}});
+  
   state=applyAction(state,{type:'speaker.save',data:{name:'Ведучий',role:'Прямий ефір'}});
   state=applyAction(state,{type:'poll.create',data:{question:'Що спробуємо наступним?',options:['Таймер','Титри','Анімації']}});
   return {state,assets:{},ballots:{}};
@@ -27,6 +27,7 @@ function write(data) {
 }
 function view(data,kind) {
   const state=kind==='overlay'?structuredClone(liveState(data.state)):structuredClone(data.state);
+  if(kind==='overlay'&&state.live.slate.background==='image')state.live.slate.source=data.assets[state.live.slate.source]||'';
   if(kind==='overlay'&&state.live.logo.asset)state.live.logo.asset=data.assets[state.live.logo.asset]||'';
   return {now:Date.now(),state};
 }
@@ -50,6 +51,7 @@ function pollForAudience(state){
 function uuid(){return crypto.randomUUID();}
 async function handle(url,input){
   const route=new URL(url,location.href).pathname,data=read();
+  if(route==='/api/proof-image')return data.assets[input.asset]||'';
   if(route==='/api/state')return {...view(data,'control'),meta:meta(data)};
   if(route==='/api/auth'||route==='/api/logout')return {ok:true};
   if(route==='/api/demo/reset') {const next=seed();next.state.revision=data.state.revision+1;write(next);return {ok:true};}

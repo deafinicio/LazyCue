@@ -36,7 +36,7 @@ for(const name of fs.readdirSync(path.join(root,'public'))){
   if(name==='vote.html')source=source.replace('Ваш голос','Ваш голос').replace('<main class="vote-page">','<main class="vote-page"><div class="demo-vote-notice">ДЕМО · відповіді видно лише у вкладках цього браузера</div>');
   write(name,source);
 }
-write('demo-state.js',neutral(read('lib/state.mjs')).replace("import { randomUUID } from 'node:crypto';","const randomUUID = () => crypto.randomUUID();"));
+write('demo-state.js',neutral(read('lib/state.mjs')).replace('../public/formats.js','./formats.js').replace("import { randomUUID } from 'node:crypto';","const randomUUID = () => crypto.randomUUID();"));
 write('demo-transport.js',read('scripts/demo-transport.js'));
 write('demo.css',`.demo-banner{display:flex;gap:18px;align-items:center;justify-content:space-between;border:1px solid #a9ef6933;background:#a9ef6909;padding:14px 18px;border-radius:10px;margin-bottom:24px}.demo-banner strong{font-size:12px;color:var(--accent)}.demo-banner p{font-size:11px;line-height:1.6;color:var(--muted);margin-top:4px;max-width:720px}.demo-banner button{font-size:11px;white-space:nowrap}.demo-download{display:block;font-size:12px;color:var(--accent);margin-top:18px}#logout{display:none}.demo-vote-notice{font-size:11px;color:var(--accent);border:1px solid var(--border);padding:12px;border-radius:9px;margin-bottom:24px}@media(max-width:650px){.demo-banner{align-items:start;flex-direction:column}}`);
 // vote.html uses its regular style sheet, so include the demo notice style there too.

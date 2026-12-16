@@ -6,3 +6,90 @@
 .proof button{color:#b9ef84;background:#263226;border:0;border-radius:8px;padding:8px;font-size:12px}
 .proof iframe{display:block;width:100%;min-width:0;aspect-ratio:16/9;border:none;border-radius:7px}
 .proof select{width:100%;min-width:0}
+
+/* Operator desk */
+.sidebar{overflow:auto;padding-top:19px}
+.sidebar .nav-label{margin:25px 0 10px}
+.sidebar-bottom{margin-top:auto}
+nav button{min-height:39px;padding:9px 12px;font-size:13px}
+nav button[data-tab=graphics]{margin-top:12px;border-top:1px solid var(--border)}
+main{padding:20px 30px}
+.topbar{height:48px}
+main .demo-banner{padding:8px 14px;margin-bottom:16px}
+main .demo-banner p{margin:0}
+.page-heading{margin-bottom:18px}
+.page-heading h1{font-size:26px}
+.page-heading p{font-size:13px;margin-top:4px}
+.monitors,.desk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.desk{margin-top:18px;align-items:start}
+.desk>section,.desk .card,.two>*,.desk form,.desk label{min-width:0}
+.desk :is(input,select,textarea){max-width:100%;min-width:0}
+.monitors .preview-card{min-width:0}
+.monitors .card-heading{font-size:11px;min-height:44px;padding:8px 14px;color:var(--muted)}
+.monitors .card-heading strong{font-size:11px;letter-spacing:1.1px}
+.monitors .preview-footer{min-height:40px;font-size:11px;padding:8px 14px;overflow-wrap:anywhere}
+.monitors .preview-footer button{white-space:nowrap}
+.monitors .preview-wrap{background:#090b0f}
+.rehearsal{border-color:#43c9ad88}
+.rehearsal .card-heading{background:#43c9ad0e}
+.rehearsal strong{color:#58e4c6}
+.light .rehearsal strong{color:#097561}
+.program.has-layers{border-color:#ff646eaf}
+.program.has-layers strong{color:var(--red)}
+.program.has-layers .card-heading{background:#ff646e0e}
+.monitors strong:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:8px}
+#replay{font-size:11px;padding:4px 9px;color:var(--text)}
+#live-clock{font-size:18px;font-variant-numeric:tabular-nums;margin-left:10px}
+.live-row{font-size:14px;overflow-wrap:anywhere}
+.live-row button{font-size:12px;color:var(--red);padding:8px 12px}
+#live-summary .note-box{margin:12px}
+.desk .queue-card{margin-top:16px}
+#editor{padding:16px 20px}
+.editor-heading{padding:14px 20px}
+.editor-heading h2{font-size:15px}
+#editor .chip-row{margin:9px 0}
+#editor .chip-row button{font-size:12px}
+#editor .primary{font-weight:650}
+#editor label{font-size:12px}
+#editor .hint,#output-note{font-size:12px}
+#editor .note-box{margin:10px 0}
+#editor :is(#photo,#movie){display:grid;gap:10px}
+#editor .two{grid-template-columns:repeat(2,minmax(0,1fr))}
+#editor #brand-form>.two:has([name=margin]){grid-template-columns:repeat(3,minmax(0,1fr))}
+#editor :is(#timer-form,#slate-form) input[type=number]{font-size:17px}
+@media(max-width:1100px){
+  .monitors,.desk{gap:12px}
+  main{padding:16px}
+  .monitors .card-heading{padding:8px;gap:5px;flex-wrap:wrap}
+  .monitors .card-heading span{font-size:10px}
+  .monitors .preview-footer{flex-wrap:wrap}
+}
+@media(max-width:900px){
+  .sidebar{position:sticky;top:0;width:100%;padding:6px 8px;overflow:hidden;border-bottom:1px solid var(--border)}
+  .sidebar :is(.brand,.nav-label,.sidebar-bottom){display:none}
+  .sidebar nav{margin:0;flex-direction:row;overflow:auto}
+  .sidebar nav button{flex:none;white-space:nowrap;margin:0;padding:8px 12px;font-size:12px;border:0}
+  .sidebar nav button span{display:block}
+  .sidebar nav svg{display:none}
+  .app-body{margin:0}
+  .page-heading p{max-width:none}
+  .desk{grid-template-columns:1fr}
+  #editor #brand-form>.two:has([name=margin]){grid-template-columns:1fr 1fr}
+}
+@media(max-width:650px){
+  .monitors{grid-template-columns:1fr}
+  .monitors .card-heading{min-height:36px;padding:6px 10px}
+  .monitors .preview-footer{min-height:30px;padding:5px 10px}
+  .page-heading{gap:8px}
+  .page-heading h1{font-size:22px}
+  .page-heading p{font-size:12px}
+  .topbar{height:38px}
+  main{padding:10px}
+  #editor{padding:14px}
+  main .demo-banner{flex-direction:row;gap:8px;align-items:center}
+  main .demo-banner p{display:none}
+  #slate-form>.two{grid-template-columns:1fr}
+  .monitors .card-heading strong{font-size:10px}
+  .preview-footer button{font-size:10px}
+}
+

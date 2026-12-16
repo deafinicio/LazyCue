@@ -93,7 +93,7 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; media-src 'self' https:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
     try {
       const rawHost = req.headers.host || '';
       const hostname = new URL(`http://${rawHost}`).hostname;
