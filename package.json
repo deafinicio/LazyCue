@@ -4,6 +4,13 @@
   "private": true,
   "description": "Локальна режисерська панель та прозора графіка для OBS Studio",
   "type": "module",
-  "engines": { "node": ">=22" },
-  "scripts": { "start": "node server.mjs --open", "test": "node --test test/*.test.mjs", "check": "node --check server.mjs && node --check public/app.js && node --check public/overlay.js && node --check public/vote.js" }
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs --open",
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check server.mjs && node --check public/app.js && node --check public/overlay.js && node --check public/vote.js",
+    "build:demo": "node scripts/build-demo.mjs"
+  }
 }

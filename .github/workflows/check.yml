@@ -20,6 +20,12 @@ jobs:
         run: node test/browser-smoke.mjs
         env:
           SCREENSHOT_DIR: test-results
+      - name: Build and test GitHub Pages preview
+        run: |
+          node scripts/build-demo.mjs
+          node test/pages-smoke.mjs
+        env:
+          SCREENSHOT_DIR: test-results
       - uses: actions/upload-artifact@v4
         if: always()
         with:
