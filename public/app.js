@@ -35,7 +35,9 @@ async function request(url, data, method) {
 function receive(message) {
   // HTTP command responses and SSE can arrive in a different order across two operators.
   if(state && message.state.revision < state.revision)return;
+  const updateImages=activeTab==='logo' && JSON.stringify(state?.live.images)!==JSON.stringify(message.state.live.images);
   state=message.state;offset=message.now-Date.now();dynamic();
+  if(updateImages && $('#logo-form'))rehearse();
 }
 async function act(type,data={}) { const message=await request('/api/action',{type,data}); receive(message); return message; }
 function empty(title,description,symbol='＋') { return `<div class="empty"><div class="empty-icon">${symbol}</div><strong>${title}</strong><p>${description}</p></div>`; }

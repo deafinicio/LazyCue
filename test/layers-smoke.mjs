@@ -79,6 +79,13 @@ try{
  await out.locator('.placed').nth(1).waitFor({state:'detached'});
  assert.equal(await out.locator('.placed').count(),1);
  assert.ok(await out.locator('.ticker').isVisible());
+ await proof.locator('.placed').nth(1).waitFor({state:'detached'});
+ await tab('effects');await take('effect');
+ await out.locator('.confetto').first().waitFor();
+ assert.equal(await out.locator('#effect-layer').getAttribute('data-transition'),'fade');
+ await page.click('[data-command="effect.fire"]');
+ await out.locator('.confetto').first().waitFor({state:'detached'});
+ assert.ok(await out.locator('.ticker').isVisible());
  assert.deepEqual(errors,[]);
  console.log('Layers, drag, resize, rotate, reset, fade, ticker, independent expiry OK');
 }finally{await browser.close();await app.close();fs.rmSync(dataDir,{recursive:true,force:true});}

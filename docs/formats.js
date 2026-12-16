@@ -1,4 +1,4 @@
-import { tr } from './locale.js?v=d60e03d5e185';
+import { tr } from './locale.js?v=d0a7ae792112';
 export const sizes=['1280x720','1920x1080','2560x1440','3840x2160','1080x1920','720x1280','1080x1080'];
 export const backgrounds={
   aurora:tr("Полярне сяйво"),waves:tr("Шовкові хвилі"),orbit:tr("Орбіти"),eclipse:tr("Затемнення"),mesh:tr("Світлова сітка"),

@@ -5,14 +5,15 @@ const stage = document.querySelector('#stage');
 if(new URLSearchParams(location.search).has('preview'))document.documentElement.classList.add('preview-mode');
 const lite=new URLSearchParams(location.search).has('lite');
 if(lite)document.documentElement.classList.add('lite');
-let state, offset = 0, effectId;
+let state, offset = 0, effectId, exitCue, clearCue;
 const html = value => String(value ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
 const cache = new Map();
 const media=matchMedia('(prefers-reduced-motion: reduce)');
 function moving(){return !media.matches && !state.brand.reducedMotion && state.brand.motion!=='none'}
-function animateCard(node,exit=false){
+function animateCard(node,exit=false,duration){
   if(!node || !moving())return;
-  const {motion,pace=640,anchor}=state.brand;
+  const {motion,anchor}=state.brand;
+  const pace=duration??state.brand.pace??640;
   node.dataset.transition=motion;
   if(motion==='fade'){
     const opacity=exit?Number(getComputedStyle(node).opacity):0;
@@ -353,10 +354,8 @@ function playCue(layer,fx,ms,age){
     node.querySelectorAll('b').forEach((b,i)=>run(b,[{opacity:0,transform:'scale(.65)'},{opacity:1,transform:'scale(1)',offset:.2},{opacity:1,offset:.75},{opacity:0,transform:'scale(1.12)'}],1000,i*1000));
   }else if(!marker){
     run(node.querySelector('i'),[{transform:'scaleX(1)'},{transform:'scaleX(0)'}],ms);
-    run(node.querySelector('.cue-copy'),[{opacity:0,transform:'translateX(-28px)'},{opacity:1,transform:'none'}],400,140,ease);
     node.querySelectorAll('.symbol span').forEach((el,i)=>run(el,[{opacity:0,translate:'0 0'},{opacity:1,offset:.24},{opacity:0,translate:'0 -135px'}],1050,260+i*48,ease));
   }
-  run(node,[{opacity:0,transform:marker?'none':'translateY(24px) scale(.94)'},{opacity:1,transform:'none',offset:Math.min(310/ms,.18),easing:'linear'},{opacity:1,transform:'none',offset:1-260/ms},{opacity:0,transform:'translateY(-10px)'}],ms);
 }
 if(inRehearsal)stage.addEventListener('pointerdown',event=>{
   if(!markers.includes(state?.live.effect.kind))return;
@@ -398,7 +397,21 @@ function render() {
   if(media.matches || brand.reducedMotion)document.querySelector('#effect-layer').replaceChildren();
   const fx = live.effect;
   if (fx.id !== effectId) {
-    effectId = fx.id; const layer = document.querySelector('#effect-layer'); layer.replaceChildren();
+    effectId = fx.id;
+    const layer = document.querySelector('#effect-layer');
+    clearTimeout(exitCue);
+    clearTimeout(clearCue);
+    const clear=()=>{
+      layer.replaceChildren();
+      layer.getAnimations().forEach(a=>a.cancel());
+    };
+    if(fx.kind==='none' && layer.childElementCount){
+      const leave=animateCard(layer,true);
+      if(leave)leave.onfinish=()=>{if(effectId===fx.id)clear()};
+      else clear();
+      return;
+    }
+    clear();
     const reduced = brand.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
     const ms=effectDuration(fx),age=Math.max(0,Date.now()+offset-fx.at);
     if (!reduced && age<ms) {
@@ -410,7 +423,11 @@ function render() {
         }
       } else if (['pulse','sweep'].includes(fx.kind)) { const el=document.createElement('div'); el.className=`effect-${fx.kind}`; layer.append(el); }
       else playCue(layer,fx,ms,age);
-      setTimeout(() => { if (effectId === fx.id) layer.replaceChildren(); }, ms-age);
+      // Keep the entry and exit within the effect's scheduled lifetime.
+      const duration=Math.min(brand.pace??640,(ms-age)/3);
+      animateCard(layer,false,duration);
+      exitCue=setTimeout(()=>animateCard(layer,true,duration),ms-age-duration);
+      clearCue=setTimeout(clear,ms-age);
     }
   }
   tick();
