@@ -32,3 +32,29 @@ export const effects={
 export const markers=['focus','arrow','line'];
 export function effectDuration(fx){return effects[fx.kind]?.[1]?(fx.duration||effects[fx.kind][1]):0}
 
+
+// Run on the server and in isolated Pages/OBS views, even if a control tab is closed.
+export function expireLayers(live, now) {
+  const {timer, slate}=live;
+  let changed=false;
+  if(timer.visible && timer.autoHide && timer.status==='running' && timer.endsAt<=now){
+    Object.assign(timer,{visible:false,status:'finished',remainingMs:0,endsAt:null});
+    changed=true;
+  }
+  if(slate.visible && slate.autoHide && slate.countdown && slate.endsAt && slate.endsAt<=now){
+    slate.visible=false;
+    changed=true;
+  }
+  return changed;
+}
+
+export function presetBox(name='top-right') {
+  const preset={
+    'top-right':[90,14,14,20], 'top-left':[10,14,14,20],
+    'bottom-right':[90,86,14,20], 'bottom-left':[10,86,14,20],
+    left:[26,50,44,82], right:[74,50,44,82], center:[50,50,76,80]
+  }[name];
+  const [x,y,width,height]=preset;
+  return {x,y,width,height,angle:0,fit:'contain'};
+}
+

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { upgradeBranding, initialState, applyAction, liveState, timerRemaining, InputError, text } from './lib/state.mjs';
+import { expireLayers } from './public/formats.js';
 import { ObsBridge } from './lib/obs.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -69,7 +70,23 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
       if (!client.res.destroyed) client.res.write(`event: state\ndata: ${JSON.stringify(payload(client.kind))}\n\n`);
     }
   }
-  function dispatch(action) { state = applyAction(state, action); persist(); broadcast(); return state; }
+  let deadline;
+  function scheduleExpiry(){
+    clearTimeout(deadline);
+    const {timer:t,slate:s}=state.live;
+    const next=Math.min(t.visible&&t.autoHide&&t.status==='running'?t.endsAt:Infinity,
+      s.visible&&s.autoHide&&s.countdown?s.endsAt:Infinity);
+    if(!Number.isFinite(next))return;
+    deadline=setTimeout(()=>{
+      if(expireLayers(state.live,Date.now())){
+        state.revision++;
+        persist();broadcast();
+      }
+      scheduleExpiry();
+    },Math.max(1,next-Date.now()));
+    deadline.unref();
+  }
+  function dispatch(action) { state = applyAction(state, action); persist(); scheduleExpiry();broadcast(); return state; }
   function json(res, status, value) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value));
   }
@@ -222,7 +239,7 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
   return {
     server, secrets, getState: () => structuredClone(state),
     async start() { await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); }); return server.address(); },
-    async close() { clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
+    async close() { clearTimeout(deadline);clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
     addresses,refreshAddresses
   };
 }

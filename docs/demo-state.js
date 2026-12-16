@@ -1,4 +1,4 @@
-import { sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=74219d5c32d1';
+import { expireLayers, sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=67cbbf188723';
 const randomUUID = () => crypto.randomUUID();
 
 export class InputError extends Error {}
@@ -20,8 +20,8 @@ export function initialState() {
   return {
     version: 1, brandingVersion: 1, revision: 0, output:'1920x1080',
     brand: { name: 'Overlazy', accent: '#a9ef69', theme: 'midnight', motion: 'wipe', design: 'prism', second: '#68b9ff', pace: 640, anchor: 'left', typeface: 'sans', backdrop: 'waves', reducedMotion: false, scale: 1, margin: 72 },
-    queue: [], speakers: [], scenes: [], polls: [], activePollId: null,
-    live: { question: null, title: null, timer: emptyTimer(), ticker: { visible: false, defaultText:true, text: 'Свої запитання залишайте в чаті', speed: 80 }, logo: { visible: false, asset: '', position: 'top-right', width: 150 }, pollVisible: false, effect: { kind: 'none', id: '', at: 0 }, slate: { visible: false, title: 'Невдовзі розпочинаємо', subtitle: 'Дякуємо, що ви з нами', countdown: false } },
+    tickers: [], queue: [], speakers: [], scenes: [], polls: [], activePollId: null,
+    live: { images: [], question: null, title: null, timer: emptyTimer(), ticker: { visible: false, defaultText:true, text: 'Свої запитання залишайте в чаті', speed: 80 }, logo: { visible: false, asset: '', position: 'top-right', width: 150 }, pollVisible: false, effect: { kind: 'none', id: '', at: 0 }, slate: { visible: false, title: 'Невдовзі розпочинаємо', subtitle: 'Дякуємо, що ви з нами', countdown: false } },
     history: []
   };
 }
@@ -56,6 +56,9 @@ function title(data) {
 export function applyAction(current, action, now = Date.now()) {
   if (!action || typeof action !== 'object') throw new InputError('Неправильна команда');
   const state = structuredClone(current), data = action.data || {};
+  state.live.images ??= [];
+  state.tickers ??= [];
+  expireLayers(state.live, now);
   switch (action.type) {
     case 'question.save': {
       const q = question(data);
@@ -78,7 +81,7 @@ export function applyAction(current, action, now = Date.now()) {
     case 'timer.take':
     case 'timer.set': {
       const seconds = num(data.seconds, 1, 86400);
-      state.live.timer = { ...emptyTimer(), defaultLabel:false, label: text(data.label || 'Час на відповідь', 80), durationMs: seconds * 1000, remainingMs: seconds * 1000, visible: true };
+      state.live.timer = { ...emptyTimer(), takeId:randomUUID(), autoHide:bool(data.autoHide??false), defaultLabel:false, label: text(data.label || 'Час на відповідь', 80), durationMs: seconds * 1000, remainingMs: seconds * 1000, visible: true };
       if(action.type==='timer.take')Object.assign(state.live.timer,{status:'running',endsAt:now+seconds*1000});
       break;
     }
@@ -90,6 +93,32 @@ export function applyAction(current, action, now = Date.now()) {
     case 'timer.pause': { const t = state.live.timer; t.remainingMs = timerRemaining(t, now); t.status = 'paused'; t.endsAt = null; break; }
     case 'timer.reset': { const t = state.live.timer; t.status = 'ready'; t.endsAt = null; t.remainingMs = t.durationMs; break; }
     case 'timer.visible': state.live.timer.visible = bool(data.visible); break;
+    case 'ticker.save': {
+      const name=text(data.name,80),body=text(data.text,800),speed=num(data.speed,20,200);
+      if(!name||!body)throw new InputError('Вкажіть назву й текст рядка');
+      if(state.tickers.length>=60)throw new InputError('Максимум 60 шаблонів');
+      state.tickers.unshift({id:randomUUID(),name,text:body,speed});break;
+    }
+    case 'ticker.delete': state.tickers=state.tickers.filter(t=>t.id!==data.id);break;
+    case 'ticker.take': {
+      const {text,speed}=mustFind(state.tickers,data.id);
+      state.live.ticker={visible:true,text,speed};break;
+    }
+    case 'ticker.hide': state.live.ticker.visible=false;break;
+    case 'image.take': {
+      const list=state.live.images;
+      const asset=mediaSource('image',text(data.asset,150));
+      if(!asset)throw new InputError('Оберіть завантажене зображення');
+      const image={asset,x:num(data.x,0,100),y:num(data.y,0,100),width:num(data.width,2,150),
+        height:num(data.height,2,150),angle:num(data.angle,-180,180),fit:choice(data.fit,['contain','fill'])};
+      if(data.id)Object.assign(mustFind(list,data.id),image);
+      else {
+        if(list.length>=12)throw new InputError('Максимум 12 зображень');
+        list.push({...image,id:randomUUID()});
+      }
+      break;
+    }
+    case 'image.hide': state.live.images=state.live.images.filter(i=>i.id!==data.id);break;
     case 'ticker.set': state.live.ticker = { visible: bool(data.visible), text: text(data.text, 800), speed: num(data.speed ?? 80, 20, 200) }; break;
     case 'logo.set': {
       const asset = text(data.asset || '', 150);
@@ -116,7 +145,9 @@ export function applyAction(current, action, now = Date.now()) {
       const seconds=num(data.seconds??300,1,86400);
       const layout=background==='youtube'?choice(data.layout??'side',['full','strip','side']):
         background==='video'?choice(data.layout??'cover',['cover','full']):'cover';
-      state.live.slate={layout,visible:bool(data.visible),title:text(data.title,120),subtitle:text(data.subtitle||'',180),
+      state.live.slate={layout,autoHide:bool(data.autoHide??false),
+        buildUp:bool(data.buildUp??false),buildSeconds:num(data.buildSeconds??10,1,86400),
+        buildStyle:choice(data.buildStyle??'pulse',['pulse','glow','both']),visible:bool(data.visible),title:text(data.title,120),subtitle:text(data.subtitle||'',180),
         countdown:layout!=='full'&&bool(data.countdown??false),seconds,endsAt:now+seconds*1000,background,source,
         loop:bool(data.loop??true),shade:num(data.shade??45,0,95),takeId:randomUUID()};
       break;
@@ -178,7 +209,7 @@ export function applyAction(current, action, now = Date.now()) {
     case 'scene.delete': state.scenes = state.scenes.filter(s => s.id !== data.id); break;
     case 'live.clear': {
       state.live.question = null; state.live.title = null; state.live.timer.visible = false;
-      state.live.ticker.visible = false; state.live.logo.visible = false; state.live.pollVisible = false;
+      state.live.images=[]; state.live.ticker.visible = false; state.live.logo.visible = false; state.live.pollVisible = false;
       state.live.slate.visible = false; state.live.effect = { kind: 'none', id: randomUUID(), at: now }; break;
     }
     default: throw new InputError('Невідома команда');

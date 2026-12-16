@@ -1,3 +1,4 @@
+import { expireLayers } from './formats.js';
 import { tr } from './locale.js';
 // Browser-only transport for the GitHub Pages preview. Never connects to OBS or /api.
 import { upgradeBranding, initialState, applyAction, liveState } from './demo-state.js';
@@ -24,11 +25,11 @@ function read() {
     }
     if(raw){
       const saved=JSON.parse(raw);
-      if(saved.state?.version===1){ upgradeBranding(saved.state);return saved; }
+      if(saved.state?.version===1){ upgradeBranding(saved.state);expireLayers(saved.state.live,Date.now());return saved; }
     }
   }
   catch { /* Private/restricted storage falls back to this tab's memory. */ }
-  return memory ||= seed();
+  memory ||= seed();expireLayers(memory.state.live,Date.now());return memory;
 }
 function write(data) {
   const json=JSON.stringify(data);
@@ -40,6 +41,7 @@ function view(data,kind) {
   const state=kind==='overlay'?structuredClone(liveState(data.state)):structuredClone(data.state);
   if(kind==='overlay'&&state.live.slate.background==='image')state.live.slate.source=data.assets[state.live.slate.source]||'';
   if(kind==='overlay'&&state.live.logo.asset)state.live.logo.asset=data.assets[state.live.logo.asset]||'';
+  if(kind==='overlay')for(const image of state.live.images||[])image.asset=data.assets[image.asset]||'';
   return {now:Date.now(),state};
 }
 function notify(){for(const stream of streams)stream.emit();}

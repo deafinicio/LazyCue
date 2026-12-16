@@ -75,7 +75,7 @@ class Studio : Form {
         Place(label,28,y,616,34);
     }
     void ActionButton(Button b,string title,int x,int y,int width,Action action,bool primary=false){
-        b.Text=title;b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;
+        b.TextAlign=ContentAlignment.MiddleCenter;b.Text=title;b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;
         b.BackColor=primary?lime:Color.FromArgb(47,57,71);
         b.ForeColor=primary?Color.FromArgb(16,22,28):ink;
         b.Click+=(s,e)=>action();Place(b,x,y,width,42);
@@ -102,12 +102,14 @@ class Studio : Form {
         Caption(new Label(),"OVERLAZY    /    WINDOWS",22,10,false);
         Caption(heading,"",49,20,true);
         Caption(status,"",102,12,true);
-        Caption(portCaption,"",146,10,false);
+        Caption(portCaption,"",140,10,false);
+        portCaption.Width=98;portCaption.Height=28;
         port.Minimum=1024;port.Maximum=65535;port.Value=3000;
         string config=Path.Combine(data,"port.txt");
         int saved;
         if(!smoke&&File.Exists(config)&&int.TryParse(File.ReadAllText(config),out saved)&&saved>=1024&&saved<=65535)port.Value=saved;
         Place(port,28,175,93,35);
+        heading.Width=455;
         ActionButton(start,"",138,165,153,()=>Run("start"));
         ActionButton(stop,"",302,165,154,()=>Run("stop"));
         ActionButton(restart,"",467,165,177,()=>Run("restart"));

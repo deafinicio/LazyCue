@@ -117,3 +117,21 @@ body:has(#recovery:not([hidden])) .desk{grid-template-columns:1fr}
 select.language{width:auto;max-width:145px;padding:5px 8px;height:32px;margin:0;color:var(--text);font-size:12px;background-color:var(--input);border:1px solid var(--border);border-radius:7px;cursor:pointer}
 .login-card .language,.vote-page .language{float:right;margin-bottom:10px}
 @media(max-width:480px){.breadcrumb{font-size:0}.breadcrumb span{display:none}.breadcrumb strong{font-size:11px}.topbar .language{max-width:120px}.topbar-right{gap:6px}}
+
+.image-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px}
+.ticker-preset{padding:14px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.ticker-preset p{color:var(--muted);font-size:13px;margin:6px 0 12px;white-space:pre-wrap}
+.ticker-preset .buttons{flex-wrap:wrap}
+#live-summary .edit-layer{color:var(--text)}
+#live-summary .section-label{padding:0 16px}
+#live-summary .live-row{border-bottom:1px solid var(--border);gap:6px}
+#live-summary .live-row button{font-size:12px;padding:7px 9px}
+#live-summary .live-row>span{min-width:0}
+#editor #final-options{display:grid;gap:14px}
+#editor [hidden],#reset-image[hidden]{display:none!important}
+#reset-image{color:var(--accent)}
+#nav{scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+#nav::-webkit-scrollbar{height:4px}
+@media(max-width:900px){.sidebar{height:auto;max-height:63px}.sidebar nav{padding-bottom:3px}.preview-card .card-heading{flex-wrap:wrap;height:auto}}
+@media(max-width:640px){.desk>section:last-child{grid-row:1}.live-row button{min-height:36px}.monitors .card-heading{row-gap:7px}.rehearsal .card-heading:has(#reset-image:not([hidden]))>span{display:none}}
+

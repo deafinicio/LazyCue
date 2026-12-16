@@ -16,6 +16,8 @@ jobs:
       - name: Install browser test tools (not needed by the app)
         run: npm install --no-save --package-lock=false playwright@1.58.2
       - run: npx playwright install --with-deps chromium
+      - name: Test live graphics and transforms
+        run: node test/layers-smoke.mjs
       - name: Test real browser workflows
         run: node test/browser-smoke.mjs
         env:
