@@ -39,6 +39,13 @@ function paint(id,markup){
   layer.innerHTML=markup;
   const node=layer.firstElementChild;
   if(!node)return;
+  const movie=node.querySelector('video');
+  if(movie){
+    movie.muted=true;
+    movie.addEventListener('error',()=>{
+      if(new URLSearchParams(location.search).has('proof'))parent.postMessage({mediaError:true},location.origin);
+    });
+  }
   if(id!=='poll-layer'||!old)animateCard(node);
   if(moving())node.querySelectorAll('.poll-bar').forEach((el,i)=>{
     el.animate([{width:bars[i]||'0%'},{width:el.style.width}],{duration:state.brand.pace||640,easing:'cubic-bezier(.2,.75,.2,1)'});
@@ -93,6 +100,13 @@ function slateView(s,b){
 function drawClock(selector,remain,duration){
   const node=stage.querySelector(selector);
   if(!node)return;
+  const movie=node.querySelector('video');
+  if(movie){
+    movie.muted=true;
+    movie.addEventListener('error',()=>{
+      if(new URLSearchParams(location.search).has('proof'))parent.postMessage({mediaError:true},location.origin);
+    });
+  }
   const sec=Math.ceil(remain/1000),hours=Math.floor(sec/3600),minutes=Math.floor(sec/60)%60;
   const label=(hours?hours+':':'')+String(minutes).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
   const time=node.querySelector('[data-time]');

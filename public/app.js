@@ -19,7 +19,7 @@ const tabs={
   obs:['OBS / LUT','Керування OBS','Фільтри обробляють відео всередині OBS.'],
   connect:['Підключення','Адреси та доступ','Підключення OBS, оператора й аудиторії.']
 };
-let proofSerial=0,previewDelay,lastSample;
+let proofSerial=0,previewDelay,lastSample,effectRefresh;
 let state, meta, activeTab='slate', events, offset=0, toastTimer, connected=false;
 function toast(message, error=false) { $('#toast').textContent=message; $('#toast').className=`toast show${error?' error':''}`; clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4000); }
 async function request(url, data, method) {
@@ -84,7 +84,11 @@ function slateData(f){
     shade:Number(d.shade),countdown:!!d.countdown,seconds:d.countdown?secondsOf(d):300};
 }
 
+function takeButton(form){
+  return form.querySelector('button[type=submit]')||$('#proof-footer button');
+}
 function nav(tab) {
+  $('#proof-footer button')?.remove();
   activeTab=tab;
   $('#nav').innerHTML=Object.entries(tabs).map(([id,[label]])=>`<button data-tab="${id}" class="${id===tab?'active':''}" title="${label}">${icon(id)}<span>${label}</span></button>`).join('');
   $('#breadcrumb').textContent=tabs[tab][0]; $('#page-title').textContent=tabs[tab][0];
@@ -92,8 +96,16 @@ function nav(tab) {
   $('#editor-title').textContent=tabs[tab][1]; $('#editor-subtitle').textContent=''; $('#editor-icon').innerHTML=icon(tab);
   $('.queue-card').hidden=tab!=='question';
   const views={slate:slatePanel,logo:logoPanel,ticker:tickerPanel,output:outputPanel,question:questionPanel,speakers:speakersPanel,timer:timerPanel,graphics:graphicsPanel,polls:pollsPanel,scenes:scenesPanel,effects:effectsPanel,obs:obsPanel,connect:connectPanel};
-  $('#editor').innerHTML=views[tab](); bindForms();panelDynamic();summary();rehearse();
-  $('#nav .active')?.scrollIntoView({block:'nearest',inline:'center'});
+  $('#editor').innerHTML=views[tab](); bindForms();panelDynamic();summary();
+  if(['slate','speakers','timer','logo','ticker','effects'].includes(tab)){
+    const form=$('#editor form'),button=takeButton(form);
+    button.setAttribute('form',form.id);
+    $('#proof-footer').append(button);
+  }
+  rehearse();
+  const active=$('#nav .active');
+  if(innerWidth<=900)$('#nav').scrollLeft=active.offsetLeft-40;
+  if(scrollY>100)window.scrollTo(0,0);
 }
 function questionPanel() { return `<form id="question-form"><input type="hidden" name="id"><label>Ім’я учасника<input name="name" maxlength="80" placeholder="Наприклад, Олена" value=""></label><label>Текст запитання<textarea name="text" required maxlength="600" placeholder="Скопіюйте запитання з чату Google Meet…"></textarea></label><div class="char-count"><span id="char-count">0</span> / 600</div><label>Підпис картки<input name="tag" value="Запитання аудиторії" maxlength="60"></label><div class="form-note"><span class="dot"></span> Збереження додає текст у чергу, без показу</div><button class="primary full" type="submit">Додати в чергу <span>＋</span></button></form><div class="hint">Оператор вибирає запитання, перевіряє текст і натискає «В ефір». Панель не читає чат Meet автоматично.</div>`; }
 function speakersPanel() { return `<form id="title-form"><label>Ім’я ведучого<input name="name" required maxlength="80" placeholder="Олександр Бондар"></label><label>Роль або посада<input name="role" maxlength="120" placeholder="Ведучий освітньої сесії"></label><button class="primary full" type="submit">В ефір · титр <span>↗</span></button><div class="buttons"><button type="button" id="save-speaker">Зберегти ведучого</button></div></form><div class="section-label">ВАШІ ВЕДУЧІ</div><div id="speakers-list"></div>`; }
@@ -134,7 +146,7 @@ function panelDynamic() {
 }
 function actionLabel(type) { return ({'question.take':'Запитання показано','question.save':'Запитання збережено','question.hide':'Запитання приховано','question.done':'Статус запитання змінено','title.take':'Титр показано','title.hide':'Титр приховано','live.clear':'Усю графіку приховано','scene.take':'Сцену застосовано','brand.set':'Оформлення змінено','effect.fire':'Ефект запущено','poll.adjust':'Голоси змінено вручну'})[type] || ({question:'Запитання',title:'Титр',timer:'Таймер',speaker:'Ведучі',logo:'Зображення',ticker:'Рядок',slate:'Заставка',poll:'Голосування',scene:'Сцена'})[type.split('.')[0]] || type; }
 function values(form) { return Object.fromEntries(new FormData(form)); }
-function onForm(id,handler) { const form=$(`#${id}`); if(form) form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('button[type=submit]');if(b)b.disabled=true;try{await handler(values(form),form);}catch(err){toast(err.message,true);}finally{if(b)b.disabled=false;}}; }
+function onForm(id,handler) { const form=$(`#${id}`); if(form) form.onsubmit=async e=>{e.preventDefault();const b=takeButton(form);if(b)b.disabled=true;try{await handler(values(form),form);}catch(err){toast(err.message,true);}finally{if(b)b.disabled=false;}}; }
 function bindForms() {
   onForm('question-form',async(d,f)=>{ if(!d.id)delete d.id;await act('question.save',d); f.reset(); rehearse(state.queue[0]); f.elements.id.value='';$('#char-count').textContent='0';f.querySelector('button[type=submit]').innerHTML='Додати в чергу <span>＋</span>';toast('Запитання збережено в черзі'); });
   const q=$('#question-form textarea');if(q) q.oninput=()=>$('#char-count').textContent=q.value.length;
@@ -172,6 +184,7 @@ document.addEventListener('click',e=>{
   const edit=e.target.closest('[data-edit-question]');if(edit){const q=state.queue.find(q=>q.id===edit.dataset.editQuestion);nav('question');const f=$('#question-form');for(const key of ['id','name','text','tag'])f.elements[key].value=q[key];$('#char-count').textContent=q.text.length;f.querySelector('button[type=submit]').innerHTML='Зберегти зміни';f.elements.text.focus();rehearse();return;}
   const seconds=e.target.closest('[data-seconds]');
   if(seconds){const f=seconds.closest('form');f.elements.minutes.value=Math.floor(Number(seconds.dataset.seconds)/60);f.elements.seconds.value=Number(seconds.dataset.seconds)%60;rehearse();}
+  if(e.target.dataset.proofQ||e.target.dataset.scene||e.target.dataset.speaker)showRehearsal();
   if(e.target.dataset.proofQ)rehearse(state.queue.find(q=>q.id===e.target.dataset.proofQ));
   if(e.target.dataset.scene)rehearse(state.scenes.find(q=>q.id===e.target.dataset.scene));
   if(e.target.dataset.speaker){
@@ -190,6 +203,16 @@ $('#clear-live').onclick=()=>safe(async()=>{await act('live.clear');toast('Ус�
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state&&!$('#app').hidden){e.preventDefault();$('#clear-live').click();}});
 $('#show-done').onchange=dynamic;
 $('#editor').addEventListener('input',draftChanged);
+$('#editor').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.matches('input')&&$('#proof-footer button')){e.preventDefault();rehearse();showRehearsal();}
+});
+$('#editor').addEventListener('change',e=>{
+  if(['background','kind','motion','size','design','sample'].includes(e.target.name))showRehearsal();
+});
+addEventListener('message',e=>{
+  if(e.origin===location.origin&&e.source===$('#proof-frame').contentWindow&&e.data?.mediaError)
+    $('#proof-status').textContent='Відео не завантажилось. Перевірте адресу й формат файлу.';
+});
 $('#replay').onclick=()=>rehearse(lastSample);
 $('#theme-toggle').onclick=()=>{document.body.classList.toggle('light');localStorage.setItem('space-theme',document.body.classList.contains('light')?'light':'dark');};
 if(localStorage.getItem('space-theme')==='light')document.body.classList.add('light');
@@ -201,7 +224,7 @@ $('#login-form').onsubmit=async e=>{e.preventDefault();try{await request('/api/a
 const initialToken=new URLSearchParams(location.hash.slice(1)).get('token');
 if(initialToken){history.replaceState(null,'',location.pathname);try{await request('/api/auth',{token:initialToken});await boot();}catch(error){$('#login-error').textContent=error.message;}}
 else{try{await boot();}catch{/* Login is shown by default. */}}
-setInterval(()=>{$('#clock').textContent=new Date().toLocaleTimeString('uk-UA');if(state&&$('#live-clock'))$('#live-clock').textContent=format(Math.max(0,state.live.slate.endsAt-Date.now()-offset));if(state&&$('#timer-big'))$('#timer-big').textContent=format(remaining());},200);
+setInterval(()=>{$('#clock').textContent=new Date().toLocaleTimeString('uk-UA');if(state&&$('#live-clock'))$('#live-clock').textContent=format(state.live.slate.endsAt?Math.max(0,state.live.slate.endsAt-Date.now()-offset):remaining());if(state&&$('#timer-big'))$('#timer-big').textContent=format(remaining());},200);
 
 
 function monitor(frame,size){
@@ -225,7 +248,7 @@ function setupDraft(){
     $('#movie').hidden=!['youtube','video'].includes(kind);
     $('#shade').hidden=!['image','video'].includes(kind);
     $('#movie-note').textContent=kind==='youtube'?'Програвач поруч із текстом. Якість автоматична. Потрібен дозвіл автора на вбудовування. Відео без звуку.':'Повноекранний фон без звуку. Якість залежить від файлу. Перевірте доступність відео в OBS.';
-    form.querySelector('[type=submit]').textContent=count?'В ефір · запустити відлік':'В ефір · показати заставку';
+    takeButton(form).textContent=count?'В ефір · запустити відлік':'В ефір · показати заставку';
   }
   if($('#effect-note')){
     const off=state.brand.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -234,7 +257,7 @@ function setupDraft(){
       pulse:'На краях кадру на 2 секунди засвітиться рамка.',
       sweep:'Діагональна смуга світла пройде крізь кадр за 1,8 секунди.'
     }[$('#effect-form').elements.kind.value]+' Натисніть «Повторити» над репетицією. Поява титрів і карток налаштовується в розділі «Оформлення».';
-    $('#effect-form button').disabled=off;
+    takeButton($('#effect-form')).disabled=off;
   }
   if($('#dimensions')){
     const [w,h]=$('#output-form').elements.size.value.split('x');
@@ -297,6 +320,9 @@ async function rehearse(sample){
   note.textContent=label;
   frame.contentWindow.postMessage({brand,live,output,poll},location.origin);
 }
+function showRehearsal(){
+  $('.rehearsal').scrollIntoView({block:'nearest'});
+}
 function draftChanged(){
   setupDraft();
   clearTimeout(previewDelay);
@@ -304,6 +330,8 @@ function draftChanged(){
 }
 function summary(){
   const {slate:s,question:q,title,timer,logo,ticker,pollVisible}=state.live;
+  const hidden=s.visible&&(['question','speakers','timer','ticker','polls'].includes(activeTab)||(s.background==='youtube'&&['effects','logo'].includes(activeTab)));
+  $('#output-note').classList.toggle('blocked',hidden);
   const layers=[
     q&&['Запитання · '+q.name,'question.hide',{}],
     title&&['Титр · '+title.name,'title.hide',{}],
@@ -313,15 +341,23 @@ function summary(){
     pollVisible&&['Голосування','poll.visible',{visible:false}]
   ].filter(Boolean);
   const visible=s.visible?[['Заставка','slate.hide',{}],...layers.filter(l=>l[1]==='logo.set'&&s.background!=='youtube')]:layers;
+  const fx=state.live.effect;
+  const until=fx.at+({confetti:4800,pulse:2300,sweep:1800}[fx.kind]||0)-Date.now()-offset;
+  const playing=until>0 && !state.brand.reducedMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches && !(s.visible&&s.background==='youtube');
+  clearTimeout(effectRefresh);
+  if(playing){
+    visible.push(['Ефект · '+({confetti:'конфеті',pulse:'рамка',sweep:'промінь'}[fx.kind]),'effect.fire',{kind:'none'}]);
+    effectRefresh=setTimeout(summary,until+30);
+  }
   const n=visible.length;
   $('#layer-count').textContent=n+' '+(n===1?'шар':n>1&&n<5?'шари':'шарів');
   $('#live-label').textContent=(meta.demo?'ДЕМО · ':'')+(n?'НА ВИХОДІ':'ВИХІД ПОРОЖНІЙ');
   $('.program').classList.toggle('has-layers',n>0);
   $('#resolution').textContent=dims(state.output||'1920x1080');
   monitor($('#preview'),state.output||'1920x1080');
-  $('#output-note').textContent=meta.demo?'Праворуч показано демовихід. Ваші зміни видно тільки у цьому браузері.':'Вихід показує графіку для OBS. Статус трансляції перевіряйте у програмі, яка веде ефір.';
+  $('#output-note').textContent=hidden?'Заставка перекриває цей елемент. Спочатку зніміть її з виходу.':meta.demo?'Другий монітор показує демовихід. Ваші зміни видно тільки у цьому браузері.':'Вихід показує графіку для OBS. Статус трансляції перевіряйте у програмі, яка веде ефір.';
   $('#live-summary').innerHTML=visible.map(([name,type,data])=>`<div class="live-row"><span>${escape(name)} ${type==='slate.hide'&&s.countdown?'<b id="live-clock"></b>':''}</span>${command(type,type==='slate.hide'?'Зняти заставку':'Зняти',data)}</div>`).join('')||'<div class="note-box">Оверлей прозорий. Підготуйте елемент і натисніть «В ефір».</div>';
   if(s.visible&&layers.length>n-1)$('#live-summary').insertAdjacentHTML('beforeend','<div class="note-box">За заставкою · '+layers.filter(l=>!visible.includes(l)).map(l=>escape(l[0])).join(', ')+'</div>');
   if($('#timer-controls'))$('#timer-controls').innerHTML=timer.visible?'<div class="buttons"><span id="timer-big"></span>'+command(timer.status==='running'?'timer.pause':'timer.start',timer.status==='running'?'Пауза':'Продовжити')+'</div>':'';
-  if($('#live-clock'))$('#live-clock').textContent=format(Math.max(0,s.endsAt-Date.now()-offset));
+  if($('#live-clock'))$('#live-clock').textContent=format(s.endsAt?Math.max(0,s.endsAt-Date.now()-offset):remaining());
 }

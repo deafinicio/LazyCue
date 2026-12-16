@@ -93,3 +93,15 @@ main .demo-banner p{margin:0}
   .preview-footer button{font-size:10px}
 }
 
+
+.monitors .preview-footer{min-height:52px}
+#proof-footer .primary{font-size:12px;width:auto;padding:8px 12px;max-width:100%;white-space:normal}
+#proof-footer span{flex:1;min-width:80px}
+#output-note.blocked{color:var(--red);font-weight:600}
+.rehearsal{scroll-margin-top:65px}
+@media(max-width:650px){
+  .monitors .preview-footer{min-height:32px}
+  #proof-footer .primary{font-size:11px}
+  #proof-footer span{font-size:10px}
+}
+
