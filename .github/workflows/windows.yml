@@ -25,14 +25,14 @@ jobs:
           Copy-Item (Get-Command node.exe).Source bundle/runtime/
           $version = node --version
           Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE" -OutFile bundle/runtime/LICENSE.txt
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /out:bundle/OverlayStudio.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll windows/Studio.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /out:.\bundle\OverlayStudio.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll .\windows\Studio.cs
           if ($LASTEXITCODE) { throw "Compilation failed" }
       - name: Build installer
         shell: pwsh
         run: |
           $compiler = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $compiler)) { choco install innosetup --yes --no-progress }
-          & $compiler /Qp windows/setup.iss
+          & $compiler /Qp .\windows\setup.iss
           if ($LASTEXITCODE) { throw "Installer build failed" }
       - name: Install, start, restart, stop and uninstall
         shell: pwsh
