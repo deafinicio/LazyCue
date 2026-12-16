@@ -1,0 +1,78 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['windows/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          architecture: x64
+      - name: Compile Windows manager and bundle Node.js
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory bundle/runtime,bundle/windows
+          Copy-Item lib,public,server.mjs,package.json -Destination bundle -Recurse
+          Copy-Item windows/host.mjs bundle/windows/
+          Copy-Item (Get-Command node.exe).Source bundle/runtime/
+          $version = node --version
+          Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE" -OutFile bundle/runtime/LICENSE.txt
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /out:bundle/OverlayStudio.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll windows/Studio.cs
+          if ($LASTEXITCODE) { throw "Compilation failed" }
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $compiler = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { choco install innosetup --yes --no-progress }
+          & $compiler /Qp windows/setup.iss
+          if ($LASTEXITCODE) { throw "Installer build failed" }
+      - name: Install, start, restart, stop and uninstall
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem dist/*.exe).FullName
+          $installDir = "$env:LOCALAPPDATA\Programs\Overlay Studio"
+          function Run-Checked($file, $options) {
+            $proc = Start-Process -FilePath $file -ArgumentList $options -PassThru
+            if (!$proc.WaitForExit(60000)) { throw "$file timed out" }
+            if ($proc.ExitCode -ne 0) {
+              if (Test-Path "$env:TEMP\studio-check.log") { Get-Content "$env:TEMP\studio-check.log" }
+              throw "$file failed: $($proc.ExitCode)"
+            }
+          }
+          Run-Checked $installer '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          Run-Checked "$installDir\OverlayStudio.exe" '--smoke'
+          Run-Checked "$installDir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          if (Test-Path "$installDir\OverlayStudio.exe") { throw "Uninstall failed" }
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
+          "$hash  $(Split-Path $installer -Leaf)" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup
+          path: dist/*
+          retention-days: 7
+  release:
+    needs: install
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-setup
+          path: dist
+      - name: Publish tested setup
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create v1.1.0 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Overlay Studio 1.1.0 · Windows x64" --notes "Завантажте OverlayStudio-Setup-1.1.0-x64.exe. Встановіть застосунок і відкрийте Overlay Studio. Сервер запускається автоматично. Node.js включено. Інсталятор без цифрового підпису."
+

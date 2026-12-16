@@ -36,15 +36,23 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
   const ballotsPath = path.join(dataDir, 'ballots.json');
   if (fs.existsSync(ballotsPath)) ballots = JSON.parse(fs.readFileSync(ballotsPath, 'utf8'));
   const sessions = new Map(), clients = new Set(), rate = new Map(), obs = new ObsBridge();
-  let interfaces = {};
-  try { interfaces = os.networkInterfaces(); } catch { /* Restricted environments may deny interface enumeration; localhost still works. */ }
-  const addresses = Object.values(interfaces).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address);
-  const hosts = new Set(['localhost', '127.0.0.1', '[::1]', os.hostname().toLowerCase(), ...addresses]);
+  const addresses=[];
+  const hosts=new Set();
   const publicUrl = process.env.PUBLIC_URL ? new URL(process.env.PUBLIC_URL) : null;
   if (publicUrl) {
     if (publicUrl.protocol !== 'https:' || publicUrl.pathname !== '/') throw new Error('PUBLIC_URL має бути HTTPS-адресою без шляху');
-    hosts.add(publicUrl.hostname.toLowerCase());
   }
+  function refreshAddresses(){
+    let interfaces={};
+    try { interfaces=os.networkInterfaces(); } catch {}
+    const ips=Object.values(interfaces).flat().filter(a=>a&&a.family==='IPv4'&&!a.internal).map(a=>a.address);
+    addresses.splice(0,addresses.length,...new Set(ips));
+    hosts.clear();
+    for(const host of ['localhost','127.0.0.1','[::1]',os.hostname().toLowerCase(),...addresses])hosts.add(host);
+    if(publicUrl)hosts.add(publicUrl.hostname.toLowerCase());
+    return addresses;
+  }
+  refreshAddresses();
   function persist() {
     fs.writeFileSync(statePath + '.tmp', JSON.stringify(state)); fs.renameSync(statePath + '.tmp', statePath);
   }
@@ -215,7 +223,7 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
     server, secrets, getState: () => structuredClone(state),
     async start() { await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); }); return server.address(); },
     async close() { clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
-    addresses
+    addresses,refreshAddresses
   };
 }
 
