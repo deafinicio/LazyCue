@@ -2,12 +2,15 @@ name: Windows installer
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, overlazy-1.3]
     paths: ['windows/**', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
   install:
+    permissions:
+      contents: read
+      id-token: write
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
@@ -20,13 +23,31 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory bundle/runtime,bundle/windows
-          Copy-Item lib,public,server.mjs,package.json -Destination bundle -Recurse
+          Copy-Item lib,public,server.mjs,package.json,LICENSE -Destination bundle -Recurse
           Copy-Item windows/host.mjs bundle/windows/
           Copy-Item (Get-Command node.exe).Source bundle/runtime/
           $version = node --version
           Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE" -OutFile bundle/runtime/LICENSE.txt
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /out:.\bundle\Overlazy.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll .\windows\Studio.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /win32icon:.\windows\overlazy.ico /out:.\bundle\Overlazy.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll .\windows\Studio.cs
           if ($LASTEXITCODE) { throw "Compilation failed" }
+      - name: Log in for optional Microsoft Artifact Signing
+        if: github.ref == 'refs/heads/main' && vars.OVERLAZY_SIGN == 'true'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign Windows manager
+        if: github.ref == 'refs/heads/main' && vars.OVERLAZY_SIGN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.SIGN_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGN_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGN_PROFILE }}
+          files: ${{ github.workspace }}\bundle\Overlazy.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
       - name: Build installer
         shell: pwsh
         run: |
@@ -34,6 +55,25 @@ jobs:
           if (!(Test-Path $compiler)) { choco install innosetup --yes --no-progress }
           & $compiler /Qp .\windows\setup.iss
           if ($LASTEXITCODE) { throw "Installer build failed" }
+      - name: Sign installer
+        if: github.ref == 'refs/heads/main' && vars.OVERLAZY_SIGN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.SIGN_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGN_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGN_PROFILE }}
+          files: ${{ github.workspace }}\dist\Overlazy-Setup-1.3.0-x64.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Verify both signatures and timestamps
+        if: github.ref == 'refs/heads/main' && vars.OVERLAZY_SIGN == 'true'
+        shell: pwsh
+        run: |
+          foreach ($file in @('bundle/Overlazy.exe','dist/Overlazy-Setup-1.3.0-x64.exe')) {
+            $signature = Get-AuthenticodeSignature $file
+            if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { throw "Invalid signature on $file" }
+          }
       - name: Install, start, restart, stop and uninstall
         shell: pwsh
         run: |
@@ -48,6 +88,7 @@ jobs:
             }
           }
           Run-Checked $installer '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          if (!(Test-Path "$installDir\LICENSE")) { throw "Missing GPL license" }
           Run-Checked "$installDir\Overlazy.exe" '--smoke'
           Run-Checked "$installDir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
           if (Test-Path "$installDir\Overlazy.exe") { throw "Uninstall failed" }
@@ -77,12 +118,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create v1.2.1 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Overlazy 1.2.1 · Live overlays for OBS Studio · Windows x64 · English / Українська" --notes-file windows/release-1.2.1.md --latest
-      - name: Update archived release pages with current Overlazy links
-        if: github.repository == 'deafinicio/Overlazy'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release edit v1.2.0 --title "Overlazy 1.2.0 · Windows x64 · Bilingual interface" --notes-file windows/release-1.2.0.md
-          gh release edit v1.1.0 --title "Overlazy 1.1.0 · Windows x64 · Original release" --notes-file windows/release-1.1.0.md
+          gh release create v1.3.0 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Overlazy 1.3.0 · Image layers, live tickers and countdowns · Windows x64" --notes-file windows/release-1.3.0.md --latest

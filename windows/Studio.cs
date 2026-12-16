@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Overlazy")]
 [assembly: System.Reflection.AssemblyTitle("Overlazy")]
 [assembly: System.Reflection.AssemblyDescription("Live overlay controls for OBS Studio")]
-[assembly: System.Reflection.AssemblyVersion("1.2.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
 
 class Studio : Form {
     readonly string root=AppDomain.CurrentDomain.BaseDirectory;
@@ -223,6 +223,8 @@ class Studio : Form {
     async Task Check(){
         try{
             start.PerformClick();await WaitReady();
+            if(portCaption.Bounds.IntersectsWith(start.Bounds)||portCaption.Bounds.IntersectsWith(port.Bounds))
+                throw new Exception("Port caption overlaps controls");
             var original=token;
             var pid=child.Id;
             language.SelectedIndex=1;

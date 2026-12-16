@@ -14,7 +14,15 @@ try{
   const api=page.request;
   await api.post(base+'/api/auth',{data:{token:app.secrets.control}});
   await page.goto(base+'/overlay?lang=en&key='+app.secrets.overlay);
-  await page.evaluate(()=>document.body.style.background='radial-gradient(ellipse at 78% 30%,#233943,#151b24 62%,#101319)');
+  await page.addStyleTag({content:`
+    #stage{background:radial-gradient(ellipse at 45% 46%,#374f52,#202936 58%,#10151b)}
+    #stage::before{content:"";position:absolute;inset:0;background:url('/icon.svg') center 31% / 245px no-repeat}
+    #stage .show-name{pointer-events:none;position:absolute;top:49%;width:100%;text-align:center;font-size:86px;letter-spacing:-5px;font-weight:800;color:#f2f7fa}
+  `});
+  await page.evaluate(()=>{
+    const title=document.createElement('div');title.textContent='Overlazy';title.className='show-name';
+    document.querySelector('#stage').prepend(title);
+  });
   const act=async(type,data={})=>{
     const result=await api.post(base+'/api/action',{data:{type,data}});
     if(!result.ok())throw Error(await result.text());
