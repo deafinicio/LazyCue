@@ -105,6 +105,27 @@ try{
   page.once('dialog',dialog=>dialog.accept());await page.locator('#demo-reset').click();await page.locator('#app').waitFor({state:'visible'});await page.locator('#slate-form').waitFor();await proof.locator('.slate-time').waitFor();
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   if(process.env.SCREENSHOT_DIR){fs.mkdirSync(process.env.SCREENSHOT_DIR,{recursive:true});await proof.locator('.slate').evaluate(async el=>Promise.all(el.getAnimations({subtree:true}).filter(a=>a.constructor.name==='Animation').map(a=>a.finished)));await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'pages-demo-mobile.png'),fullPage:true});await page.setViewportSize({width:1500,height:1050});await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'pages-demo-desktop.png'),fullPage:true});}
+  const phone=await browser.newContext({viewport:{width:375,height:812},deviceScaleFactor:3,isMobile:true,hasTouch:true});
+  const mobile=await phone.newPage();
+  mobile.on('pageerror',e=>errors.push(e.message));
+  await mobile.goto(base+'/docs/');
+  await mobile.frameLocator('#proof-frame').locator('.lite .slate-time').waitFor({timeout:6000});
+  await mobile.locator('button[form=slate-form]').click();
+  const output=mobile.frameLocator('#preview');
+  await output.locator('.lite .slate-time').waitFor({timeout:6000});
+  await mobile.reload();
+  await output.locator('.lite .slate-time').waitFor({timeout:6000});
+  assert.ok(await mobile.locator('#preview').evaluate(el=>el.offsetWidth<=480));
+  assert.equal(await output.locator('.scenery').count(),0);
+  await mobile.goto(base+'/docs/?safe=1');
+  await mobile.locator('[data-command="slate.hide"]').waitFor();
+  assert.equal(await mobile.locator('iframe[src]').count(),0);
+  await mobile.locator('[data-command="slate.hide"]').click();
+  await mobile.locator('[data-command="slate.hide"]').waitFor({state:'detached'});
+  await mobile.locator('#recovery a').click();
+  await mobile.frameLocator('#proof-frame').locator('.lite .slate-time').waitFor({timeout:6000});
+  assert.equal(await output.locator('.slate').count(),0);
+  await phone.close();
   assert.equal(apiRequests,0);assert.deepEqual(errors,[]);
   console.log('PASS Pages: project subpath, no login/API/server, questions, titles, timer, images, polls, vote tab, effects, persistence, isolated browsers, reset, mobile.');
   await context.close();

@@ -105,3 +105,9 @@ main .demo-banner p{margin:0}
   #proof-footer span{font-size:10px}
 }
 
+
+#recovery{padding:16px;border:1px solid var(--accent);margin:12px 0}
+#recovery p{margin:9px 0}
+#recovery a{color:var(--accent)}
+body:has(#recovery:not([hidden])) .desk>section:last-child{grid-row:1}
+body:has(#recovery:not([hidden])) .desk{grid-template-columns:1fr}

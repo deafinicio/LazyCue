@@ -20,6 +20,9 @@ const tabs={
   obs:['OBS / LUT','Керування OBS','Фільтри обробляють відео всередині OBS.'],
   connect:['Підключення','Адреси та доступ','Підключення OBS, оператора й аудиторії.']
 };
+const params=new URLSearchParams(location.search);
+const recovery=params.get('safe')==='1';
+const lite=params.has('lite')||matchMedia('(max-width: 900px), (pointer: coarse)').matches;
 let proofSerial=0,previewDelay,lastSample,effectRefresh;
 let state, meta, activeTab='slate', events, offset=0, toastTimer, connected=false;
 function toast(message, error=false) { $('#toast').textContent=message; $('#toast').className=`toast show${error?' error':''}`; clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4000); }
@@ -219,7 +222,18 @@ if(localStorage.getItem('space-theme')==='light')document.body.classList.add('li
 $('#open-overlay').onclick=()=>window.open(meta.overlayUrl,'_blank','noopener');
 $('#logout').onclick=()=>safe(async()=>{await request('/api/logout',{});events?.close();$('#app').hidden=true;$('#login').hidden=false;});
 function connection(ok){connected=ok;$('#connection-dot').className=`dot ${ok?'green':''}`;$('#connection-text').textContent=ok?'Демо у браузері':'Відновлення зв’язку…';$('#preview-status').textContent=ok?'Демо синхронізовано між вкладками':'Зв’язок втрачено';$('#app').classList.toggle('disconnected',!ok);}
-async function boot(){const data=await request('/api/state');state=data.state;meta=data.meta;offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;const proofURL=new URL(meta.overlayUrl);proofURL.search='?proof=1&preview=1';$('#proof-frame').onload=()=>rehearse();$('#proof-frame').src=proofURL.href;$('#preview').src=meta.overlayUrl+'&preview=1';nav(activeTab);dynamic();fitPreview();events?.close();events=new DemoEvents('/api/events');events.addEventListener('state',e=>{const d=JSON.parse(e.data);connection(true);receive(d);});events.addEventListener('clock',e=>{offset=Number(e.data)-Date.now();});events.onopen=()=>connection(true);events.onerror=()=>connection(false);}
+async function boot(){const data=await request('/api/state');state=data.state;meta=data.meta;offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;if(recovery){
+  $('.monitors').hidden=true;
+  $('#recovery').hidden=false;
+}else{
+  const proofURL=new URL(meta.overlayUrl);
+  const flags='&preview=1'+(lite?'&lite=1':'');
+  proofURL.search='?proof=1'+flags;
+  $('#proof-frame').onload=()=>rehearse();
+  $('#proof-frame').src=proofURL.href;
+  $('#preview').src=meta.overlayUrl+flags;
+}
+nav(activeTab);dynamic();fitPreview();events?.close();events=new DemoEvents('/api/events');events.addEventListener('state',e=>{const d=JSON.parse(e.data);connection(true);receive(d);});events.addEventListener('clock',e=>{offset=Number(e.data)-Date.now();});events.onopen=()=>connection(true);events.onerror=()=>connection(false);}
 $('#login-form').onsubmit=async e=>{e.preventDefault();try{await request('/api/auth',{token:values(e.target).token});await boot();}catch(error){$('#login-error').textContent=error.message;}};
 $('#demo-reset').onclick=async()=>{if(confirm('Скинути збережені дані демоверсії?')){await request('/api/demo/reset',{});location.reload();}};
 const initialToken=new URLSearchParams(location.hash.slice(1)).get('token');
@@ -229,7 +243,10 @@ setInterval(()=>{$('#clock').textContent=new Date().toLocaleTimeString('uk-UA');
 
 
 function monitor(frame,size){
-  const [w,h]=size.split('x').map(Number);
+  if(recovery)return;
+  const [width,height]=size.split('x').map(Number);
+  const ratio=Math.min(1,(lite?480:1280)/Math.max(width,height));
+  const w=Math.round(width*ratio),h=Math.round(height*ratio);
   const wrap=frame.parentElement;
   const scale=Math.min(wrap.clientWidth/w,wrap.clientHeight/h);
   Object.assign(frame.style,{width:w+'px',height:h+'px',left:'50%',top:'50%',transformOrigin:'0 0',transform:'scale('+scale+') translate(-50%,-50%)'});
@@ -246,7 +263,7 @@ function setupDraft(){
     const full=(kind==='youtube'&&field.youtubeLayout.value==='full')||(kind==='video'&&field.videoLayout.value==='full');
     const count=!full&&field.countdown.checked;
     $('#youtube-mode').hidden=kind!=='youtube';
-    $('#proof-frame').style.pointerEvents=kind==='youtube'?'auto':'';
+    $('#proof-frame').style.pointerEvents=kind==='youtube'||(lite&&kind==='video')?'auto':'';
     $('#video-mode').hidden=kind!=='video';
     $('#slate-copy').hidden=full;
     $('#slate-count').hidden=full;
@@ -288,6 +305,7 @@ async function rehearse(sample){
   let label='Зразок · '+tabs[activeTab][0];
   try{
     setupDraft();
+    if(recovery)return;
     const form=$('#editor form'),d=form?values(form):{};
     if(activeTab==='slate'){
       live.slate=slateData(form);
@@ -344,6 +362,7 @@ function draftChanged(){
 }
 function summary(){
   const {slate:s,question:q,title,timer,logo,ticker,pollVisible}=state.live;
+  if(recovery)$('#recovery-status').textContent=s.visible?'Заставка активна. Натисніть «Зняти заставку» у списку шарів.':'Заставка вимкнена. Можна повернутися до перегляду.';
   const hidden=s.visible&&(['question','speakers','timer','ticker','polls'].includes(activeTab)||((s.background==='youtube'||s.layout==='full')&&['effects','logo'].includes(activeTab)));
   $('#output-note').classList.toggle('blocked',hidden);
   const layers=[

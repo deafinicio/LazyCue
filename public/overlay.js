@@ -1,6 +1,8 @@
 const key = new URLSearchParams(location.search).get('key');
 const stage = document.querySelector('#stage');
 if(new URLSearchParams(location.search).has('preview'))document.documentElement.classList.add('preview-mode');
+const lite=new URLSearchParams(location.search).has('lite');
+if(lite)document.documentElement.classList.add('lite');
 let state, offset = 0, effectId;
 const html = value => String(value ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
 const cache = new Map();
@@ -87,10 +89,16 @@ function fit(){
   stage.dataset.layout=layout;
   stage.dataset.output=width+'x'+height;
   const scale=Math.min(innerWidth/w,innerHeight/h);
+  if(lite && CSS.supports('zoom','0.5')){
+    Object.assign(stage.style,{width:w+'px',height:h+'px',zoom:String(scale),transform:'none'});
+    return;
+  }
   Object.assign(stage.style,{width:w+'px',height:h+'px',transform:'translate('+((innerWidth-w*scale)/2)+'px,'+((innerHeight-h*scale)/2)+'px) scale('+scale+')'});
 }
 function backdrop(s){
   const source=html(s.source);
+  if(lite && ['aurora','mesh','dusk','stars','eclipse'].includes(s.background))return '';
+  if(lite && inRehearsal && s.background==='video')return '<video class="cover" muted playsinline preload="metadata" controls src="'+source+'"></video>';
   switch(s.background){
     case 'image':return '<img class="cover" alt="" src="'+source+'">';
     case 'video':return '<video class="cover" muted autoplay playsinline '+(s.loop?'loop':'')+' src="'+source+'"></video>';
@@ -141,7 +149,7 @@ function render() {
   stage.className = `${brand.theme} ${brand.reducedMotion ? 'reduced' : ''} ${live.slate.visible ? 'on-slate' : ''}`;
   stage.style.setProperty('--accent', brand.accent); stage.style.setProperty('--margin', `${brand.margin}px`); stage.style.setProperty('--scale', brand.scale);
   fit();styleStage(brand);
-  stage.classList.toggle('cinema-active',live.slate.visible&&live.slate.layout==='full');
+  stage.classList.toggle('cinema-active',!!live.slate.visible&&live.slate.layout==='full');
   stage.dataset.background=live.slate.background||brand.backdrop||'waves';
   if(stage.dataset.layout!=='wide')stage.style.setProperty('--scale',Math.min(brand.scale,1));
   const q = live.question, t = live.title;
@@ -199,4 +207,4 @@ if(new URLSearchParams(location.search).has('proof') && window.parent!==window){
   events.onopen = () => { document.documentElement.dataset.connection = 'connected'; };
   // Retain the last graphic on a temporary network interruption; reconnect gets latest state.
 } else document.documentElement.dataset.connection = 'missing-key';
-setInterval(tick,100);
+setInterval(tick,lite?250:100);

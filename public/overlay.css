@@ -72,10 +72,9 @@
 [data-background=youtube] .slate-time{font-size:100px}
 .on-slate[data-background=youtube] :is(#logo-layer,#effect-layer){display:none}
 [data-background=aurora] .slate{background:#041529}
-[data-background=aurora] .scenery i{position:absolute;inset:-30%;background:radial-gradient(ellipse 48% 16% at 50% 50%,transparent 34%,#00f5bb80 59%,#4283ff25 84%,transparent);animation:ribbon 17s ease-in-out infinite alternate;filter:blur(28px)}
-[data-background=aurora] .scenery i:nth-child(2){animation-delay:-12s;rotate:67deg;filter:hue-rotate(76deg) blur(48px)}
-[data-background=aurora] .scenery i:last-child{animation-delay:-6s;rotate:175deg;opacity:.55}
-@keyframes ribbon{from{transform:translate(-21%,-18%) rotate(-35deg) scale(1.45)}to{transform:translate(25%,29%) rotate(43deg) scale(1.9)}}
+[data-background=aurora] .scenery{background:radial-gradient(ellipse 56% 18% at 24% 10%,#1fe9b882,transparent),radial-gradient(ellipse 40% 46% at 90% 12%,#608bff77,transparent),radial-gradient(ellipse 74% 26% at 65% 88%,#28efba64,transparent),#041529;background-size:140% 145%;animation:ribbon 17s ease-in-out infinite alternate}
+@keyframes ribbon{from{background-position:0% 12%}to{background-position:95% 84%}}
+.still .scenery{animation:none}
 [data-background=eclipse] .slate{background:radial-gradient(circle at 50% 50%,#160e28,#040318)}
 [data-background=eclipse] .scenery i:first-child{position:absolute;width:870px;height:870px;border-radius:50%;top:50%;left:50%;translate:-50% -50%;box-shadow:0 0 16px #ffd692,10px -7px 55px #ff8335,-40px 26px 170px #ac417d;background:#09091a;animation:turn 26s linear infinite}
 [data-background=mesh] .slate{background:linear-gradient(#070e24,#151e46 60%,#503092)}
@@ -120,3 +119,9 @@
 #stage:not([data-layout=wide]) .band h1{font-size:33px}
 #stage:not([data-layout=wide]) .band .slate-time{font-size:64px}
 
+
+.lite [data-background=aurora] .slate{background:radial-gradient(ellipse at 0 0,#00766f,transparent 57%),radial-gradient(ellipse at 90% 110%,#235890,transparent 64%),#041529}
+.lite [data-background=eclipse] .slate{background:radial-gradient(circle closest-side,#09091a 71%,#ff9e67 73%,#612046 76%,#09091a 100%)}
+.lite [data-background=mesh] .slate{background:linear-gradient(90deg,#9883ff44 1px,transparent 1px),linear-gradient(#76cfff33 1px,transparent 1px),linear-gradient(#070e24,#151e46 60%,#503092);background-size:100px 100px,100px 100px,cover}
+.lite .art g{animation:none}
+.lite .slate video[controls]{pointer-events:auto}

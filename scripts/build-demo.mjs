@@ -13,6 +13,7 @@ for(const name of fs.readdirSync(path.join(root,'public'))){
   source=source.replaceAll('Відео ATEM додається безпосередньо в OBS','Попередній перегляд графіки без відеоджерел').replaceAll('Відеовходами продовжує керувати ATEM.','Ці композиції змінюють лише оверлей.').replaceAll('Графіку приховано. Відео ATEM продовжує йти в Meet.','Графіку приховано. Оберіть елемент для показу.');
   if(name.endsWith('.html'))source=source.replace(/((?:src|href)=['"])\/(?!\/)/g,'$1./').replace('href="./control"','href="./"');
   if(name.endsWith('.css'))source=source.replace(/url\(['"]\/shared\.css['"]\)/g,"url('./shared.css')");
+  if(name.endsWith('.html'))source=source.replace(/(src|href)="(\.\/[^"]+\.(?:js|css))"/g,'$1="$2?v=mobile2"');
   if(name==='index.html'){
     source=source.replace('<main>','<main><div class="demo-banner"><div><strong>Інтерактивна демоверсія</strong><p>Графіка й відповіді зберігаються лише у вашому браузері. Доступ до OBS та керування між комп’ютерами — у локальній версії.</p></div><button id="demo-reset">Скинути демо</button></div>');
     source=source.replace('ЛОКАЛЬНО','ДЕМО').replace('Копіювати URL OBS','Адреса демооверлею');
