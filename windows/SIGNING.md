@@ -1,0 +1,11 @@
+# Windows release signing
+
+Overlazy 1.3.0 is unsigned. Hashes detect mismatched downloads but do not authenticate the publisher. For a future release, the [installer workflow](../.github/workflows/windows.yml) supports [Microsoft Artifact Signing](https://github.com/Azure/artifact-signing-action) with GitHub OIDC.
+
+1. Check [service availability and onboarding requirements](https://learn.microsoft.com/azure/artifact-signing/). Complete identity validation and create a public trust certificate profile. This is a separate service and may involve charges.
+2. Configure an Azure workload identity for GitHub Actions. Restrict its federated credential to issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`, subject `repo:deafinicio/Overlazy:ref:refs/heads/main`. Assign the certificate profile signer role at the intended profile only. Protect changes to main and release workflows.
+3. Under GitHub Settings → Secrets and variables → Actions → Variables set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, the regional `SIGN_ENDPOINT`, signing account name `SIGN_ACCOUNT` and certificate profile name `SIGN_PROFILE`. No certificate file, private key or password belongs in this repository.
+4. Set `OVERLAZY_SIGN` to the exact string `true` before publishing the next version. Update the version in package.json, the installer script, release workflow paths, tag and bilingual release notes. Keep the existing unsigned release intact.
+5. The Windows job signs Overlazy.exe before packaging and the installer after packaging. Both must have valid Authenticode signatures and timestamps. Failure stops the release. The smoke test runs against the final installer and SHA-256 is calculated after signing.
+
+On a test PC run `Get-AuthenticodeSignature .\Overlazy-Setup-<version>-x64.exe | Format-List Status,SignerCertificate,TimeStamperCertificate` with the actual file name. Confirm the expected publisher and timestamp. [SmartScreen reputation](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) is separate from publisher verification.

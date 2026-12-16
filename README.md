@@ -1,3 +1,5 @@
+![Overlazy](brand/banner.png)
+
 # Overlazy · Live stream overlays for OBS Studio
 
 *Less work. More show.*
@@ -10,13 +12,23 @@ Overlazy is a free, local control panel for **OBS Studio overlays**. Start a cou
 
 Designed for live streams, webinars, video podcasts, interviews and online events. No account or subscription required. The interface is available in English and Ukrainian.
 
+![Overlazy countdown, lower third, viewer question, ticker and live results](brand/overlazy.gif)
+
 ## Try a countdown in your browser
 
 1. [Open the demo](https://deafinicio.github.io/Overlazy/?lang=en). Under **Starting screen**, choose a background, type a title and set the time.
 2. Check **Preview**. Only the operator sees this rehearsal. Select **Show · Start countdown** to send the screen to **Overlay output**.
-3. Select **Open output** to see the graphics in a separate tab. At zero the screen stays visible until you choose **Remove screen**. Use **Clear output** to hide all layers.
+3. Select **Open output** to see the graphics in a separate tab. For an automatic exit, select **Remove from output at zero** before starting. Otherwise the screen stays visible until you choose **Remove screen**.
 
 The interactive demo runs entirely in your browser. Try the editor, transitions, question queue, saved layouts, effects and a sample vote across tabs in the same browser profile. Demo content stays in that profile. **Use the local app for OBS, remote control over a LAN and voting from other devices.** OBS has its own browser profile.
+
+## Manage individual layers
+
+- **Remove one item.** Choose **Remove** next to a layer below the output on any tab. Remove a timer and the ticker keeps moving. Use **Behind the starting screen** to remove hidden graphics before they return. **Clear all** and Esc clear the entire output.
+- **Images.** Upload a photo, logo or QR code image. Pick a corner or a large left or right panel. Drag in Preview to position the image, pull a corner to resize and use the round handle to rotate. **↺ Reset** restores the default placement. Choose **Show · Image**, then **New image** to add another layer. Display up to 12 images. Keep the aspect ratio locked for QR codes.
+- **Ticker.** Enter text, set the speed, name your preset and select **Save template**. Keep up to 60 presets under **My tickers** and send any of them straight to the output.
+- **Countdowns.** Set automatic removal separately for the timer and starting screen. On the starting screen, enable **Countdown build-up** and choose the number of final seconds. The pulse, glow or both grow stronger as the countdown approaches zero.
+- **Design → Entrance and exit.** Select a shared transition and duration. Fade changes opacity only.
 
 ## What you can put on screen
 
@@ -61,5 +73,11 @@ On Windows you can also use `Start-Windows.cmd`. The source version keeps state,
 - YouTube controls playback availability and quality. For countdown digits directly over a moving background, use a direct MP4 or WebM URL. Check playback in OBS before the event.
 - If effects are missing, check **Reduce motion** in Design and your operating system.
 - Run `npm run check` and `npm test` for local checks. Regenerate the static demo with `npm run build:demo`. GitHub Actions also runs Chromium tests for the server and demo.
+
+## License and artwork
+
+Official Overlazy releases are free of charge. [GNU GPL version 3](LICENSE) (GPL-3.0-only) permits use, modification and sale of copies. If you distribute a derivative program, keep it under GPLv3 and provide corresponding source as required by the license. The bundled Node.js runtime includes its own license in `runtime/LICENSE.txt`.
+
+[Logo](public/icon.svg) · [Mascot](brand/mascot.svg) · [Banner](brand/banner.png) · [Windows icon](windows/overlazy.ico) · [Windows signing setup](windows/SIGNING.md)
 
 [OBS Browser Source guide](https://obsproject.com/kb/browser-source) · [Ukrainian guide](README.uk.md) · [All releases](https://github.com/deafinicio/Overlazy/releases)
