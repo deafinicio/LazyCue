@@ -131,7 +131,13 @@ try{
   const phone=await browser.newContext({viewport:{width:375,height:812},deviceScaleFactor:3,isMobile:true,hasTouch:true});
   const mobile=await phone.newPage();
   mobile.on('pageerror',e=>errors.push(e.message));
+  // An old, unversioned iframe would silently render only the original effects.
+  await mobile.route('**/overlay.html*',route=>new URL(route.request().url()).searchParams.has('v')?route.continue():route.fulfill({contentType:'text/html',body:'Old overlay'}));
   await mobile.goto(base+'/docs/');
+  await mobile.locator('#preview[src]').waitFor({state:'attached'});
+  const release=await mobile.evaluate(()=>new URL(document.querySelector('script[type=module]').src).searchParams.get('v'));
+  assert.ok(release);
+  for(const id of ['#preview','#proof-frame'])assert.equal(new URL(await mobile.locator(id).getAttribute('src')).searchParams.get('v'),release);
   await mobile.frameLocator('#proof-frame').locator('.lite .slate-time').waitFor({timeout:6000});
   await mobile.locator('button[form=slate-form]').click();
   const output=mobile.frameLocator('#preview');

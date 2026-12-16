@@ -1,4 +1,4 @@
-import { sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=cues1';
+import { sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=c3966890c04a';
 const randomUUID = () => crypto.randomUUID();
 
 export class InputError extends Error {}

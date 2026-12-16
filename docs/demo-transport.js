@@ -1,5 +1,5 @@
 // Browser-only transport for the GitHub Pages preview. Never connects to OBS or /api.
-import { initialState, applyAction, liveState } from './demo-state.js?v=cues1';
+import { initialState, applyAction, liveState } from './demo-state.js?v=c3966890c04a';
 
 const base = new URL('./', import.meta.url);
 const storageKey = `obs-overlay-demo-v1:${base.pathname}`;
@@ -43,7 +43,7 @@ export class DemoEvents extends EventTarget {
   emit(){if(streams.has(this))this.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(view(read(),this.kind))}));}
   close(){streams.delete(this);clearInterval(this.timer);}
 }
-function meta(data){return {demo:true,base:base.href,lan:[],overlayUrl:new URL('overlay.html?key=demo',base).href,audienceUrl:new URL('vote.html?key=demo',base).href,audiencePublic:false,operatorCode:'',obs:{connected:false,error:''},assetList:Object.keys(data.assets)};}
+function meta(data){return {demo:true,base:base.href,lan:[],overlayUrl:new URL('overlay.html?key=demo&v=c3966890c04a',base).href,audienceUrl:new URL('vote.html?key=demo&v=c3966890c04a',base).href,audiencePublic:false,operatorCode:'',obs:{connected:false,error:''},assetList:Object.keys(data.assets)};}
 function pollForAudience(state){
   const p=state.polls.find(p=>p.id===state.activePollId);if(!p)return null;
   return {...p,options:p.options.map(o=>({id:o.id,label:o.label,...(p.reveal?{votes:o.votes}:{})})),total:p.options.reduce((n,o)=>n+o.votes,0)};

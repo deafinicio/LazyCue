@@ -1,5 +1,5 @@
-import {demoRequest,DemoEvents} from './demo-transport.js?v=cues1';
-import { sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=cues1';
+import {demoRequest,DemoEvents} from './demo-transport.js?v=c3966890c04a';
+import { sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=c3966890c04a';
 const $ = s => document.querySelector(s);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
 const paths = { question:'M5 5h14v10H9l-4 4V5zm4 4h6m-6 3h4', speakers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m10-13a3 3 0 1 1-6 0 3 3 0 0 1 6 0m4 6a4 4 0 0 1 4 4v3', timer:'M12 8v5l3 2M9 2h6m3 3 2 2M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0', graphics:'M3 4h18v16H3V4zm0 11 5-5 5 5 4-3 4 4M15 8h.01', polls:'M4 20V11h4v9m3 0V4h4v16m3 0v-6h4v6', scenes:'M3 4h18v12H3zM7 20h10m-5-4v4', effects:'m12 2 2.8 6.2L22 11l-7.2 2.8L12 21l-2.8-7.2L2 11l7.2-2.8L12 2z', obs:'M4 4h16v12H4zM8 20h8m-4-4v4m-4-9 3 3 5-6', connect:'M8 8 4 12l4 4m8-8 4 4-4 4m-3-11-2 22' };
@@ -251,6 +251,7 @@ $('#editor').addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.matches('input')&&$('#proof-footer button')){e.preventDefault();rehearse();showRehearsal();}
 });
 $('#editor').addEventListener('change',e=>{
+  if(e.target.name==='kind')draftChanged();
   if(['background','kind','motion','size','design','sample','youtubeLayout','videoLayout'].includes(e.target.name))showRehearsal();
 });
 addEventListener('message',e=>{
@@ -269,7 +270,9 @@ async function boot(){const data=await request('/api/state');state=data.state;me
 }else{
   const proofURL=new URL(meta.overlayUrl);
   const flags='&preview=1'+(lite?'&lite=1':'');
-  proofURL.search='?proof=1'+flags;
+  proofURL.searchParams.delete('key');
+  proofURL.searchParams.set('proof','1');
+  proofURL.search+=flags;
   $('#proof-frame').onload=()=>rehearse();
   $('#proof-frame').src=proofURL.href;
   $('#preview').src=meta.overlayUrl+flags;

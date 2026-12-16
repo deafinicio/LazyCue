@@ -1,5 +1,5 @@
-import {DemoEvents} from './demo-transport.js?v=cues1';
-import {effects,markers,effectDuration} from './formats.js?v=cues1';
+import {DemoEvents} from './demo-transport.js?v=c3966890c04a';
+import {effects,markers,effectDuration} from './formats.js?v=c3966890c04a';
 const key = new URLSearchParams(location.search).get('key');
 const stage = document.querySelector('#stage');
 if(new URLSearchParams(location.search).has('preview'))document.documentElement.classList.add('preview-mode');
@@ -186,6 +186,23 @@ function playCue(layer,fx,ms,age){
     }
   }
   layer.append(node);
+  if(lite){
+    // Keep the first frame readable even when WebKit delays an iframe animation.
+    node.classList.add('mobile-cue');
+    node.style.setProperty('--hold',(ms-age)+'ms');
+    if(kind==='countdown'){
+      const numeral=node.querySelector('b');
+      node.querySelectorAll('b:not(:first-of-type)').forEach(el=>el.remove());
+      function advance(){
+        const remaining=fx.at+ms-Date.now()-offset;
+        if(remaining<=0||!node.isConnected)return;
+        numeral.textContent=Math.ceil(remaining/1000);
+        setTimeout(advance,remaining%1000+10);
+      }
+      advance();
+    }
+    return;
+  }
   const run=(el,frames,duration,delay=0,easing='linear')=>{
     const anim=el.animate(frames,{duration,delay,fill:'both',easing});
     anim.currentTime=age;

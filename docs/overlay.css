@@ -150,3 +150,15 @@
 .cue-countdown svg{rotate:-90deg;stroke-width:4}
 .cue-countdown b{font-size:158px;line-height:1}
 
+
+.mobile-cue{animation:cue-arrive .32s cubic-bezier(.18,.84,.24,1),cue-leave .2s ease-in calc(var(--hold) - .2s) forwards}
+.mobile-cue .cue-copy{animation:cue-arrive .45s ease-out}
+.mobile-cue.cue-card i{animation:cue-progress var(--hold) linear forwards}
+.mobile-cue svg :is(path,circle){stroke-dasharray:none}
+.mobile-cue .symbol span{display:none}
+.mobile-cue .symbol svg,.mobile-cue:not(.cue-card)>svg{animation:cue-pop .55s ease-out}
+.mobile-cue.cue-countdown b{animation:cue-pop 1s ease-out 3}
+@keyframes cue-arrive{from{transform:translateY(20px);opacity:.85}to{transform:translateY(0);opacity:1}}
+@keyframes cue-leave{to{transform:translateY(-8px);opacity:0}}
+@keyframes cue-pop{0%{transform:scale(.78)}55%{transform:scale(1.09)}100%{transform:scale(1)}}
+@keyframes cue-progress{from{transform:scaleX(1)}to{transform:scaleX(0)}}

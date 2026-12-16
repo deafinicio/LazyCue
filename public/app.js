@@ -255,6 +255,7 @@ $('#editor').addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.matches('input')&&$('#proof-footer button')){e.preventDefault();rehearse();showRehearsal();}
 });
 $('#editor').addEventListener('change',e=>{
+  if(e.target.name==='kind')draftChanged();
   if(['background','kind','motion','size','design','sample','youtubeLayout','videoLayout'].includes(e.target.name))showRehearsal();
 });
 addEventListener('message',e=>{
@@ -273,7 +274,9 @@ async function boot(){const data=await request('/api/state');state=data.state;me
 }else{
   const proofURL=new URL(meta.overlayUrl);
   const flags='&preview=1'+(lite?'&lite=1':'');
-  proofURL.search='?proof=1'+flags;
+  proofURL.searchParams.delete('key');
+  proofURL.searchParams.set('proof','1');
+  proofURL.search+=flags;
   $('#proof-frame').onload=()=>rehearse();
   $('#proof-frame').src=proofURL.href;
   $('#preview').src=meta.overlayUrl+flags;
