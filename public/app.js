@@ -45,17 +45,19 @@ const timeFields=sec=>`<div class="two"><label>Хвилини<input name="minute
 function slatePanel(){
   const s=state.live.slate,bg=s.background||'aurora';
   return `<form id="slate-form">
-  <div class="two"><label>Заголовок<input name="title" maxlength="120" required value="${escape(s.title)}"></label><label>Підзаголовок<input name="subtitle" maxlength="180" value="${escape(s.subtitle)}"></label></div>
-  <label><input type="checkbox" name="countdown" ${!s.takeId||s.countdown?'checked':''}> Зворотний відлік</label>
-  <div id="duration">${timeFields(s.seconds||300)}<div class="chip-row">${[1,3,5,10,15].map(n=>`<button type="button" data-seconds="${n*60}">${n} хв</button>`).join('')}</div></div>
   <label>Фон заставки<select name="background">${options(backgrounds,bg)}</select></label>
   <div id="photo"><label>Завантажити фото · до ${meta.demo?1:5} МБ<input id="asset-upload" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
   <label>Бібліотека<select name="asset"><option value="">Виберіть фото</option>${options(Object.fromEntries(meta.assetList.map((a,i)=>[a,'Зображення '+(i+1)])),s.source)}</select></label></div>
   <div id="movie"><label>Посилання HTTPS<input name="url" placeholder="https://…" value="${escape(['youtube','video'].includes(bg)?s.source:'')}" maxlength="2048"></label>
+  <label id="youtube-mode">Макет YouTube<select name="youtubeLayout">${options({full:'Тільки відео на весь екран',strip:'Відео та смуга внизу',side:'Відео поруч із текстом'},bg==='youtube'?s.layout||'side':'full')}</select></label>
+  <label id="video-mode">Макет відеофону<select name="videoLayout">${options({cover:'Текст і відлік поверх відео',full:'Тільки відео на весь екран'},bg==='video'?s.layout:'cover')}</select></label>
   <label><input type="checkbox" name="loop" ${s.loop===false?'':'checked'}> Зациклити відео</label><p class="hint" id="movie-note"></p></div>
   <label id="shade">Затемнення фону<input type="range" name="shade" min="0" max="95" value="${s.shade??45}"></label>
+  <div id="slate-copy" class="two"><label>Заголовок<input name="title" maxlength="120" required value="${escape(s.title)}"></label><label>Підзаголовок<input name="subtitle" maxlength="180" value="${escape(s.subtitle)}"></label></div>
+  <label id="slate-count"><input type="checkbox" name="countdown" ${!s.takeId||s.countdown?'checked':''}> Зворотний відлік</label>
+  <div id="duration">${timeFields(s.seconds||300)}<div class="chip-row">${[1,3,5,10,15].map(n=>`<button type="button" data-seconds="${n*60}">${n} хв</button>`).join('')}</div></div>
   <button class="primary full" type="submit"></button>
-  <p class="hint">Заставка закриває інші картки. На нулі вона залишається до натискання «Зняти заставку». Попередні шари знову з’являться.</p></form>`;
+  <p class="hint" id="slate-explain">Заставка закриває інші картки. На нулі вона залишається до натискання «Зняти заставку». Попередні шари знову з’являться.</p></form>`;
 }
 function timerPanel(){
   const t=state.live.timer;
@@ -80,7 +82,8 @@ function slateData(f){
   const d=values(f),kind=d.background;
   const source=mediaSource(kind,kind==='image'?d.asset:d.url);
   if(['image','video','youtube'].includes(kind)&&!source)throw Error(kind==='image'?'Оберіть зображення':'Перевірте посилання HTTPS на '+(kind==='youtube'?'YouTube':'файл MP4 або WebM'));
-  return {visible:true,title:d.title,subtitle:d.subtitle,background:kind,source,loop:f.elements.loop.checked,
+  const layout=kind==='youtube'?d.youtubeLayout:kind==='video'?d.videoLayout:'cover';
+  return {visible:true,title:f.elements.title.value,subtitle:f.elements.subtitle.value,background:kind,layout,source,loop:f.elements.loop.checked,
     shade:Number(d.shade),countdown:!!d.countdown,seconds:d.countdown?secondsOf(d):300};
 }
 
@@ -89,6 +92,7 @@ function takeButton(form){
 }
 function nav(tab) {
   $('#proof-footer button')?.remove();
+  $('#proof-frame').style.pointerEvents='';
   activeTab=tab;
   $('#nav').innerHTML=Object.entries(tabs).map(([id,[label]])=>`<button data-tab="${id}" class="${id===tab?'active':''}" title="${label}">${icon(id)}<span>${label}</span></button>`).join('');
   $('#breadcrumb').textContent=tabs[tab][0]; $('#page-title').textContent=tabs[tab][0];
@@ -168,7 +172,7 @@ function bindForms() {
   onForm('ticker-form',async d=>{await act('ticker.set',{text:d.text,speed:Number(d.speed),visible:true});toast('Рядок показано');});
   onForm('poll-form',async(d,f)=>{await act('poll.create',{question:d.question,options:d.options.split('\n').map(s=>s.trim()).filter(Boolean)});f.reset();f.closest('details').open=false;toast('Голосування створено без показу в ефірі');});
   onForm('scene-form',async(d,f)=>{await act('scene.save',d);f.reset();toast('Композицію збережено');});
-  onForm('slate-form',async(d,f)=>{await act('slate.set',slateData(f));toast('Заставка на виході');});
+  onForm('slate-form',async(d,f)=>{const data=slateData(f);await act('slate.set',data);if(data.background==='youtube'&&f.isConnected)rehearse();toast('Заставка на виході');});
   onForm('obs-form',async(d,f)=>{$('#obs-state').textContent='Підключення до OBS…';let r;try{r=await request('/api/obs/connect',{port:Number(d.port),password:d.password});}catch(error){$('#obs-state').textContent=error.message;throw error;}f.elements.password.value='';meta.obs=r;$('#obs-state').textContent='OBS підключено';await loadObs();toast('OBS підключено');});
   if($('#load-obs')) $('#load-obs').onclick=()=>safe(loadObs);
   if($('#disconnect-obs')) $('#disconnect-obs').onclick=()=>safe(async()=>{await request('/api/obs/disconnect',{});$('#obs-state').textContent='OBS відключено';$('#obs-filters').replaceChildren();});
@@ -207,7 +211,7 @@ $('#editor').addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.matches('input')&&$('#proof-footer button')){e.preventDefault();rehearse();showRehearsal();}
 });
 $('#editor').addEventListener('change',e=>{
-  if(['background','kind','motion','size','design','sample'].includes(e.target.name))showRehearsal();
+  if(['background','kind','motion','size','design','sample','youtubeLayout','videoLayout'].includes(e.target.name))showRehearsal();
 });
 addEventListener('message',e=>{
   if(e.origin===location.origin&&e.source===$('#proof-frame').contentWindow&&e.data?.mediaError)
@@ -241,13 +245,26 @@ new ResizeObserver(fitPreview).observe($('.monitors'));
 function setupDraft(){
   const form=$('#slate-form');
   if(form){
-    const kind=form.elements.background.value,count=form.elements.countdown.checked;
+    const field=form.elements,kind=field.background.value;
+    const full=(kind==='youtube'&&field.youtubeLayout.value==='full')||(kind==='video'&&field.videoLayout.value==='full');
+    const count=!full&&field.countdown.checked;
+    $('#youtube-mode').hidden=kind!=='youtube';
+    $('#proof-frame').style.pointerEvents=kind==='youtube'?'auto':'';
+    $('#video-mode').hidden=kind!=='video';
+    $('#slate-copy').hidden=full;
+    $('#slate-count').hidden=full;
+    field.countdown.disabled=full;
+    field.title.disabled=full;
+    field.subtitle.disabled=full;
+    $('#slate-explain').textContent=full?'Відео без графіки й звуку. Для повернення до попередніх шарів натисніть «Зняти заставку».':
+      'Щоб повернути попередні шари, натисніть «Зняти заставку».'+(count?' На нулі заставка залишається на виході.':'');
+    field.url.placeholder=kind==='youtube'?'https://youtu.be/…':'https://example.org/video.mp4';
     $('#duration').hidden=!count;
     $('#duration').querySelectorAll('input').forEach(el=>el.disabled=!count);
     $('#photo').hidden=kind!=='image';
     $('#movie').hidden=!['youtube','video'].includes(kind);
-    $('#shade').hidden=!['image','video'].includes(kind);
-    $('#movie-note').textContent=kind==='youtube'?'Програвач поруч із текстом. Якість автоматична. Потрібен дозвіл автора на вбудовування. Відео без звуку.':'Повноекранний фон без звуку. Якість залежить від файлу. Перевірте доступність відео в OBS.';
+    $('#shade').hidden=full||!['image','video'].includes(kind);
+    $('#movie-note').textContent=kind==='youtube'?'У репетиції натисніть ▶ у відео. На виході запитуємо автозапуск без звуку. Якість автоматична. Для відліку оберіть смугу або текст поруч. Для цифр поверх відео потрібен прямий MP4 чи WebM.':'Повноекранний фон без звуку. Якість залежить від файлу. Перевірте доступність відео в OBS.';
     takeButton(form).textContent=count?'В ефір · запустити відлік':'В ефір · показати заставку';
   }
   if($('#effect-note')){
@@ -278,7 +295,7 @@ async function rehearse(sample){
     if(activeTab==='slate'){
       live.slate=slateData(form);
       live.slate.endsAt=Date.now()+live.slate.seconds*1000;
-      label=backgrounds[d.background]+' · '+(d.countdown?format(live.slate.seconds*1000):'без відліку');
+      label=backgrounds[d.background]+' · '+(live.slate.layout==='full'?'на весь екран':d.countdown?format(live.slate.seconds*1000):'без відліку');
     }else if(activeTab==='timer'){
       const ms=secondsOf(d)*1000;
       live.timer={visible:true,status:'running',durationMs:ms,endsAt:Date.now()+ms,label:d.label};
@@ -330,7 +347,7 @@ function draftChanged(){
 }
 function summary(){
   const {slate:s,question:q,title,timer,logo,ticker,pollVisible}=state.live;
-  const hidden=s.visible&&(['question','speakers','timer','ticker','polls'].includes(activeTab)||(s.background==='youtube'&&['effects','logo'].includes(activeTab)));
+  const hidden=s.visible&&(['question','speakers','timer','ticker','polls'].includes(activeTab)||((s.background==='youtube'||s.layout==='full')&&['effects','logo'].includes(activeTab)));
   $('#output-note').classList.toggle('blocked',hidden);
   const layers=[
     q&&['Запитання · '+q.name,'question.hide',{}],
@@ -340,10 +357,10 @@ function summary(){
     ticker.visible&&['Рядок','ticker.set',{...ticker,visible:false}],
     pollVisible&&['Голосування','poll.visible',{visible:false}]
   ].filter(Boolean);
-  const visible=s.visible?[['Заставка','slate.hide',{}],...layers.filter(l=>l[1]==='logo.set'&&s.background!=='youtube')]:layers;
+  const visible=s.visible?[['Заставка','slate.hide',{}],...layers.filter(l=>l[1]==='logo.set'&&s.background!=='youtube'&&s.layout!=='full')]:layers;
   const fx=state.live.effect;
   const until=fx.at+({confetti:4800,pulse:2300,sweep:1800}[fx.kind]||0)-Date.now()-offset;
-  const playing=until>0 && !state.brand.reducedMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches && !(s.visible&&s.background==='youtube');
+  const playing=until>0 && !state.brand.reducedMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches && !(s.visible&&(s.background==='youtube'||s.layout==='full'));
   clearTimeout(effectRefresh);
   if(playing){
     visible.push(['Ефект · '+({confetti:'конфеті',pulse:'рамка',sweep:'промінь'}[fx.kind]),'effect.fire',{kind:'none'}]);

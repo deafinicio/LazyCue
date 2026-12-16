@@ -102,3 +102,21 @@
 #stage[data-layout=portrait] .art{height:100%;width:180%;left:-40%}
 @keyframes confetti{to{transform:translate(var(--drift),2100px) rotate(var(--spin));opacity:.1}}
 
+
+/* Player and countdown occupy distinct rectangles. */
+.cinema-active :is(#logo-layer,#effect-layer){display:none}
+#stage .slate.cinema{background:#000;gap:0}
+#stage .slate.cinema :is(iframe,video){width:100%;height:100%;filter:none;display:block;object-fit:contain}
+#stage .slate.strip{display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:100%;gap:0;background:#080d19}
+#stage .slate.strip iframe{width:100%;height:100%;min-height:0;aspect-ratio:auto;display:block}
+.band{position:relative;display:flex;align-items:center;justify-content:space-between;padding:20px 52px 26px;gap:32px;width:100%;text-align:left;overflow:hidden}
+.band>div:first-child{min-width:0}
+#stage .band h1,#stage .band p{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;letter-spacing:normal;margin:0;max-width:100%}
+#stage .band h1{font-size:42px;line-height:1.25}
+#stage .band p{font-size:26px}
+#stage .band .slate-time{margin:0;font-size:78px;line-height:1.15;flex:none}
+.band .count-track{position:absolute;bottom:0;left:0;width:100%;height:7px;border-radius:0}
+#stage:not([data-layout=wide]) .band{padding:20px 30px 28px}
+#stage:not([data-layout=wide]) .band h1{font-size:33px}
+#stage:not([data-layout=wide]) .band .slate-time{font-size:64px}
+

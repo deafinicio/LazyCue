@@ -61,6 +61,28 @@ try{
   await page.locator('button[form=effect-form]').click();await overlay.locator('.confetto').first().waitFor();
   await page.locator('[data-tab=obs]').click();assert.equal(await page.locator('#obs-form').count(),0);assert.match(await page.locator('#editor').textContent(),/локальн/);
   await page.locator('[data-tab=slate]').click();
+  // Stub only the third-party page. Exercise real iframe URLs, layout and live transport.
+  await context.route('https://www.youtube-nocookie.com/**',route=>route.fulfill({contentType:'text/html',body:'<body>Player</body>'}));
+  await page.locator('[name=background]').selectOption('youtube');
+  await page.locator('[name=url]').fill('https://youtu.be/abcdefghijk');
+  const previewPlayer=proof.locator('.cinema iframe');
+  await previewPlayer.waitFor();
+  assert.match(await previewPlayer.getAttribute('src'),/autoplay=0.*loop=1&playlist=abcdefghijk/);
+  assert.equal(await proof.locator('.slate-time').count(),0);
+  assert.equal(await overlay.locator('.slate').count(),0);
+  await page.locator('button[form=slate-form]').click();
+  const full=overlay.locator('.cinema iframe');
+  await full.waitFor();
+  await overlay.locator('.cinema iframe[src*="autoplay=1"]').waitFor();
+  assert.deepEqual(await full.evaluate(el=>[el.offsetWidth,el.offsetHeight]),[1920,1080]);
+  assert.equal(await overlay.locator('.logo').isVisible(),false);
+  await page.locator('[name=youtubeLayout]').selectOption('strip');
+  await page.locator('[name=loop]').uncheck();
+  await proof.locator('.strip .slate-time').waitFor();
+  assert.equal(await proof.locator('.strip').evaluate(el=>el.querySelector('iframe').getBoundingClientRect().bottom<=el.querySelector('.band').getBoundingClientRect().top+1),true);
+  assert.doesNotMatch(await proof.locator('.strip iframe').getAttribute('src'),/loop=/);
+  await page.locator('[data-command="slate.hide"]').click();
+  await overlay.locator('.slate').waitFor({state:'detached'});
   await page.locator('[name=background]').selectOption('image');
   await page.locator('[name=asset]').selectOption({index:1});
   await proof.locator('.slate img').waitFor();

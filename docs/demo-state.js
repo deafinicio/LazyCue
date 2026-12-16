@@ -104,8 +104,10 @@ export function applyAction(current, action, now = Date.now()) {
       const source=mediaSource(background,text(data.source||'',2048));
       if(!source && ['image','video','youtube'].includes(background))throw new InputError('Перевірте джерело фону');
       const seconds=num(data.seconds??300,1,86400);
-      state.live.slate={visible:bool(data.visible),title:text(data.title,120),subtitle:text(data.subtitle||'',180),
-        countdown:bool(data.countdown??false),seconds,endsAt:now+seconds*1000,background,source,
+      const layout=background==='youtube'?choice(data.layout??'side',['full','strip','side']):
+        background==='video'?choice(data.layout??'cover',['cover','full']):'cover';
+      state.live.slate={layout,visible:bool(data.visible),title:text(data.title,120),subtitle:text(data.subtitle||'',180),
+        countdown:layout!=='full'&&bool(data.countdown??false),seconds,endsAt:now+seconds*1000,background,source,
         loop:bool(data.loop??true),shade:num(data.shade??45,0,95),takeId:randomUUID()};
       break;
     }
