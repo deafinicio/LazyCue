@@ -1,5 +1,5 @@
 // Browser-only transport for the GitHub Pages preview. Never connects to OBS or /api.
-import { initialState, applyAction, liveState } from './demo-state.js';
+import { initialState, applyAction, liveState } from './demo-state.js?v=cues1';
 
 const base = new URL('./', import.meta.url);
 const storageKey = `obs-overlay-demo-v1:${base.pathname}`;

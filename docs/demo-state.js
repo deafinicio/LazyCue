@@ -1,4 +1,4 @@
-import { sizes, backgrounds, mediaSource } from './formats.js';
+import { sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=cues1';
 const randomUUID = () => crypto.randomUUID();
 
 export class InputError extends Error {}
@@ -111,7 +111,21 @@ export function applyAction(current, action, now = Date.now()) {
         loop:bool(data.loop??true),shade:num(data.shade??45,0,95),takeId:randomUUID()};
       break;
     }
-    case 'effect.fire': state.live.effect = { kind: choice(data.kind, ['confetti', 'pulse', 'sweep', 'none']), id: randomUUID(), at: now }; break;
+    case 'effect.fire': {
+      const kind=choice(data.kind,[...Object.keys(effects),'none']);
+      const fx={kind,id:randomUUID(),at:now};
+      if(effects[kind]?.[2]||markers.includes(kind)){
+        fx.duration=num(data.duration??effects[kind][1],2000,20000);
+        if(markers.includes(kind)){
+          fx.x=num(data.x??50,0,100);fx.y=num(data.y??50,0,100);
+          fx.size=num(data.size??100,40,200);
+        }else{
+          fx.label=text(data.label||'',100)||effects[kind][2];
+          fx.position=choice(data.position??'top',['top','middle','bottom']);
+        }
+      }
+      state.live.effect=fx;break;
+    }
     case 'poll.create': {
       const q = text(data.question, 180);
       if (!q || !Array.isArray(data.options) || data.options.length < 2 || data.options.length > 6) throw new InputError('Потрібне запитання та 2–6 варіантів');

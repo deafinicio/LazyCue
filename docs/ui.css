@@ -111,3 +111,5 @@ main .demo-banner p{margin:0}
 #recovery a{color:var(--accent)}
 body:has(#recovery:not([hidden])) .desk>section:last-child{grid-row:1}
 body:has(#recovery:not([hidden])) .desk{grid-template-columns:1fr}
+
+#fx-fields{display:grid;gap:14px}#fx-fields:empty{display:none}

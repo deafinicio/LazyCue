@@ -59,6 +59,29 @@ try{
   await proof.locator('.effect-pulse').waitFor();
   await page.locator('#effect-form select').selectOption('confetti');
   await page.locator('button[form=effect-form]').click();await overlay.locator('.confetto').first().waitFor();
+  const pick=page.locator('#effect-form [name=kind]');
+  await pick.selectOption('chat');
+  await page.locator('#fx-fields [name=label]').fill('Тест <b>у чаті</b>');
+  await page.locator('#fx-fields [name=duration]').fill('2');
+  await proof.getByText('Тест <b>у чаті</b>',{exact:true}).waitFor();
+  assert.equal(await overlay.locator('.cue-chat').count(),0);
+  await page.locator('button[form=effect-form]').click();
+  await overlay.getByText('Тест <b>у чаті</b>',{exact:true}).waitFor();
+  await overlay.locator('.cue-chat').waitFor({state:'detached',timeout:4500});
+  await pick.selectOption('focus');
+  await proof.locator('.cue-focus').waitFor();
+  await proof.locator('#stage').evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    el.dispatchEvent(new PointerEvent('pointerdown',{clientX:r.left+r.width*.25,clientY:r.top+r.height*.75}));
+  });
+  await page.waitForFunction(()=>document.querySelector('#effect-form [name=x]').value==='25');
+  await page.locator('button[form=effect-form]').click();
+  await overlay.locator('.cue-focus').waitFor();
+  assert.equal(await overlay.locator('.cue-focus').evaluate(el=>el.offsetLeft+el.offsetWidth/2),480);
+  for(const kind of ['line','arrow','vote','correct','myth','fact','keypoint','applause','countdown']){
+    await pick.selectOption(kind);
+    await proof.locator('.cue-'+kind).waitFor({timeout:3500});
+  }
   await page.locator('[data-tab=obs]').click();assert.equal(await page.locator('#obs-form').count(),0);assert.match(await page.locator('#editor').textContent(),/локальн/);
   await page.locator('[data-tab=slate]').click();
   // Stub only the third-party page. Exercise real iframe URLs, layout and live transport.
@@ -125,6 +148,13 @@ try{
   await mobile.locator('#recovery a').click();
   await mobile.frameLocator('#proof-frame').locator('.lite .slate-time').waitFor({timeout:6000});
   assert.equal(await output.locator('.slate').count(),0);
+  await mobile.locator('[data-tab=effects]').click();
+  await mobile.locator('[name=kind]').selectOption('correct');
+  await mobile.frameLocator('#proof-frame').locator('.cue-correct').waitFor();
+  await mobile.locator('button[form=effect-form]').click();
+  await output.locator('.cue-correct').waitFor();
+  await mobile.locator('[data-command="effect.fire"]').click();
+  await output.locator('.cue-correct').waitFor({state:'detached',timeout:2500});
   await phone.close();
   assert.equal(apiRequests,0);assert.deepEqual(errors,[]);
   console.log('PASS Pages: project subpath, no login/API/server, questions, titles, timer, images, polls, vote tab, effects, persistence, isolated browsers, reset, mobile.');

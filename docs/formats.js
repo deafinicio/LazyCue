@@ -16,3 +16,18 @@ export function mediaSource(kind,value){
     return /^[\w-]{11}$/.test(id||'')?'https://www.youtube.com/watch?v='+id:'';
   }catch{return ''}
 }
+
+export const effects={
+  confetti:['Конфеті',4800],pulse:['Світлова рамка',2300],sweep:['Промінь світла',1800],
+  focus:['Коло уваги',5000],arrow:['Стрілка',5000],line:['Підкреслення',5000],
+  chat:['Відповідь у чаті',7000,'Напишіть відповідь у чаті'],
+  vote:['Запрошення до голосування',7000,'Оберіть свій варіант'],
+  countdown:['Відлік 3 → 2 → 1',3000],
+  correct:['Правильна відповідь',5000,'Правильно!'],
+  myth:['Міф',5500,'Міф'],fact:['Факт',5500,'Факт'],
+  keypoint:['Головна думка',8000,'Варто запам’ятати'],
+  applause:['Подяка',6000,'Дякуємо за участь!']
+};
+export const markers=['focus','arrow','line'];
+export function effectDuration(fx){return effects[fx.kind]?.[1]?(fx.duration||effects[fx.kind][1]):0}
+

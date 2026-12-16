@@ -1,5 +1,5 @@
-import {demoRequest,DemoEvents} from './demo-transport.js';
-import { sizes, backgrounds, mediaSource } from './formats.js';
+import {demoRequest,DemoEvents} from './demo-transport.js?v=cues1';
+import { sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=cues1';
 const $ = s => document.querySelector(s);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
 const paths = { question:'M5 5h14v10H9l-4 4V5zm4 4h6m-6 3h4', speakers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m10-13a3 3 0 1 1-6 0 3 3 0 0 1 6 0m4 6a4 4 0 0 1 4 4v3', timer:'M12 8v5l3 2M9 2h6m3 3 2 2M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0', graphics:'M3 4h18v16H3V4zm0 11 5-5 5 5 4-3 4 4M15 8h.01', polls:'M4 20V11h4v9m3 0V4h4v16m3 0v-6h4v6', scenes:'M3 4h18v12H3zM7 20h10m-5-4v4', effects:'m12 2 2.8 6.2L22 11l-7.2 2.8L12 21l-2.8-7.2L2 11l7.2-2.8L12 2z', obs:'M4 4h16v12H4zM8 20h8m-4-4v4m-4-9 3 3 5-6', connect:'M8 8 4 12l4 4m8-8 4 4-4 4m-3-11-2 22' };
@@ -65,9 +65,49 @@ function timerPanel(){
   <button type="submit" class="primary full">В ефір · запустити таймер</button></form><div id="timer-controls"></div>`;
 }
 function effectsPanel(){
-  return `<form id="effect-form"><label>Ефект<select name="kind"><option value="confetti">Конфеті</option><option value="pulse">Світлова рамка</option><option value="sweep">Промінь світла</option></select></label>
-  <div class="note-box" id="effect-note"></div><button type="submit" class="primary full">В ефір · відтворити один раз</button></form>`;
+  const group=(title,kinds)=>`<optgroup label="${title}">${kinds.map(k=>`<option value="${k}">${effects[k][0]}</option>`).join('')}</optgroup>`;
+  return `<form id="effect-form"><label>Ефект<select name="kind">
+    ${group('Робота зі слайдом',markers)}
+    ${group('Участь аудиторії',['chat','vote','countdown'])}
+    ${group('Пояснення та підсумки',['correct','myth','fact','keypoint','applause'])}
+    ${group('Святкування та світло',['confetti','pulse','sweep'])}
+    </select></label>
+    <div id="effect-note" class="note-box"></div>
+    <div id="fx-fields"></div>
+    <button type="submit" class="primary full">В ефір · відтворити один раз</button></form>`;
 }
+function effectData(d){
+  const result={kind:d.kind};
+  if(d.duration)result.duration=Number(d.duration)*1000;
+  if(markers.includes(d.kind))Object.assign(result,{x:Number(d.x),y:Number(d.y),size:Number(d.size)});
+  if(effects[d.kind][2])Object.assign(result,{label:d.label.trim()||effects[d.kind][2],position:d.position});
+  return result;
+}
+function prepareEffect(){
+  const form=$('#effect-form'),kind=form.elements.kind.value,fields=$('#fx-fields');
+  const [name,ms,defaultLabel]=effects[kind],marker=markers.includes(kind);
+  const off=state.brand.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const blocked=state.live.slate.visible&&(state.live.slate.layout==='full'||state.live.slate.background==='youtube');
+  if(fields.dataset.kind!==kind){
+    fields.dataset.kind=kind;
+    const range=(label,key,max=100,min=0,initial=50)=>`<label>${label}<input type="range" name="${key}" min="${min}" max="${max}" value="${initial}"></label>`;
+    fields.innerHTML=(marker?'<div class="two">'+range('Ліворуч ↔ праворуч','x')+range('Вгору ↕ вниз','y')+'</div>'+range('Розмір','size',200,40,100):'')+
+      (defaultLabel?`<label>Текст на екрані<input name="label" maxlength="100" value="${escape(defaultLabel)}"></label>
+      <label>Розміщення<select name="position"><option value="top">Угорі</option><option value="middle">По центру</option><option value="bottom">Унизу</option></select></label>`:'')+
+      (marker||defaultLabel?`<label>Тривалість у секундах<input type="number" name="duration" min="2" max="20" step="0.5" required value="${ms/1000}"></label>`:'');
+  }
+  const hint=marker?'Натисніть на потрібне місце у вікні репетиції або скористайтеся повзунками.':defaultLabel?'Введіть свій текст. Це візуальна підказка, вона не запускає збір відповідей.':name+' · '+ms/1000+' с. Для перегляду натисніть «Повторити».';
+  $('#effect-note').textContent=off?'Рух вимкнено. Перевірте оформлення та системні налаштування.':blocked?'Зніміть відеозаставку для показу ефекту.':hint;
+  takeButton(form).disabled=off||blocked;
+  $('#proof-frame').style.pointerEvents=marker?'auto':'';
+}
+addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.source!==$('#proof-frame').contentWindow||!e.data?.point)return;
+  const form=$('#effect-form');
+  if(!form||!markers.includes(form.elements.kind.value))return;
+  for(const k of ['x','y'])form.elements[k].value=Math.round(e.data.point[k]);
+  rehearse();
+});
 function outputPanel(){
   return `<form id="output-form"><label>Розмір оверлею<select name="size">${options(Object.fromEntries(sizes.map(s=>[s,dims(s)+' · '+(s==='1080x1080'?'1:1':Number(s.split('x')[0])<Number(s.split('x')[1])?'9:16':'16:9')])),state.output||'1920x1080')}</select></label>
   <div class="note-box" id="dimensions"></div><button class="primary full" type="submit">Застосувати формат виходу</button></form>`;
@@ -105,6 +145,7 @@ function nav(tab) {
     button.setAttribute('form',form.id);
     $('#proof-footer').append(button);
   }
+  if(tab==='effects')$('#effect-form').elements.kind.value='confetti';
   rehearse();
   const active=$('#nav .active');
   if(innerWidth<=900)$('#nav').scrollLeft=active.offsetLeft-40;
@@ -157,7 +198,7 @@ function bindForms() {
   if($('#save-speaker')) $('#save-speaker').onclick=()=>safe(async()=>{const f=$('#title-form');if(!f.reportValidity())return;await act('speaker.save',values(f));toast('Ведучого збережено');});
   onForm('timer-form',async d=>act('timer.take',{seconds:secondsOf(d),label:d.label}));
   onForm('output-form',async d=>{await act('output.set',d);toast('Формат застосовано. Узгодьте розмір джерела в OBS.');});
-  onForm('effect-form',async d=>{await act('effect.fire',d);toast('Ефект запущено');});
+  onForm('effect-form',async d=>{await act('effect.fire',effectData(d));toast('Ефект запущено');});
   onForm('brand-form',async(d,f)=>{await act('brand.set',{...d,pace:Number(d.pace),scale:Number(d.scale),margin:Number(d.margin),reducedMotion:f.elements.reducedMotion.checked});toast('Оформлення застосовано');});
   if($('#brand-form')){
     for(const key of ['theme','motion','design','anchor','typeface'])if(state.brand[key])$('#brand-form').elements[key].value=state.brand[key];
@@ -281,15 +322,7 @@ function setupDraft(){
     $('#movie-note').textContent=kind==='youtube'?'У репетиції натисніть ▶ у відео. На виході запитуємо автозапуск без звуку. Якість автоматична. Для відліку оберіть смугу або текст поруч. Для цифр поверх відео потрібен прямий MP4 чи WebM.':'Повноекранний фон без звуку. Якість залежить від файлу. Перевірте доступність відео в OBS.';
     takeButton(form).textContent=count?'В ефір · запустити відлік':'В ефір · показати заставку';
   }
-  if($('#effect-note')){
-    const off=state.brand.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
-    $('#effect-note').textContent=off?'Рух вимкнено. Перевірте «Оформлення» та системні налаштування анімацій.':{
-      confetti:'Кольорові частинки падають згори протягом 4 секунд.',
-      pulse:'На краях кадру на 2 секунди засвітиться рамка.',
-      sweep:'Діагональна смуга світла пройде крізь кадр за 1,8 секунди.'
-    }[$('#effect-form').elements.kind.value]+' Натисніть «Повторити» над репетицією. Поява титрів і карток налаштовується в розділі «Оформлення».';
-    takeButton($('#effect-form')).disabled=off;
-  }
+  if($('#effect-note'))prepareEffect();
   if($('#dimensions')){
     const [w,h]=$('#output-form').elements.size.value.split('x');
     $('#dimensions').textContent='В OBS відкрийте властивості Browser Source. Установіть Width '+w+' і Height '+h+'. Панель змінює композицію, а розмір джерела та роздільну здатність трансляції задає OBS.';
@@ -315,8 +348,8 @@ async function rehearse(sample){
       const ms=secondsOf(d)*1000;
       live.timer={visible:true,status:'running',durationMs:ms,endsAt:Date.now()+ms,label:d.label};
     }else if(activeTab==='effects'){
-      live.effect={id:String(serial),at:Date.now(),kind:d.kind};
-      label=$('#effect-note').textContent.split('.')[0];
+      live.effect={id:String(serial),at:Date.now(),...effectData(values(form))};
+      label=effects[d.kind][0]+' · '+effectDuration(live.effect)/1000+' с';
     }else if(activeTab==='logo'){
       if(!d.asset)throw Error('Оберіть зображення для перегляду');
       live.logo={...d,visible:true,width:Number(d.width)};
@@ -374,12 +407,13 @@ function summary(){
     pollVisible&&['Голосування','poll.visible',{visible:false}]
   ].filter(Boolean);
   const visible=s.visible?[['Заставка','slate.hide',{}],...layers.filter(l=>l[1]==='logo.set'&&s.background!=='youtube'&&s.layout!=='full')]:layers;
+  if($('#effect-form'))prepareEffect();
   const fx=state.live.effect;
-  const until=fx.at+({confetti:4800,pulse:2300,sweep:1800}[fx.kind]||0)-Date.now()-offset;
+  const until=fx.at+effectDuration(fx)-Date.now()-offset;
   const playing=until>0 && !state.brand.reducedMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches && !(s.visible&&(s.background==='youtube'||s.layout==='full'));
   clearTimeout(effectRefresh);
   if(playing){
-    visible.push(['Ефект · '+({confetti:'конфеті',pulse:'рамка',sweep:'промінь'}[fx.kind]),'effect.fire',{kind:'none'}]);
+    visible.push(['Ефект · '+effects[fx.kind][0],'effect.fire',{kind:'none'}]);
     effectRefresh=setTimeout(summary,until+30);
   }
   const n=visible.length;

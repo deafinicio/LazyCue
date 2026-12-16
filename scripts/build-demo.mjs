@@ -13,14 +13,15 @@ for(const name of fs.readdirSync(path.join(root,'public'))){
   source=source.replaceAll('Відео ATEM додається безпосередньо в OBS','Попередній перегляд графіки без відеоджерел').replaceAll('Відеовходами продовжує керувати ATEM.','Ці композиції змінюють лише оверлей.').replaceAll('Графіку приховано. Відео ATEM продовжує йти в Meet.','Графіку приховано. Оберіть елемент для показу.');
   if(name.endsWith('.html'))source=source.replace(/((?:src|href)=['"])\/(?!\/)/g,'$1./').replace('href="./control"','href="./"');
   if(name.endsWith('.css'))source=source.replace(/url\(['"]\/shared\.css['"]\)/g,"url('./shared.css')");
-  if(name.endsWith('.html'))source=source.replace(/(src|href)="(\.\/[^"]+\.(?:js|css))"/g,'$1="$2?v=mobile2"');
+  if(name.endsWith('.html'))source=source.replace(/(src|href)="(\.\/[^"]+\.(?:js|css))"/g,'$1="$2?v=cues1"');
+  if(name.endsWith('.js'))source=source.replaceAll("from './formats.js'","from './formats.js?v=cues1'");
   if(name==='index.html'){
     source=source.replace('<main>','<main><div class="demo-banner"><div><strong>Інтерактивна демоверсія</strong><p>Графіка й відповіді зберігаються лише у вашому браузері. Доступ до OBS та керування між комп’ютерами — у локальній версії.</p></div><button id="demo-reset">Скинути демо</button></div>');
     source=source.replace('ЛОКАЛЬНО','ДЕМО').replace('Копіювати URL OBS','Адреса демооверлею');
     source=source.replace('</head>','<link rel="stylesheet" href="./demo.css"></head>');
   }
   if(name==='app.js'){
-    source="import {demoRequest,DemoEvents} from './demo-transport.js';\n"+source;
+    source="import {demoRequest,DemoEvents} from './demo-transport.js?v=cues1';\n"+source;
     source=replaceSection(source,'async function request(','function receive(',"async function request(url,data,method){return demoRequest(url,data,method);}");
     source=replaceSection(source,'function obsPanel()','function connectPanel()',`function obsPanel(){return '<div class="note-box"><strong>OBS / LUT — локальна інтеграція.</strong><p>На GitHub Pages можна перевірити графіку та інтерфейс. Реальне керування фільтрами потребує запущеного Node.js-сервера на комп’ютері з OBS.</p></div><a class="demo-download" href="https://github.com/deafinicio/Obs-weboverlay#readme" target="_blank" rel="noopener">Інструкція локального запуску ↗</a>';}`);
     source=replaceSection(source,'function connectPanel()','function dynamic()',`function connectPanel(){return '<div class="note-box"><strong>Демо працює в цьому браузері.</strong><p>Панель та відкритий поруч оверлей обмінюються даними між вкладками. На іншому пристрої або в іншому браузері буде окремий набір даних.</p><p>Відкрийте оверлей кнопкою під попереднім переглядом. Для пробного голосування відкрийте форму відповіді в розділі «Голосування».</p><p>Для робочого Browser Source, керування через LAN і підключення до OBS завантажте локальну версію.</p></div><a class="demo-download" href="https://github.com/deafinicio/Obs-weboverlay/archive/refs/heads/main.zip">Завантажити повну версію ↗</a>';}`);
@@ -32,13 +33,13 @@ for(const name of fs.readdirSync(path.join(root,'public'))){
     source=source.replace('Скопіюйте запитання з чату Google Meet…','Введіть пробне запитання…').replace('Панель не читає чат Meet автоматично.','Панель не імпортує чат автоматично.');
     source=source.replace("const initialToken=", "$('#demo-reset').onclick=async()=>{if(confirm('Скинути збережені дані демоверсії?')){await request('/api/demo/reset',{});location.reload();}};\nconst initialToken=");
   }
-  if(name==='overlay.js')source="import {DemoEvents} from './demo-transport.js';\n"+source.replaceAll('new EventSource(', 'new DemoEvents(');
-  if(name==='vote.js')source="import {demoFetch as fetch} from './demo-transport.js';\n"+source;
+  if(name==='overlay.js')source="import {DemoEvents} from './demo-transport.js?v=cues1';\n"+source.replaceAll('new EventSource(', 'new DemoEvents(');
+  if(name==='vote.js')source="import {demoFetch as fetch} from './demo-transport.js?v=cues1';\n"+source;
   if(name==='vote.html')source=source.replace('Ваш голос','Ваш голос').replace('<main class="vote-page">','<main class="vote-page"><div class="demo-vote-notice">ДЕМО · відповіді видно лише у вкладках цього браузера</div>');
   write(name,source);
 }
-write('demo-state.js',neutral(read('lib/state.mjs')).replace('../public/formats.js','./formats.js').replace("import { randomUUID } from 'node:crypto';","const randomUUID = () => crypto.randomUUID();"));
-write('demo-transport.js',read('scripts/demo-transport.js'));
+write('demo-state.js',neutral(read('lib/state.mjs')).replace('../public/formats.js','./formats.js?v=cues1').replace("import { randomUUID } from 'node:crypto';","const randomUUID = () => crypto.randomUUID();"));
+write('demo-transport.js',read('scripts/demo-transport.js').replace('./demo-state.js','./demo-state.js?v=cues1'));
 write('demo.css',`.demo-banner{display:flex;gap:18px;align-items:center;justify-content:space-between;border:1px solid #a9ef6933;background:#a9ef6909;padding:14px 18px;border-radius:10px;margin-bottom:24px}.demo-banner strong{font-size:12px;color:var(--accent)}.demo-banner p{font-size:11px;line-height:1.6;color:var(--muted);margin-top:4px;max-width:720px}.demo-banner button{font-size:11px;white-space:nowrap}.demo-download{display:block;font-size:12px;color:var(--accent);margin-top:18px}#logout{display:none}.demo-vote-notice{font-size:11px;color:var(--accent);border:1px solid var(--border);padding:12px;border-radius:9px;margin-bottom:24px}@media(max-width:650px){.demo-banner{align-items:start;flex-direction:column}}`);
 // vote.html uses its regular style sheet, so include the demo notice style there too.
 write('vote.css',read('public/vote.css')+'\n.demo-vote-notice{font-size:11px;color:var(--accent);border:1px solid var(--border);padding:12px;border-radius:9px;margin-bottom:24px}\n');

@@ -1,3 +1,4 @@
+import {effects,markers,effectDuration} from './formats.js';
 const key = new URLSearchParams(location.search).get('key');
 const stage = document.querySelector('#stage');
 if(new URLSearchParams(location.search).has('preview'))document.documentElement.classList.add('preview-mode');
@@ -143,6 +144,71 @@ function tick(){
 }
 
 addEventListener('resize', fit); fit();
+const drawings={
+  focus:'M125 26 C28 23 5 140 93 173 C204 207 245 57 144 28 Q85 8 43 62',
+  arrow:'M16 170 Q35 42 182 24 M123 12 L182 24 L155 79',
+  line:'M7 25 Q181 3 390 15 M47 33 Q163 16 315 26',
+  chat:'M12 15 H68 Q77 15 77 24 V50 Q77 59 68 59 H38 L19 73 V59 H12 Q5 59 5 50 V24 Q5 15 12 15 M21 31 H61 M21 43 H45',
+  vote:'M8 68 H74 M18 54 V36 M40 54 V12 M62 54 V24',
+  correct:'M9 42 L31 63 L73 17',
+  myth:'M16 16 L66 66 M66 16 L16 66',
+  fact:'M40 5 L72 17 V36 Q71 60 40 76 Q9 60 8 36 V17 Z M24 39 L36 50 L56 29',
+  keypoint:'M29 58 C29 45 15 44 15 28 A25 23 0 1 1 65 28 C65 44 51 45 51 58 Z M31 67 H49 M36 75 H44',
+  applause:'M40 71 C-24 25 18 -8 40 24 C62 -8 104 25 40 71'
+};
+function playCue(layer,fx,ms,age){
+  const kind=fx.kind;
+  const node=document.createElement('div');
+  node.className='cue cue-'+kind;
+  const marker=markers.includes(kind);
+  if(marker){
+    const line=kind==='line',arrow=kind==='arrow';
+    const w=(line?410:220)*fx.size/100,h=(line?44:200)*fx.size/100;
+    const flipX=arrow&&fx.x<50,flipY=arrow&&fx.y>50;
+    const anchorX=arrow?(flipX?.09:.91):.5,anchorY=arrow?(flipY?.88:.12):.5;
+    const pos=(extent,value,size,anchor)=>Math.max(0,Math.min(extent-size,extent*value/100-anchor*size));
+    Object.assign(node.style,{left:pos(stage.clientWidth,fx.x,w,anchorX)+'px',top:pos(stage.clientHeight,fx.y,h,anchorY)+'px',width:w+'px',height:h+'px'});
+    node.innerHTML='<svg viewBox="0 0 '+(line?'400 44':'200 200')+'" style="transform:scale('+(flipX?-1:1)+','+(flipY?-1:1)+')"><path pathLength="1" d="'+drawings[kind]+'"/></svg>';
+  }else if(kind==='countdown'){
+    node.innerHTML='<svg viewBox="0 0 180 180"><circle cx="90" cy="90" r="83" pathLength="1"/></svg><b>3</b><b>2</b><b>1</b>';
+  }else{
+    node.classList.add('cue-card',fx.position);
+    node.innerHTML='<div class="symbol"><svg viewBox="0 0 82 82"><path pathLength="1" d="'+drawings[kind]+'"/></svg></div><div class="cue-copy"><small>'+effects[kind][0]+'</small><strong>'+html(fx.label)+'</strong></div><i></i>';
+    if(fx.label===effects[kind][0])node.querySelector('small').remove();
+    if(kind==='applause'||kind==='correct'){
+      for(let i=0;i<(lite?6:14);i++){
+        const spark=document.createElement('span');
+        spark.textContent=i%2?'✦':'✧';
+        spark.style.setProperty('--angle',i*137+'deg');
+        node.querySelector('.symbol').append(spark);
+      }
+    }
+  }
+  layer.append(node);
+  const run=(el,frames,duration,delay=0,easing='linear')=>{
+    const anim=el.animate(frames,{duration,delay,fill:'both',easing});
+    anim.currentTime=age;
+  };
+  const ease='cubic-bezier(.18,.84,.24,1)';
+  const path=node.querySelector('path');
+  if(path)run(path,[{strokeDashoffset:1},{strokeDashoffset:0}],marker?530:460,marker?0:160,ease);
+  if(kind==='countdown'){
+    run(node.querySelector('circle'),[{strokeDashoffset:0},{strokeDashoffset:1}],ms);
+    node.querySelectorAll('b').forEach((b,i)=>run(b,[{opacity:0,transform:'scale(.65)'},{opacity:1,transform:'scale(1)',offset:.2},{opacity:1,offset:.75},{opacity:0,transform:'scale(1.12)'}],1000,i*1000));
+  }else if(!marker){
+    run(node.querySelector('i'),[{transform:'scaleX(1)'},{transform:'scaleX(0)'}],ms);
+    run(node.querySelector('.cue-copy'),[{opacity:0,transform:'translateX(-28px)'},{opacity:1,transform:'none'}],400,140,ease);
+    node.querySelectorAll('.symbol span').forEach((el,i)=>run(el,[{opacity:0,translate:'0 0'},{opacity:1,offset:.24},{opacity:0,translate:'0 -135px'}],1050,260+i*48,ease));
+  }
+  run(node,[{opacity:0,transform:marker?'none':'translateY(24px) scale(.94)'},{opacity:1,transform:'none',offset:Math.min(310/ms,.18),easing:'linear'},{opacity:1,transform:'none',offset:1-260/ms},{opacity:0,transform:'translateY(-10px)'}],ms);
+}
+if(inRehearsal)stage.addEventListener('pointerdown',event=>{
+  if(!markers.includes(state?.live.effect.kind))return;
+  const box=stage.getBoundingClientRect();
+  parent.postMessage({point:{x:(event.clientX-box.left)*100/box.width,y:(event.clientY-box.top)*100/box.height}},location.origin);
+});
+
+
 function render() {
   if (!state) return;
   const { live, brand, poll } = state;
@@ -171,12 +237,13 @@ function render() {
     const available=bounds.clientHeight*(live.slate.background==='youtube'&&stage.dataset.layout!=='wide'?.45:.87);
     caption.style.transform='scale('+Math.min(1,available/caption.scrollHeight)+')';
   }
-  if(!moving() && brand.reducedMotion)document.querySelector('#effect-layer').replaceChildren();
+  if(media.matches || brand.reducedMotion)document.querySelector('#effect-layer').replaceChildren();
   const fx = live.effect;
   if (fx.id !== effectId) {
     effectId = fx.id; const layer = document.querySelector('#effect-layer'); layer.replaceChildren();
     const reduced = brand.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!reduced && Date.now() + offset - fx.at < 4000) {
+    const ms=effectDuration(fx),age=Math.max(0,Date.now()+offset-fx.at);
+    if (!reduced && age<ms) {
       if (fx.kind === 'confetti') {
         for (let i = 0; i < 45; i++) {
           const p = document.createElement('i'); p.className = 'confetto';
@@ -184,7 +251,8 @@ function render() {
           layer.append(p);
         }
       } else if (['pulse','sweep'].includes(fx.kind)) { const el=document.createElement('div'); el.className=`effect-${fx.kind}`; layer.append(el); }
-      setTimeout(() => { if (effectId === fx.id) layer.replaceChildren(); }, 6500);
+      else playCue(layer,fx,ms,age);
+      setTimeout(() => { if (effectId === fx.id) layer.replaceChildren(); }, ms-age);
     }
   }
   tick();
