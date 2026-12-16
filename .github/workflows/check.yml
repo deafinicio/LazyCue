@@ -1,4 +1,4 @@
-name: Check Overlay Studio
+name: Check CueWeft
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read

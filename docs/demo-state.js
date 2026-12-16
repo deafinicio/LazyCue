@@ -1,4 +1,4 @@
-import { sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=c3966890c04a';
+import { sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=34fa00592613';
 const randomUUID = () => crypto.randomUUID();
 
 export class InputError extends Error {}
@@ -15,13 +15,13 @@ const num = (v, min, max) => {
   return v;
 };
 const bool = v => { if (typeof v !== 'boolean') throw new InputError('Очікується так або ні'); return v; };
-export const emptyTimer = () => ({ visible: false, label: 'Час на відповідь', durationMs: 60000, remainingMs: 60000, endsAt: null, status: 'ready' });
+export const emptyTimer = () => ({ visible: false, defaultLabel:true, label: 'Час на відповідь', durationMs: 60000, remainingMs: 60000, endsAt: null, status: 'ready' });
 export function initialState() {
   return {
     version: 1, revision: 0, output:'1920x1080',
-    brand: { name: 'Overlay Studio', accent: '#a9ef69', theme: 'midnight', motion: 'wipe', design: 'prism', second: '#68b9ff', pace: 640, anchor: 'left', typeface: 'sans', backdrop: 'waves', reducedMotion: false, scale: 1, margin: 72 },
+    brand: { name: 'CueWeft', accent: '#a9ef69', theme: 'midnight', motion: 'wipe', design: 'prism', second: '#68b9ff', pace: 640, anchor: 'left', typeface: 'sans', backdrop: 'waves', reducedMotion: false, scale: 1, margin: 72 },
     queue: [], speakers: [], scenes: [], polls: [], activePollId: null,
-    live: { question: null, title: null, timer: emptyTimer(), ticker: { visible: false, text: 'Свої запитання залишайте в чаті Google Meet', speed: 80 }, logo: { visible: false, asset: '', position: 'top-right', width: 150 }, pollVisible: false, effect: { kind: 'none', id: '', at: 0 }, slate: { visible: false, title: 'Невдовзі розпочинаємо', subtitle: 'Дякуємо, що ви з нами', countdown: false } },
+    live: { question: null, title: null, timer: emptyTimer(), ticker: { visible: false, defaultText:true, text: 'Свої запитання залишайте в чаті', speed: 80 }, logo: { visible: false, asset: '', position: 'top-right', width: 150 }, pollVisible: false, effect: { kind: 'none', id: '', at: 0 }, slate: { visible: false, title: 'Невдовзі розпочинаємо', subtitle: 'Дякуємо, що ви з нами', countdown: false } },
     history: []
   };
 }
@@ -68,7 +68,7 @@ export function applyAction(current, action, now = Date.now()) {
     case 'timer.take':
     case 'timer.set': {
       const seconds = num(data.seconds, 1, 86400);
-      state.live.timer = { ...emptyTimer(), label: text(data.label || 'Час на відповідь', 80), durationMs: seconds * 1000, remainingMs: seconds * 1000, visible: true };
+      state.live.timer = { ...emptyTimer(), defaultLabel:false, label: text(data.label || 'Час на відповідь', 80), durationMs: seconds * 1000, remainingMs: seconds * 1000, visible: true };
       if(action.type==='timer.take')Object.assign(state.live.timer,{status:'running',endsAt:now+seconds*1000});
       break;
     }

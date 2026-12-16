@@ -1,7 +1,8 @@
+import { tr } from './locale.js';
 export const sizes=['1280x720','1920x1080','2560x1440','3840x2160','1080x1920','720x1280','1080x1080'];
 export const backgrounds={
-  aurora:'Полярне сяйво',waves:'Шовкові хвилі',orbit:'Орбіти',eclipse:'Затемнення',mesh:'Світлова сітка',
-  dusk:'Захід сонця',stars:'Сузір’я',plain:'Статичний градієнт',image:'Власне фото',video:'Відеофон MP4 / WebM',youtube:'YouTube'
+  aurora:tr("Полярне сяйво"),waves:tr("Шовкові хвилі"),orbit:tr("Орбіти"),eclipse:tr("Затемнення"),mesh:tr("Світлова сітка"),
+  dusk:tr("Захід сонця"),stars:tr("Сузір’я"),plain:tr("Статичний градієнт"),image:tr("Власне фото"),video:tr("Відеофон MP4 / WebM"),youtube:'YouTube'
 };
 export function mediaSource(kind,value){
   if(kind==='image')return /^\/assets\/[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(value)?value:'';
@@ -18,15 +19,15 @@ export function mediaSource(kind,value){
 }
 
 export const effects={
-  confetti:['Конфеті',4800],pulse:['Світлова рамка',2300],sweep:['Промінь світла',1800],
-  focus:['Коло уваги',5000],arrow:['Стрілка',5000],line:['Підкреслення',5000],
-  chat:['Відповідь у чаті',7000,'Напишіть відповідь у чаті'],
-  vote:['Запрошення до голосування',7000,'Оберіть свій варіант'],
-  countdown:['Відлік 3 → 2 → 1',3000],
-  correct:['Правильна відповідь',5000,'Правильно!'],
-  myth:['Міф',5500,'Міф'],fact:['Факт',5500,'Факт'],
-  keypoint:['Головна думка',8000,'Варто запам’ятати'],
-  applause:['Подяка',6000,'Дякуємо за участь!']
+  confetti:[tr("Конфеті"),4800],pulse:[tr("Світлова рамка"),2300],sweep:[tr("Промінь світла"),1800],
+  focus:[tr("Коло уваги"),5000],arrow:[tr("Стрілка"),5000],line:[tr("Підкреслення"),5000],
+  chat:[tr("Відповідь у чаті"),7000,tr("Напишіть відповідь у чаті")],
+  vote:[tr("Запрошення до голосування"),7000,tr("Оберіть свій варіант")],
+  countdown:[tr("Відлік 3 → 2 → 1"),3000],
+  correct:[tr("Правильна відповідь"),5000,tr("Правильно!")],
+  myth:[tr("Міф"),5500,tr("Міф")],fact:[tr("Факт"),5500,tr("Факт")],
+  keypoint:[tr("Головна думка"),8000,tr("Варто запам’ятати")],
+  applause:[tr("Подяка"),6000,tr("Дякуємо за участь!")]
 };
 export const markers=['focus','arrow','line'];
 export function effectDuration(fx){return effects[fx.kind]?.[1]?(fx.duration||effects[fx.kind][1]):0}

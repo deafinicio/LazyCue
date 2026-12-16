@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title SPACE - OBS Overlay Studio
+title CueWeft - OBS Studio
 if exist "runtime\node.exe" (
   "runtime\node.exe" server.mjs --open
 ) else (

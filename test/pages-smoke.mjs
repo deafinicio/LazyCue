@@ -161,6 +161,27 @@ try{
   await output.locator('.cue-correct').waitFor();
   await mobile.locator('[data-command="effect.fire"]').click();
   await output.locator('.cue-correct').waitFor({state:'detached',timeout:2500});
+  const english=await browser.newContext({viewport:{width:390,height:844}});
+  const demo=await english.newPage();
+  demo.on('pageerror',e=>errors.push(e.message));
+  await demo.goto(base+'/?lang=en');
+  await demo.locator('html[lang=en] #slate-form').waitFor({timeout:8000});
+  assert.equal(await demo.locator('#slate-form [name=title]').inputValue(),'Starting soon');
+  assert.equal(await demo.locator('.demo-banner strong').textContent(),'Interactive demo');
+  assert.match(await demo.locator('#proof-frame').getAttribute('src'),/lang=en/);
+  for(const tab of await demo.locator('#nav button').all()){
+    await tab.click();
+    assert.doesNotMatch(await demo.locator('#editor').innerText(),/[А-Яа-яіїє]/u);
+  }
+  await demo.locator('[data-tab=slate]').click();
+  await demo.locator('button[form=slate-form]').click();
+  await demo.frameLocator('#preview').locator('.slate-time').waitFor({timeout:8000});
+  await demo.locator('.topbar .language').selectOption('uk');
+  await demo.locator('html[lang=uk] #slate-form').waitFor({timeout:8000});
+  assert.equal(await demo.locator('#page-title').textContent(),'Заставка');
+  assert.equal(await demo.locator('#slate-form [name=title]').inputValue(),'Starting soon');
+  await demo.frameLocator('#preview').locator('.slate-time').waitFor({timeout:8000});
+  await english.close();
   await phone.close();
   assert.equal(apiRequests,0);assert.deepEqual(errors,[]);
   console.log('PASS Pages: project subpath, no login/API/server, questions, titles, timer, images, polls, vote tab, effects, persistence, isolated browsers, reset, mobile.');

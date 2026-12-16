@@ -19,7 +19,7 @@ try {
   await proof.locator('.slate-time').waitFor({timeout:8000});
   await page.locator('[data-tab=question]').click();
   await page.locator('#question-form [name=name]').fill('Олена');
-  await page.locator('#question-form [name=text]').fill('Як можна організувати освітню сесію в нашому закладі?');
+  await page.locator('#question-form [name=text]').fill('Як додати титри до відео?');
   await page.locator('#question-form button[type=submit]').click();
   await page.locator('.queue-item').waitFor();
   assert.equal(app.getState().live.question,null);
@@ -27,11 +27,11 @@ try {
   await page.waitForFunction(()=>document.querySelector('#layer-count').textContent==='1 шар');
   const overlay=await context.newPage();overlay.on('pageerror',e=>errors.push(e.message));await overlay.goto(`${base}/overlay?key=${app.secrets.overlay}`);
   await overlay.locator('.question-text').waitFor();
-  assert.match(await overlay.locator('.question-text').textContent(),/освітню сесію/);
+  assert.match(await overlay.locator('.question-text').textContent(),/титри до відео/);
   const second=await browser.newContext(),operator=await second.newPage();
   await operator.goto(`${base}/control`);await operator.locator('#login-form [name=token]').fill(app.secrets.control);await operator.locator('#login-form button').click();await operator.locator('#app').waitFor({state:'visible'});
-  await operator.locator('[data-tab=speakers]').click();await operator.locator('#title-form [name=name]').fill('Олександр Бондар');await operator.locator('#title-form [name=role]').fill('Ведучий освітньої сесії');await operator.locator('button[form=title-form]').click();
-  await overlay.locator('.person-name').waitFor();assert.equal(await overlay.locator('.person-name').textContent(),'Олександр Бондар');
+  await operator.locator('[data-tab=speakers]').click();await operator.locator('#title-form [name=name]').fill('Андрій Коваль');await operator.locator('#title-form [name=role]').fill('Ведучий трансляції');await operator.locator('button[form=title-form]').click();
+  await overlay.locator('.person-name').waitFor();assert.equal(await overlay.locator('.person-name').textContent(),'Андрій Коваль');
   await page.locator('[data-tab=timer]').click();await page.locator('[data-seconds="60"]').click();await page.locator('button[form=timer-form]').click();await overlay.locator('[data-time]').waitFor();
   await page.locator('[data-command="timer.pause"]').click();
   await page.locator('[data-tab=graphics]').click();await page.locator('#brand-form [name=theme]').selectOption('light');await page.locator('#brand-form button[type=submit]').click();await overlay.locator('#stage.light').waitFor();
@@ -51,7 +51,7 @@ try {
   const q=app.getState().queue[0];await page.request.post(base+'/api/action',{data:{type:'question.take',data:{id:q.id}}});await overlay.getByText('<img src=x onerror=alert(1)> Запитання',{exact:true}).waitFor();assert.equal(await overlay.locator('#question-layer img').count(),0);
   assert.equal(await overlay.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgba(0, 0, 0, 0)');
   for(const old of app.getState().queue)await page.request.post(base+'/api/action',{data:{type:'question.delete',data:{id:old.id}}});
-  await page.request.post(base+'/api/action',{data:{type:'question.save',data:{name:'Олена',text:'Як можна організувати освітню сесію в нашому закладі?'}}});
+  await page.request.post(base+'/api/action',{data:{type:'question.save',data:{name:'Олена',text:'Як додати титри до відео?'}}});
   await page.request.post(base+'/api/action',{data:{type:'question.take',data:{id:app.getState().queue[0].id}}});
   await page.request.post(base+'/api/action',{data:{type:'timer.set',data:{seconds:45,label:'Час на відповідь'}}});
   await page.locator('[data-tab=question]').click();
@@ -63,6 +63,21 @@ try {
   await page.setViewportSize({width:390,height:844});await page.locator('[data-tab=timer]').click();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.evaluate(()=>scrollTo(0,0));
   if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'studio-mobile.png'),fullPage:true});
+  // Changing the interface must not modify a live broadcast or saved viewer text.
+  const revision=app.getState().revision;
+  await page.locator('.topbar .language').selectOption('en');
+  await page.locator('html[lang=en] #timer-form').waitFor({timeout:8000});
+  assert.equal(await page.locator('#page-title').textContent(),'Corner timer');
+  assert.equal(await page.locator('#timer-form [name=label]').inputValue(),'Час на відповідь');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.locator('[data-tab=connect]').click();
+  assert.match(await page.locator('#editor code').first().textContent(),/lang=en/);
+  await page.goto(base+'/control');
+  await page.locator('html[lang=en] #slate-form').waitFor({timeout:8000});
+  assert.equal(app.getState().revision,revision);
+  await audience.locator('.language').selectOption('en');
+  await audience.locator('html[lang=en] .vote-brand').waitFor({timeout:8000});
+  assert.ok((await audience.locator('footer').textContent()).includes('One vote'));
   assert.deepEqual(errors,[]);
   console.log('PASS: two operators, transparent overlay, live question/title, timer, style, poll + audience vote, scene, effects, slate, clear, XSS, mobile layout.');
   await audienceContext.close();await second.close();await context.close();

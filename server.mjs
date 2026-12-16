@@ -232,7 +232,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const address = await app.start();
     const local = `http://127.0.0.1:${address.port}`;
-    console.log(`\n  SPACE / OBS OVERLAY STUDIO\n\n  Панель: ${local}/control\n  Код оператора: ${app.secrets.control}\n  OBS Browser Source: ${local}/overlay?key=${app.secrets.overlay}\n\n  Оператор у мережі:\n${app.addresses.map(ip => `  http://${ip}:${address.port}/control`).join('\n')}\n\n  Не закривайте це вікно під час ефіру. Зупинка: Ctrl+C\n`);
+    console.log(`\n  CueWeft / OBS Studio\n\n  Панель: ${local}/control\n  Код оператора: ${app.secrets.control}\n  OBS Browser Source: ${local}/overlay?key=${app.secrets.overlay}\n\n  Оператор у мережі:\n${app.addresses.map(ip => `  http://${ip}:${address.port}/control`).join('\n')}\n\n  Не закривайте це вікно під час ефіру. Зупинка: Ctrl+C\n`);
     if (process.argv.includes('--open')) {
       const url = `${local}/control#token=${app.secrets.control}`;
       const launch = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];

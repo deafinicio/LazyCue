@@ -1,5 +1,6 @@
+import { tr } from './locale.js?v=34fa00592613';
 // Browser-only transport for the GitHub Pages preview. Never connects to OBS or /api.
-import { initialState, applyAction, liveState } from './demo-state.js?v=c3966890c04a';
+import { initialState, applyAction, liveState } from './demo-state.js?v=34fa00592613';
 
 const base = new URL('./', import.meta.url);
 const storageKey = `obs-overlay-demo-v1:${base.pathname}`;
@@ -7,11 +8,11 @@ const streams = new Set();
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(storageKey) : null;
 let memory;
 function seed() {
-  let state=initialState();state.brand.name='Overlay Studio';
-  state=applyAction(state,{type:'question.save',data:{name:'Глядач',text:'Як показати запитання поверх відео під час трансляції?'}});
+  let state=initialState();
+  state=applyAction(state,{type:'question.save',data:{name:tr("Глядач"),tag:tr("Запитання аудиторії"),text:tr("Як показати запитання поверх відео під час трансляції?")}});
   
-  state=applyAction(state,{type:'speaker.save',data:{name:'Ведучий',role:'Прямий ефір'}});
-  state=applyAction(state,{type:'poll.create',data:{question:'Що спробуємо наступним?',options:['Таймер','Титри','Анімації']}});
+  state=applyAction(state,{type:'speaker.save',data:{name:tr("Ведучий"),role:tr("Прямий ефір")}});
+  state=applyAction(state,{type:'poll.create',data:{question:tr("Що спробуємо наступним?"),options:[tr("Таймер"),tr("Титри"),tr("Анімації")]}});
   return {state,assets:{},ballots:{}};
 }
 function read() {
@@ -22,7 +23,7 @@ function read() {
 function write(data) {
   const json=JSON.stringify(data);
   try { localStorage.setItem(storageKey,json); }
-  catch(error){if(error.name==='QuotaExceededError')throw new Error('Сховище демоверсії заповнене. Скиньте демо або використайте менше зображення.');}
+  catch(error){if(error.name==='QuotaExceededError')throw new Error(tr("Сховище демоверсії заповнене. Скиньте демо або використайте менше зображення."));}
   memory=data;notify();channel?.postMessage({revision:data.state.revision});
 }
 function view(data,kind) {
@@ -43,7 +44,7 @@ export class DemoEvents extends EventTarget {
   emit(){if(streams.has(this))this.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(view(read(),this.kind))}));}
   close(){streams.delete(this);clearInterval(this.timer);}
 }
-function meta(data){return {demo:true,base:base.href,lan:[],overlayUrl:new URL('overlay.html?key=demo&v=c3966890c04a',base).href,audienceUrl:new URL('vote.html?key=demo&v=c3966890c04a',base).href,audiencePublic:false,operatorCode:'',obs:{connected:false,error:''},assetList:Object.keys(data.assets)};}
+function meta(data){return {demo:true,base:base.href,lan:[],overlayUrl:new URL('overlay.html?key=demo&v=34fa00592613',base).href,audienceUrl:new URL('vote.html?key=demo&v=34fa00592613',base).href,audiencePublic:false,operatorCode:'',obs:{connected:false,error:''},assetList:Object.keys(data.assets)};}
 function pollForAudience(state){
   const p=state.polls.find(p=>p.id===state.activePollId);if(!p)return null;
   return {...p,options:p.options.map(o=>({id:o.id,label:o.label,...(p.reveal?{votes:o.votes}:{})})),total:p.options.reduce((n,o)=>n+o.votes,0)};
@@ -56,27 +57,27 @@ async function handle(url,input){
   if(route==='/api/auth'||route==='/api/logout')return {ok:true};
   if(route==='/api/demo/reset') {const next=seed();next.state.revision=data.state.revision+1;write(next);return {ok:true};}
   if(route==='/api/action'){
-    if(input?.type==='poll.vote')throw new Error('Скористайтеся сторінкою відповіді');
+    if(input?.type==='poll.vote')throw new Error(tr("Скористайтеся сторінкою відповіді"));
     data.state=applyAction(data.state,input);write(data);return view(data,'control');
   }
   if(route==='/api/assets'){
     const match=input?.data?.match(/^data:image\/(png|jpeg|webp|gif);base64,([a-zA-Z0-9+/=]+)$/);
-    if(!match)throw new Error('Оберіть PNG, JPG, WebP або GIF');
-    if(match[2].length>1400000)throw new Error('У демоверсії зображення має бути до 1 МБ');
+    if(!match)throw new Error(tr("Оберіть PNG, JPG, WebP або GIF"));
+    if(match[2].length>1400000)throw new Error(tr("У демоверсії зображення має бути до 1 МБ"));
     const asset=`/assets/${uuid()}.${match[1]==='jpeg'?'jpg':match[1]}`;
     data.assets[asset]=input.data;write(data);return {asset};
   }
   if(route==='/api/poll')return {poll:pollForAudience(data.state),name:data.state.brand.name};
   if(route==='/api/vote'){
-    if(!input||typeof input.voterId!=='string')throw new Error('Неправильна відповідь');
+    if(!input||typeof input.voterId!=='string')throw new Error(tr("Неправильна відповідь"));
     const p=data.state.polls.find(p=>p.id===input.pollId);
-    if(!p||p.status!=='open'||p.id!==data.state.activePollId)throw new Error('Голосування закрите');
+    if(!p||p.status!=='open'||p.id!==data.state.activePollId)throw new Error(tr("Голосування закрите"));
     const voters=data.ballots[p.id]||[];
-    if(voters.includes(input.voterId))throw Object.assign(new Error('Цей браузер уже проголосував'),{status:409});
+    if(voters.includes(input.voterId))throw Object.assign(new Error(tr("Цей браузер уже проголосував")),{status:409});
     data.state=applyAction(data.state,{type:'poll.vote',data:input});data.ballots[p.id]=[...voters,input.voterId];write(data);return {ok:true};
   }
-  if(route.startsWith('/api/obs/'))throw new Error('OBS WebSocket доступний у локальній версії застосунку');
-  throw new Error('Ця дія недоступна в демоверсії');
+  if(route.startsWith('/api/obs/'))throw new Error(tr("OBS WebSocket доступний у локальній версії застосунку"));
+  throw new Error(tr("Ця дія недоступна в демоверсії"));
 }
 export async function demoRequest(url,data){
   if(data!==undefined&&navigator.locks)return navigator.locks.request(storageKey,()=>handle(url,data));

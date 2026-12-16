@@ -113,3 +113,7 @@ body:has(#recovery:not([hidden])) .desk>section:last-child{grid-row:1}
 body:has(#recovery:not([hidden])) .desk{grid-template-columns:1fr}
 
 #fx-fields{display:grid;gap:14px}#fx-fields:empty{display:none}
+
+select.language{width:auto;max-width:145px;padding:5px 8px;height:32px;margin:0;color:var(--text);font-size:12px;background-color:var(--input);border:1px solid var(--border);border-radius:7px;cursor:pointer}
+.login-card .language,.vote-page .language{float:right;margin-bottom:10px}
+@media(max-width:480px){.breadcrumb{font-size:0}.breadcrumb span{display:none}.breadcrumb strong{font-size:11px}.topbar .language{max-width:120px}.topbar-right{gap:6px}}
