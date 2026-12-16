@@ -18,7 +18,7 @@ export const emptyTimer = () => ({ visible: false, label: 'Час на відп�
 export function initialState() {
   return {
     version: 1, revision: 0,
-    brand: { name: 'Overlay Studio', accent: '#a9ef69', theme: 'midnight', motion: 'slide', reducedMotion: false, scale: 1, margin: 72 },
+    brand: { name: 'Overlay Studio', accent: '#a9ef69', theme: 'midnight', motion: 'wipe', design: 'prism', second: '#68b9ff', pace: 640, anchor: 'left', typeface: 'sans', backdrop: 'waves', reducedMotion: false, scale: 1, margin: 72 },
     queue: [], speakers: [], scenes: [], polls: [], activePollId: null,
     live: { question: null, title: null, timer: emptyTimer(), ticker: { visible: false, text: 'Свої запитання залишайте в чаті Google Meet', speed: 80 }, logo: { visible: false, asset: '', position: 'top-right', width: 150 }, pollVisible: false, effect: { kind: 'none', id: '', at: 0 }, slate: { visible: false, title: 'Невдовзі розпочинаємо', subtitle: 'Дякуємо, що ви з нами', countdown: false } },
     history: []
@@ -84,7 +84,14 @@ export function applyAction(current, action, now = Date.now()) {
     }
     case 'brand.set': {
       if (!/^#[0-9a-f]{6}$/i.test(data.accent)) throw new InputError('Неправильний колір');
-      state.brand = { name: text(data.name, 100), accent: data.accent, theme: choice(data.theme, ['midnight', 'light', 'glass']), motion: choice(data.motion, ['slide', 'fade', 'pop', 'none']), reducedMotion: bool(data.reducedMotion), scale: num(data.scale, 0.7, 1.3), margin: num(data.margin, 20, 160) }; break;
+      if (data.second !== undefined && !/^#[0-9a-f]{6}$/i.test(data.second)) throw new InputError('Неправильний колір');
+      state.brand = {
+        design: choice(data.design ?? 'prism',['prism','signal','soft']),
+        second: data.second ?? '#68b9ff', pace:num(data.pace ?? 640,200,1400),
+        anchor:choice(data.anchor ?? 'left',['left','center','right']),
+        typeface:choice(data.typeface ?? 'sans',['sans','serif','mono']),
+        backdrop:choice(data.backdrop ?? 'waves',['waves','orbit','plain']),
+        name: text(data.name, 100), accent: data.accent, theme: choice(data.theme, ['midnight', 'light', 'glass']), motion: choice(data.motion, ['slide', 'fade', 'pop', 'wipe', 'lift', 'none']), reducedMotion: bool(data.reducedMotion), scale: num(data.scale, 0.7, 1.3), margin: num(data.margin, 20, 160) }; break;
     }
     case 'slate.set': state.live.slate = { visible: bool(data.visible), title: text(data.title, 120), subtitle: text(data.subtitle || '', 180), countdown: bool(data.countdown ?? false) }; break;
     case 'effect.fire': state.live.effect = { kind: choice(data.kind, ['confetti', 'pulse', 'sweep', 'none']), id: randomUUID(), at: now }; break;
