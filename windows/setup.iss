@@ -1,15 +1,15 @@
 [Setup]
 AppId=OverlayStudio.Local
-AppName=Overlay Studio
-AppVersion=1.1.0
-AppPublisher=Overlay Studio
+AppName=CueWeft
+AppVersion=1.2.0
+AppPublisher=CueWeft
 AppPublisherURL=https://github.com/deafinicio/Obs-weboverlay
 DefaultDirName={localappdata}\Programs\Overlay Studio
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=OverlayStudio-Setup-1.1.0-x64
+OutputBaseFilename=CueWeft-Setup-1.2.0-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
@@ -19,8 +19,11 @@ Name: "uk"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 [Files]
 Source: "..\bundle\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+[InstallDelete]
+Type: files; Name: "{autoprograms}\Overlay Studio.lnk"
+Type: files; Name: "{autodesktop}\Overlay Studio.lnk"
 [Icons]
-Name: "{autoprograms}\Overlay Studio"; Filename: "{app}\OverlayStudio.exe"
-Name: "{autodesktop}\Overlay Studio"; Filename: "{app}\OverlayStudio.exe"
+Name: "{autoprograms}\CueWeft"; Filename: "{app}\OverlayStudio.exe"
+Name: "{autodesktop}\CueWeft"; Filename: "{app}\OverlayStudio.exe"
 [Run]
-Filename: "{app}\OverlayStudio.exe"; Description: "{cm:LaunchProgram,Overlay Studio}"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\OverlayStudio.exe"; Description: "{cm:LaunchProgram,CueWeft}"; Flags: postinstall nowait skipifsilent

@@ -15,7 +15,33 @@ class Studio : Form {
     readonly Color ink=Color.FromArgb(240,244,250), muted=Color.FromArgb(173,187,205), lime=Color.FromArgb(176,239,116);
     readonly Label status=new Label(), info=new Label();
     readonly Button start=new Button(), stop=new Button(), restart=new Button(), open=new Button(), copy=new Button(), code=new Button(), obs=new Button();
-    readonly ComboBox ips=new ComboBox();
+    readonly ComboBox ips=new ComboBox(), language=new ComboBox();
+    readonly Label heading=new Label(), portCaption=new Label(), lanCaption=new Label();
+    string Lang { get { return language.SelectedIndex==1?"en":"uk"; } }
+    string L(string uk,string en) { return Lang=="en"?en:uk; }
+    string ControlPath { get { return "/control?lang="+Lang; } }
+    string OverlayUrl { get { return address+"/overlay?key="+overlay+"&lang="+Lang; } }
+
+    void ApplyLanguage(){
+        Text="CueWeft  |  "+L("Налаштування сервера","Server settings");
+        heading.Text=L("Налаштування сервера","Server settings");
+        portCaption.Text=L("Порт","Port");
+        lanCaption.Text=L("Поточна IPv4-адреса цього ПК  ·  посилання для оператора","Local IPv4 address  ·  operator link");
+        start.Text=L("Запустити","Start");
+        stop.Text=L("Зупинити","Stop");
+        restart.Text=L("Перезапустити","Restart");
+        copy.Text=L("Копіювати адресу","Copy address");
+        code.Text=L("Копіювати код оператора","Copy operator code");
+        obs.Text=L("Копіювати URL для OBS","Copy OBS URL");
+        open.Text=L("Відкрити студію в браузері   ↗","Open studio in browser   ↗");
+        info.Text=child==null?"":RunningHint();
+        ShowIPs(CurrentIPs());
+        UpdateControls();
+    }
+    string RunningHint(){
+        return L("Залиште вікно відкритим під час трансляції. Після перезапуску сервера знову відкрийте студію.",
+                 "Keep this window open during the stream. Reopen the studio after restarting the server.");
+    }
     readonly NumericUpDown port=new NumericUpDown();
     Process child;
     string token, overlay, address;
@@ -24,7 +50,7 @@ class Studio : Form {
 
     [STAThread] static int Main(string[] args){
         bool first;using(var gate=new Mutex(true,@"Local\OverlayStudioManager",out first)){
-            if(!first){MessageBox.Show("Вікно налаштувань уже відкрите.");return 1;}
+            if(!first){MessageBox.Show("CueWeft is already open.\nВікно CueWeft уже відкрите.");return 1;}
             Application.EnableVisualStyles();
             var app=new Studio(args.Contains("--smoke"));
             Application.Run(app);
@@ -49,13 +75,16 @@ class Studio : Form {
         b.Click+=(s,e)=>action();Place(b,x,y,width,42);
     }
     void CopyText(string value){
-        try{ Clipboard.SetText(value);info.Text="Скопійовано в буфер обміну."; }
-        catch{info.Text="Буфер обміну зайнятий. Спробуйте ще раз.";}
+        try{ Clipboard.SetText(value);info.Text=L("Скопійовано в буфер обміну.","Copied to clipboard."); }
+        catch{info.Text=L("Буфер обміну зайнятий. Спробуйте ще раз.","Clipboard busy. Please retry.");}
     }
     Studio(bool test){
         smoke=test;
         Directory.CreateDirectory(data);
-        Text="Overlay Studio  |  Налаштування сервера";
+        language.DropDownStyle=ComboBoxStyle.DropDownList;
+        language.Items.AddRange(new object[]{"Українська","English"});
+        string langFile=Path.Combine(data,"language.txt");
+        language.SelectedIndex=!smoke && File.Exists(langFile) && File.ReadAllText(langFile)=="en"?1:0;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition=FormStartPosition.CenterScreen;
         Font=new Font("Segoe UI",10);
@@ -64,31 +93,38 @@ class Studio : Form {
         ClientSize=new Size(672,540);
         FormBorderStyle=FormBorderStyle.FixedSingle; MaximizeBox=false;
         BackColor=Color.FromArgb(19,24,31);ForeColor=ink;
-        Caption(new Label(),"OVERLAY STUDIO    /    WINDOWS",22,10,false);
-        Caption(new Label(),"Налаштування сервера",49,20,true);
+        Caption(new Label(),"CUEWEFT    /    WINDOWS",22,10,false);
+        Caption(heading,"",49,20,true);
         Caption(status,"",102,12,true);
-        Caption(new Label(),"Порт",146,10,false);
+        Caption(portCaption,"",146,10,false);
         port.Minimum=1024;port.Maximum=65535;port.Value=3000;
         string config=Path.Combine(data,"port.txt");
         int saved;
         if(!smoke&&File.Exists(config)&&int.TryParse(File.ReadAllText(config),out saved)&&saved>=1024&&saved<=65535)port.Value=saved;
         Place(port,28,175,93,35);
-        ActionButton(start,"Запустити",138,165,153,()=>Run("start"));
-        ActionButton(stop,"Зупинити",302,165,154,()=>Run("stop"));
-        ActionButton(restart,"Перезапустити",467,165,177,()=>Run("restart"));
-        Caption(new Label(),"Поточна IPv4-адреса цього ПК  ·  посилання для оператора",238,11,true);
+        ActionButton(start,"",138,165,153,()=>Run("start"));
+        ActionButton(stop,"",302,165,154,()=>Run("stop"));
+        ActionButton(restart,"",467,165,177,()=>Run("restart"));
+        Caption(lanCaption,"",238,11,true);
         ips.DropDownStyle=ComboBoxStyle.DropDownList;
         Place(ips,28,282,411,35);
         ips.SelectedIndexChanged+=(s,e)=>UpdateControls();
-        ActionButton(copy,"Копіювати адресу",451,275,193,()=>CopyText(ips.Text));
-        ActionButton(code,"Копіювати код оператора",28,333,295,()=>CopyText(token));
-        ActionButton(obs,"Копіювати URL для OBS",337,333,307,()=>CopyText(address+"/overlay?key="+overlay));
-        ActionButton(open,"Відкрити студію в браузері   ↗",28,405,616,()=>{
-            try{Process.Start(new ProcessStartInfo(address+"/control#token="+token){UseShellExecute=true});}
-            catch{info.Text="Відкрийте "+address+"/control у браузері.";}
+        ActionButton(copy,"",451,275,193,()=>CopyText(ips.Text));
+        ActionButton(code,"",28,333,295,()=>CopyText(token));
+        ActionButton(obs,"",337,333,307,()=>CopyText(OverlayUrl));
+        ActionButton(open,"",28,405,616,()=>{
+            try{Process.Start(new ProcessStartInfo(address+ControlPath+"#token="+token){UseShellExecute=true});}
+            catch{info.Text=L("Відкрийте в браузері ","Open in your browser ")+address+ControlPath;}
         },true);
         Caption(info,"",465,10,false);info.Height=64;
-        ShowIPs(CurrentIPs()); UpdateControls();
+        Place(language,493,24,151,32);
+        language.BringToFront();
+        language.SelectedIndexChanged+=(s,e)=>{
+            ApplyLanguage();
+            if(!smoke)try{File.WriteAllText(langFile,Lang);}
+            catch(Exception){info.Text=L("Не вдалося зберегти мову.","Language preference could not be saved.");}
+        };
+        ApplyLanguage();
         var refresh=new System.Windows.Forms.Timer{Interval=5000};
         refresh.Tick+=(s,e)=>{if(child==null&&!busy)ShowIPs(CurrentIPs());};
         refresh.Start();
@@ -96,7 +132,7 @@ class Studio : Form {
         FormClosing+=(s,e)=>{
             if(quitting)return;
             if(busy){e.Cancel=true;return;}
-            if(child!=null&&!smoke&&MessageBox.Show("Закриття вікна зупинить сервер. Продовжити?","Overlay Studio",MessageBoxButtons.YesNo)!=DialogResult.Yes){e.Cancel=true;return;}
+            if(child!=null&&!smoke&&MessageBox.Show(L("Закриття вікна зупинить сервер. Продовжити?","Closing this window stops the server. Continue?"),"CueWeft",MessageBoxButtons.YesNo)!=DialogResult.Yes){e.Cancel=true;return;}
             quitting=true;refresh.Stop();Halt();
         };
     }
@@ -105,30 +141,31 @@ class Studio : Form {
         catch{return "";}
     }
     void ShowIPs(string list){
-        string selected=ips.Text;
-        var urls=list.Split(',').Where(x=>x.Length>0).Select(x=>"http://"+x+":"+port.Value+"/control").ToArray();
+        string selected=ips.Text.Split('?')[0]+"?lang="+Lang;
+        var urls=list.Split(',').Where(x=>x.Length>0).Select(x=>"http://"+x+":"+port.Value+ControlPath).ToArray();
         if(urls.Length>0&&ips.Items.Cast<string>().SequenceEqual(urls))return;
         ips.Items.Clear();ips.Items.AddRange(urls);
-        if(urls.Length==0)ips.Items.Add("Немає підключення до локальної мережі");
+        if(urls.Length==0)ips.Items.Add(L("Немає підключення до локальної мережі","No local network connection"));
         ips.SelectedIndex=Math.Max(0,Array.IndexOf(urls,selected));
     }
     void UpdateControls(){
         bool running=child!=null&&token!=null;
+        language.Enabled=!busy;
         port.Enabled=start.Enabled=!busy&&!running;
         open.Enabled=code.Enabled=obs.Enabled=restart.Enabled=stop.Enabled=!busy&&running;
         copy.Enabled=running&&!busy&&ips.Text.StartsWith("http://");
         if(!busy){
-            status.Text=running?"●  Сервер працює    "+address:"○  Сервер зупинено";
+            status.Text=running?L("●  Сервер працює    ","●  Server running    ")+address:L("○  Сервер зупинено","○  Server stopped");
             status.ForeColor=running?lime:muted;
         }
     }
 
     async void Run(string command){
         if(busy)return;
-        busy=true;UpdateControls();status.Text="Зачекайте…";
+        busy=true;UpdateControls();status.Text=L("Зачекайте…","Please wait…");
         try{
             Halt();
-            if(command=="stop"){info.Text="Щоб відновити роботу, натисніть «Запустити».";return;}
+            if(command=="stop"){info.Text=L("Щоб відновити роботу, натисніть «Запустити».","Select Start to resume.");return;}
             address="http://127.0.0.1:"+port.Value;
             var si=new ProcessStartInfo(Path.Combine(root,"runtime","node.exe"),"windows/host.mjs \""+data+"\" "+port.Value){
                 WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
@@ -137,13 +174,13 @@ class Studio : Form {
             si.EnvironmentVariables.Remove("NODE_OPTIONS");
             var proc=Process.Start(si);child=proc;
             var ready=proc.StandardOutput.ReadLineAsync();
-            if(await Task.WhenAny(ready,Task.Delay(10000))!=ready)throw new Exception("Час запуску вичерпано.");
+            if(await Task.WhenAny(ready,Task.Delay(10000))!=ready)throw new Exception(L("Час запуску вичерпано.","Server startup timed out."));
             var line=await ready;
-            if(line=="error EADDRINUSE")throw new Exception("Порт зайнятий. Виберіть інший і натисніть «Запустити».");
-            if(line==null||!line.StartsWith("ready "))throw new Exception("Помилка запуску сервера. Перевірте файли застосунку й порт.");
+            if(line=="error EADDRINUSE")throw new Exception(L("Порт зайнятий. Виберіть інший і натисніть «Запустити».","Port in use. Choose another port and select Start."));
+            if(line==null||!line.StartsWith("ready "))throw new Exception(L("Помилка запуску сервера. Перевірте файли застосунку й порт.","Server failed to start. Check the application files and port."));
             token=line.Split(' ')[1];overlay=line.Split(' ')[2];
             File.WriteAllText(Path.Combine(data,"port.txt"),port.Value.ToString());
-            info.Text="Залиште вікно відкритим під час трансляції. Після перезапуску сервера знову відкрийте студію.";
+            info.Text=RunningHint();
             Watch(proc);
         }catch(Exception error){Halt();info.Text=error.Message;}
         finally{busy=false;UpdateControls();}
@@ -157,7 +194,7 @@ class Studio : Form {
                 if(message.StartsWith("lan "))ShowIPs(message.Substring(4));
             }
         }catch(IOException){}catch(ObjectDisposedException){}
-        if(child==proc){Halt();info.Text="Сервер завершив роботу.";UpdateControls();}
+        if(child==proc){Halt();info.Text=L("Сервер завершив роботу.","Server exited.");UpdateControls();}
     }
     void Halt(){
         var proc=child;child=null;token=null;overlay=null;
@@ -179,6 +216,11 @@ class Studio : Form {
         try{
             start.PerformClick();await WaitReady();
             var original=token;
+            var pid=child.Id;
+            language.SelectedIndex=1;
+            if(start.Text!="Start"||!OverlayUrl.EndsWith("lang=en")||child.Id!=pid)throw new Exception("English UI failed");
+            language.SelectedIndex=0;
+            if(start.Text!="Запустити"||!OverlayUrl.EndsWith("lang=uk")||child.Id!=pid)throw new Exception("Ukrainian UI failed");
             restart.PerformClick();await WaitReady();
             if(original!=token||ips.Items.Count==0)throw new Exception("Settings not retained");
             stop.PerformClick();

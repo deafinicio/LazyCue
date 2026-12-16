@@ -65,6 +65,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: windows-setup
@@ -74,5 +77,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create v1.1.0 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Overlay Studio 1.1.0 · Windows x64" --notes "Завантажте OverlayStudio-Setup-1.1.0-x64.exe. Встановіть застосунок і відкрийте Overlay Studio. Сервер запускається автоматично. Node.js включено. Інсталятор без цифрового підпису."
-
+          gh release create v1.2.0 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "CueWeft 1.2.0 · Live overlays for OBS Studio · Windows x64 · English / Українська" --notes-file windows/release-1.2.0.md --latest
+      - name: Link the previous Windows release to the bilingual version
+        if: github.repository == 'deafinicio/Obs-weboverlay'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit v1.1.0 --notes-file windows/release-1.1.0.md

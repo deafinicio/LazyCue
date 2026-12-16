@@ -1,170 +1,63 @@
-# OBS Web Overlay Studio
+# CueWeft · Live stream overlays for OBS Studio
 
-Локальний застосунок для керування графікою поверх відео в **OBS Studio**. Підходить для стрімів, вебінарів, подкастів, інтерв’ю, презентацій та інших онлайн-заходів.
+**English** · [Українська](README.uk.md)
 
-Через браузерну панель можна показувати запитання аудиторії, титри, таймери, зображення, інформаційні рядки, результати голосувань та анімовані ефекти. Прозорий **Browser Source** в OBS отримує зміни наживо. Панель керування можна відкрити на тому самому комп’ютері або на іншому пристрої в локальній мережі.
+[Try the interactive demo](https://deafinicio.github.io/Obs-weboverlay/?lang=en) · [Download for Windows x64](https://github.com/deafinicio/Obs-weboverlay/releases/latest) · [Report a problem](https://github.com/deafinicio/Obs-weboverlay/issues)
 
-Спеціалізоване студійне обладнання не потрібне: графіка накладається на джерела, які вже використовуються у вашій сцені OBS.
+CueWeft is a free, local control panel for **OBS Studio overlays**. Start a countdown, introduce a speaker with a lower third, bring a viewer’s question on screen and reveal live poll results through one transparent OBS Browser Source. Run the show yourself or let a second operator control the graphics from another browser on your network.
 
-**Працює локально. Без платних сервісів, CDN, зовнішніх шрифтів, npm-залежностей і хмарної бази.** Репозиторій містить повну локальну версію та окрему браузерну демоверсію для GitHub Pages. Для робочого керування через локальну мережу та OBS WebSocket потрібен Node.js-сервер.
+Designed for live streams, webinars, video podcasts, interviews and online events. No account or subscription required. The interface is available in English and Ukrainian.
 
-## Інтерактивна демоверсія
+## Try a countdown in your browser
 
-**[Відкрити демоверсію на GitHub Pages](https://deafinicio.github.io/Obs-weboverlay/)** — встановлення й код доступу не потрібні.
+1. [Open the demo](https://deafinicio.github.io/Obs-weboverlay/?lang=en). Under **Starting screen**, choose a background, type a title and set the time.
+2. Check **Preview**. Only the operator sees this rehearsal. Select **Show · Start countdown** to send the screen to **Overlay output**.
+3. Select **Open output** to see the graphics in a separate tab. At zero the screen stays visible until you choose **Remove screen**. Use **Clear output** to hide all layers.
 
-У демоверсії можна перевірити чергу запитань, титри, таймери, зображення, заставку, ефекти, сцени та голосування. Вона використовує той самий інтерфейс, renderer і правила команд, що й локальний застосунок.
+The interactive demo runs entirely in your browser. Try the editor, transitions, question queue, saved layouts, effects and a sample vote across tabs in the same browser profile. Demo content stays in that profile. **Use the local app for OBS, remote control over a LAN and voting from other devices.** OBS has its own browser profile.
 
-- Дані зберігаються у браузері відвідувача. Інші пристрої й браузери мають окремі дані.
-- Панель, відкритий оверлей і форма пробного голосування синхронізуються між вкладками цього браузера.
-- Кнопка **Скинути демо** повертає початкові приклади. Зображення для демо обмежені 1 МБ.
-- OBS WebSocket, робоче LAN-керування та голоси від віддалених учасників у цій версії недоступні. Для них запускайте повну локальну версію.
-- Посилання на демооверлей не є заміною локального Browser Source: OBS має власний профіль браузера і не поділяє сховище з вашим звичайним браузером.
+## What you can put on screen
 
-Статична збірка створюється командою `node scripts/build-demo.mjs` у `docs/`. Workflow **Publish Pages demo** публікує її через GitHub Actions. Для публікації з гілки також додано кореневий `index.html`, який відкриває `docs/`.
+| Feature | How to use it |
+| --- | --- |
+| Starting screens and timers | Choose a full-screen countdown or a small corner timer. Use animated backgrounds, an image or a direct HTTPS MP4/WebM video. YouTube embeds support full-screen, side and bottom-bar layouts. |
+| Lower thirds and Q&A | Save speakers, paste questions from chat, edit them in the queue and show one when the host is ready. Chat import is manual. |
+| Live polls | Offer 2–6 options. Share the voting page or count chat votes manually. Keep results hidden until the reveal. |
+| Branding and motion | Pin a logo, scroll a ticker, customize colors, type and transitions. Choose from 14 effects including arrows, focus rings, chat prompts and confetti. |
+| Scenes and output formats | Recall a graphic layout without switching OBS scenes. Use 720p, 1080p, 1440p, 4K, portrait or square output. |
 
-## Встановлення у Windows 10/11 x64
+## Connect to OBS Studio
 
-[Завантажити OverlayStudio-Setup-1.1.0-x64.exe](https://github.com/deafinicio/Obs-weboverlay/releases/download/v1.1.0/OverlayStudio-Setup-1.1.0-x64.exe) · [Реліз і SHA-256](https://github.com/deafinicio/Obs-weboverlay/releases/tag/v1.1.0)
+1. Download the **CueWeft Windows x64 installer** from [Releases](https://github.com/deafinicio/Obs-weboverlay/releases/latest). Node.js is included. The installer is unsigned. Compare its SHA-256 hash with the published `SHA256SUMS.txt` before running it.
+2. Open **CueWeft**. The server starts automatically. Select **English** in the server window, then **Open studio in browser**. Keep the window open while streaming.
+3. Select **Copy OBS URL**. In OBS, choose **Sources → + → Browser**, paste the URL and place the source above your video.
+4. Match the source width and height to **Output format** in CueWeft. The default is **1920 × 1080**. Check the result in OBS before going live.
 
-Запустіть інсталятор на ПК з OBS. У комплекті є Node.js. Відкрийте **Overlay Studio** на робочому столі. Застосунок запускає сервер автоматично й відкриває налаштування. Натисніть **Відкрити студію в браузері**. Кнопка **Копіювати URL для OBS** дає адресу для Browser Source на цьому самому ПК.
+The overlay output shows what CueWeft sends to OBS. Starting or stopping the stream and mixing audio remain separate tasks in OBS. For video calls, select OBS Virtual Camera and configure your microphone separately.
 
-Для другого ноутбука виберіть адресу спільної мережі у списку IPv4, скопіюйте її та код оператора. Список оновлюється кожні 5 секунд. Якщо Windows запитує про мережу, дозвольте доступ у приватній мережі.
+## Language, network and privacy
 
-Можна згорнути вікно налаштувань. Закриття зупинить сервер. Для зміни порту зупиніть сервер, задайте порт і запустіть його знову. Оновіть URL у джерелі OBS після зміни порту. Після перезапуску відкрийте студію знову. Попередні чернетки зберігаються, активна графіка скидається. Дані встановленої версії зберігаються в `%LOCALAPPDATA%\OverlayStudio\Data` окремо від демоверсії та запуску з вихідного коду.
+- Switch languages at sign-in, in the top bar, on the voting page or in Windows server settings. The browser remembers your choice. Save unfinished edits before switching, as the page reloads. Switching does not rewrite saved text or stop the server.
+- The overlay URL includes the language for system labels. To change those labels in an existing OBS source, copy its updated URL from **Connections**. Saved captions stay in their original language.
+- For a second operator, share the LAN address and operator code privately. Use a trusted private network. Give viewers **only the voting link**. Votes are limited per browser, not by verified identity.
+- To change the default port `3000`, stop the server, choose a free port from 1024 to 65535 and start it again. Update the OBS source and any shared links. Restarting clears the output but keeps your saved content in `%LOCALAPPDATA%\OverlayStudio\Data`.
+- Optional **OBS / LUT** controls use local OBS WebSocket 5. Enable authentication in OBS and add an **Apply LUT** filter to your source first. The usual WebSocket port is `4455`, separate from CueWeft’s web port.
 
-## Запуск із вихідного коду у Windows 11
+## Run from source
 
-1. Завантажте репозиторій: **Code → Download ZIP**, розпакуйте в окрему папку.
-2. Встановіть **[Node.js LTS](https://nodejs.org/), версія 22 або новіша**. Альтернатива без встановлення: офіційний Windows ZIP Node.js, файл `node.exe` покладіть у `runtime/node.exe`.
-3. На комп’ютері з OBS двічі натисніть **Start-Windows.cmd**. Браузер відкриє панель автоматично. Вікно сервера залишайте відкритим.
-4. Якщо Windows запитає про мережу, дозвольте Node.js доступ **у вашій приватній мережі**.
-5. Відкрийте розділ **Підключення**. Там є URL для OBS, адреса для оператора та код доступу.
-
-У терміналі (Windows / macOS / Linux):
+Install [Node.js](https://nodejs.org/) 22 or later. The local app has no third-party runtime dependencies. From the repository directory, run
 
 ```sh
 npm start
 ```
 
-`npm install` не потрібен. На Linux без графічного браузера відкрийте адресу з консолі вручну.
+On Windows you can also use `Start-Windows.cmd`. The source version keeps state, images and keys in `data/`. Keep that directory private. Set `PORT` before launch to override the web port. For remote voting, configure a secured HTTPS reverse proxy and set `PUBLIC_URL` to its origin. Setting the variable alone does not provide internet access. The Windows launcher runs in LAN mode.
 
-## Додавання оверлею в OBS Studio
+## Troubleshooting and development
 
-1. Підготуйте сцену OBS із потрібними джерелами: камерою, захопленням екрана, презентацією, відеофайлом або пристроєм захоплення.
-2. Додайте **Browser** вище за відеоджерела в списку Sources.
-3. Вставте URL із розділу **Підключення**, наприклад `http://127.0.0.1:3000/overlay?key=...`.
-4. Виберіть **Формат виходу** та вкажіть відповідні Width і Height у Browser Source. Типово 1920 × 1080. Узгодьте формат полотна в OBS. Стандартний прозорий фон Browser Source підходить. Опцію **Shutdown source when not visible** краще вимкнути.
-5. Для прямої трансляції або запису використовуйте звичайний вихід OBS. Для відеоконференції увімкніть **Start Virtual Camera**, вихід **Program**, та виберіть **OBS Virtual Camera** у відповідному застосунку.
-6. У разі використання віртуальної камери налаштуйте мікрофон окремо: **OBS Virtual Camera передає тільки відео**. Перевірте синхронність зображення й звуку.
+- If a background stalls on mobile, [open recovery mode](https://deafinicio.github.io/Obs-weboverlay/?lang=en&safe=1) or use `/control?safe=1` locally. Remove the screen, then open the lightweight panel. If disconnected during a stream, hide the source directly in OBS.
+- YouTube controls playback availability and quality. For countdown digits directly over a moving background, use a direct MP4 or WebM URL. Check playback in OBS before the event.
+- If effects are missing, check **Reduce motion** in Design and your operating system.
+- Run `npm run check` and `npm test` for local checks. Regenerate the static demo with `npm run build:demo`. GitHub Actions also runs Chromium tests for the server and demo.
 
-Оверлей додається всередині OBS. Він не змінює оригінальне зображення камери, вміст захопленого екрана або вихід зовнішнього відеопристрою. Попередній перегляд у панелі показує лише графіку, без відеоджерел сцени OBS.
-
-## Керування з іншого пристрою
-
-Комп’ютер із сервером і пристрій оператора мають бути в одній мережі без client isolation. На пристрої оператора відкрийте LAN-адресу з вікна запуску, наприклад `http://192.168.1.50:3000/control`, і введіть код. Цей приклад IP потрібно замінити реальною адресою комп’ютера із сервером.
-
-Для роботи з одного комп’ютера відкрийте локальну панель у браузері та залиште OBS запущеним на цьому самому комп’ютері.
-
-Панелі та оверлеї перепідключаються автоматично. Оверлей утримує останню графіку при тимчасовому розриві: перед продовженням ефіру перевірте зв’язок. За потреби вимкніть Browser Source в самому OBS.
-
-## Що вже реалізовано
-
-- **Запитання:** черга, редагування, позначення опрацьованих, окремі команди показу й приховування. Текст із чату або іншого джерела додається вручну; автоматичного імпорту повідомлень немає.
-- **Титри:** ім’я, роль та збережені ведучі.
-- **Таймер:** 30 с / 1 / 2 / 5 хв, довільна тривалість до 24 год, старт, пауза, продовження, синхронізація за годинником сервера; на нулі залишається 00:00, без звуку.
-- **Логотип і рухомий рядок:** власні зображення PNG/JPG/WebP/GIF до 5 МБ, закріплення в кутку, інформаційний рядок. SVG не приймається; прозорий PNG підходить для логотипів.
-- **Оформлення:** акцентний колір, темна/світла/напівпрозора тема оверлею, масштаб, відступи, анімації появи; окреме перемикання світлої/темної теми панелі.
-- **Заставка:** заголовок, підзаголовок, необов’язковий відлік. Вона перекриває відео, але не вимикає звук: мікрофонами й музикою керуйте окремо.
-- **Ефекти:** короткі конфеті, рамка й світловий прохід; reduced-motion, без звукових ефектів. GIF може містити власну анімацію, тому за потреби використовуйте PNG.
-- **Голосування:** 2–6 варіантів, приховані/відкриті результати, ручні голоси з чату, сторінка учасника за окремим посиланням.
-- **Сцени:** збереження та відновлення поточної композиції графіки. Таймери й голосування навмисно не перезапускаються з пресету. Це пресети графіки застосунку; вони не перемикають сцени OBS або входи зовнішніх пристроїв.
-- **OBS / LUT:** справжнє з’єднання з локальним OBS WebSocket 5: список джерел і фільтрів, увімкнення/вимкнення фільтрів, інтенсивність існуючого Apply LUT.
-- **Esc / Приховати всю графіку:** прибирає весь шар, без зупинки відео або звуку. Якщо локальний зв’язок втрачено, вимкніть джерело в OBS.
-
-Після перезапуску сервера зберігаються заготовки, зображення й сцени; оверлей прихований, таймер призупинений, голосування закриті. Відновлення показу — лише командою оператора.
-
-## Голосування: локальні й віддалені учасники
-
-**Ручний підрахунок:** аудиторія відповідає в чаті обраної платформи або іншим способом, оператор додає відповіді кнопками `＋ / −`. Автоматичного зчитування чи підрахунку чату немає.
-
-**Через сторінку учасника:** панель копіює окремий URL `/vote?key=...`. Він не дає доступу до панелі керування. У локальному режимі адреса доступна тільки з вашої мережі, **не аудиторії поза цією мережею**.
-
-Для віддаленого голосування потрібен налаштований HTTPS reverse proxy / захищений тунель до цього сервера. Після його налаштування задайте `PUBLIC_URL=https://your-public-domain.example` до запуску. Сервер додасть цей домен до дозволених адрес і генеруватиме публічне посилання для аудиторії. `PUBLIC_URL` сам по собі не відкриває доступ з інтернету. Автоматичного тунелю, хмарної синхронізації чи платної підписки програма не створює.
-
-Один голос на браузер забезпечується локальним ідентифікатором і серверною перевіркою. Це **не** перевірка особи: інший браузер / очищення даних дозволяє створити інший ідентифікатор. Ручні голоси можна коригувати навіть після завершення збору. Не змішуйте ручний і автоматичний підрахунок одних і тих самих відповідей.
-
-## LUT та OBS WebSocket
-
-1. У OBS: **Tools → WebSocket Server Settings → Enable WebSocket server**, порт 4455, автентифікація ввімкнена.
-2. У фільтрах потрібного відеоджерела додайте **Apply LUT** й оберіть локальний LUT-файл у самому OBS.
-3. У панелі **OBS / LUT** введіть порт і пароль, підключіться, оберіть джерело.
-4. Вмикайте/вимикайте фільтри та змінюйте інтенсивність LUT.
-
-Пароль OBS не зберігається на диску і не передається оверлею. З’єднання дозволене тільки з OBS на `127.0.0.1`, тобто OBS і сервер застосунку мають працювати на одному комп’ютері. Після відключення підключіться знову вручну. Програма керує наявними фільтрами OBS; вона не створює фільтри й не завантажує LUT у зовнішні пристрої. LUT застосовується до всього вмісту обраного джерела. Якщо в одному джерелі поєднано різні типи зображення, враховуйте вплив фільтра на кожен із них. Зміни фільтрів у панелі впливають безпосередньо на OBS, незалежно від видимості оверлею.
-
-## Дані й доступ
-
-Програма запускається на `0.0.0.0:3000` для доступу оператора через LAN. Панель вимагає код, сторінка оверлею має окремий ключ тільки для читання, голосування — окремий ключ. Не передавайте операторський код або overlay URL аудиторії. Публічні посилання генеруються лише після явного налаштування `PUBLIC_URL`.
-
-`data/` містить локальні ключі, стан, історію команд, голоси й зображення. Папка виключена з Git. Для перенесення на інший комп’ютер скопіюйте її приватно, для нового чистого простору зупиніть сервер і перейменуйте `data/`. Не публікуйте її. Оверлей показує лише поточні ефірні дані, без чернеток та коду керування.
-
-Для іншого порту задайте `PORT`, наприклад у PowerShell:
-
-```powershell
-$env:PORT = '3100'
-node server.mjs --open
-```
-
-## Розробка й розширення
-
-```sh
-npm run check
-npm test
-```
-
-Сервер — Node.js HTTP, синхронізація — Server-Sent Events, запис стану — атомарний JSON. Фронтенд — стандартні ES modules / HTML / CSS. Жодної збірки для запуску.
-
-| Файл | Призначення |
-| --- | --- |
-| `lib/state.mjs` | Валідовані команди, стан, безпечні пресети |
-| `lib/obs.mjs` | OBS WebSocket 5, автентифікація та RPC |
-| `server.mjs` | Доступ, збереження, SSE, голосування, файли |
-| `public/app.js` | Панель оператора |
-| `public/overlay.js` / `overlay.css` | Прозорі графічні шари |
-| `public/vote.js` | Сторінка учасника |
-
-Новий тип графіки додається як валідована команда в reducer, шар у renderer та інструмент у панелі. Публічна сторінка голосування отримує лише дані голосування; чернетки запитань їй не передаються.
-
-Офіційна документація: [OBS Browser Source](https://obsproject.com/kb/browser-source), [OBS Virtual Camera](https://obsproject.com/kb/virtual-camera-guide), [OBS WebSocket protocol](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md).
-
-## Оформлення ефіру
-
-У вкладці **Оформлення** виберіть стиль «Призма», «Сигнал» або «Сфера», два кольори, шрифт, позицію титрів і запитань, рух та його тривалість. У вікні **Репетиція** можна перевірити тестові картки, результати голосування та заставку без змін в ефірі. Кнопка **Застосувати оформлення** оновлює активну графіку. Збережіть сцену, щоб повернутися до її оформлення пізніше.
-
-## Заставка й відлік
-
-1. Відкрийте **Заставка**. Задайте текст, час і фон. Монітор **Репетиція** автоматично відтворює чернетку тільки на вашій панелі.
-2. Натисніть **В ефір · запустити відлік**. Таймер стартує з повної заданої тривалості незалежно від репетиції та кутового таймера. Другий монітор показує вихід оверлею. Він не підтверджує, що OBS веде трансляцію.
-3. На нулі заставка залишається на екрані. Натисніть **Зняти заставку**, щоб повернути попередні шари. **Очистити вихід** прибирає всю графіку.
-
-Вбудовані фони працюють без інтернету в локальній версії. Можна завантажити фото або вставити пряме HTTPS-посилання на MP4 чи WebM. Відео запускається без звуку, окремо в кожному вікні. Його формат і кодек мають підтримуватися програвачем. Налаштуйте затемнення й повтор. Для потрібної якості використовуйте файл відповідного розміру.
-
-Для YouTube виберіть **Заставка → Фон заставки → YouTube**, вставте посилання та виберіть макет. У режимі **Тільки відео на весь екран** програвач займає весь кадр, без тексту та відліку застосунку. Для відліку виберіть **Відео та смуга внизу** або **Відео поруч із текстом**. В обох випадках таймер розташовано за межами програвача відповідно до [вимог YouTube](https://developers.google.com/youtube/terms/required-minimum-functionality). Для відліку безпосередньо поверх відео потрібне пряме посилання на MP4 або WebM.
-
-Якість YouTube автоматична. Програвач може показувати рекламу, заблокувати автозапуск або відмовити у вбудовуванні. Перевіряйте ролик у конкретному OBS перед ефіром.
-
-У **Форматі виходу** доступні 720p, 1080p, 1440p, 2160p, два вертикальні формати й квадрат. Застосунок визначає композицію та пропорції, фізичний розмір джерела задається в OBS.
-
-У **Ефектах** виберіть разову анімацію. **Повторити** запускає її лише в репетиції. Для переходів між картками відкрийте **Оформлення**. Якщо рух вимкнено в системі або панелі, ефекти не відтворюються.
-
-## Відновлення панелі
-
-[Відкрити демо без моніторів](https://deafinicio.github.io/Obs-weboverlay/?safe=1). Цей режим пропускає завантаження обох вікон оверлею. Натисніть **Зняти заставку**, потім **Відкрити полегшену панель**. Черга, зображення та сцени зберігаються. Для локальної панелі додайте `?safe=1` до адреси /control.
-
-На телефоні панель використовує зменшені монітори й спрощені фони. У репетиції пряме відео запускається вручну. Ці налаштування не змінюють роздільну здатність окремого Browser Source в OBS.
-
-## Ефекти для сесії
-
-У розділі **Ефекти** виберіть анімацію. Коло, стрілку й підкреслення можна розмістити натисканням у репетиції або повзунками. Репетиція показує прозорий шар без самого слайда. Перевірте розташування в OBS.
-
-Для підказок чату, голосування, правильної відповіді, міфу, факту, головної думки та подяки можна ввести власний текст і вибрати положення. Тривалість підказок і позначок — від 2 до 20 секунд. Відлік 3 → 2 → 1 триває три секунди. Підказки не змінюють стан голосування. На виході одночасно працює один разовий ефект. Новий замінює попередній. Щоб завершити його раніше, натисніть **Зняти** біля ефекту.
+[OBS Browser Source guide](https://obsproject.com/kb/browser-source) · [Ukrainian guide](README.uk.md) · [All releases](https://github.com/deafinicio/Obs-weboverlay/releases)
