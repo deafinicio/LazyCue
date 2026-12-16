@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="#a9ef69"/><path d="M17 23h30v19H17z" fill="none" stroke="#162016" stroke-width="4"/><path d="M25 17h22v18" fill="none" stroke="#162016" stroke-width="4"/><circle cx="43" cy="38" r="5" fill="#a9ef69" stroke="#162016" stroke-width="3"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<title>Overlazy</title>
+<rect width="128" height="128" rx="33" fill="#a9ef69"/>
+<g fill="#151b21">
+<path fill-rule="evenodd" d="M64 16C29 16 9 42 9 72c0 28 24 41 55 41s55-13 55-41c0-30-20-56-55-56zm0 29C45 28 19 43 19 72c0 18 20 30 45 30s45-12 45-30c0-29-26-44-45-27z"/>
+<path d="M16 71 36 53c14-12 30 8 17 20L28 92zm96 0L92 53C78 41 62 61 75 73l25 19z"/>
+<path d="M54 78c0-6 20-6 20 0 0 5-6 8-10 8s-10-3-10-8"/>
+<g fill="none" stroke-linecap="round">
+<path d="M34 63q5 8 13 1m34 0q8 7 13-1" stroke="#a9ef69" stroke-width="5"/>
+<path d="M54 90q10 8 20 0" stroke="#151b21" stroke-width="4"/>
+</g></g></svg>

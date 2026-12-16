@@ -156,7 +156,7 @@ function nav(tab) {
   $('#editor').innerHTML=views[tab](); bindForms();panelDynamic();summary();
   if(['slate','speakers','timer','logo','ticker','effects'].includes(tab)){
     const form=$('#editor form'),button=takeButton(form);
-    button.classList.add('primary');button.setAttribute('form',form.id);
+    button.classList.add('primary');button.setAttribute('form',form.getAttribute('id'));
     $('#proof-footer').append(button);
   }
   if(tab==='effects')$('#effect-form').elements.kind.value='confetti';
