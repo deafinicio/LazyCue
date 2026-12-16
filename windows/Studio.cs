@@ -9,6 +9,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyProduct("Overlazy")]
+[assembly: System.Reflection.AssemblyTitle("Overlazy")]
+[assembly: System.Reflection.AssemblyDescription("Live overlay controls for OBS Studio")]
+[assembly: System.Reflection.AssemblyVersion("1.2.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.1.0")]
+
 class Studio : Form {
     readonly string root=AppDomain.CurrentDomain.BaseDirectory;
     readonly string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OverlayStudio","Data");
@@ -23,7 +29,7 @@ class Studio : Form {
     string OverlayUrl { get { return address+"/overlay?key="+overlay+"&lang="+Lang; } }
 
     void ApplyLanguage(){
-        Text="CueWeft  |  "+L("Налаштування сервера","Server settings");
+        Text="Overlazy  |  "+L("Налаштування сервера","Server settings");
         heading.Text=L("Налаштування сервера","Server settings");
         portCaption.Text=L("Порт","Port");
         lanCaption.Text=L("Поточна IPv4-адреса цього ПК  ·  посилання для оператора","Local IPv4 address  ·  operator link");
@@ -50,7 +56,7 @@ class Studio : Form {
 
     [STAThread] static int Main(string[] args){
         bool first;using(var gate=new Mutex(true,@"Local\OverlayStudioManager",out first)){
-            if(!first){MessageBox.Show("CueWeft is already open.\nВікно CueWeft уже відкрите.");return 1;}
+            if(!first){MessageBox.Show("Overlazy is already open.\nВікно Overlazy уже відкрите.");return 1;}
             Application.EnableVisualStyles();
             var app=new Studio(args.Contains("--smoke"));
             Application.Run(app);
@@ -93,7 +99,7 @@ class Studio : Form {
         ClientSize=new Size(672,540);
         FormBorderStyle=FormBorderStyle.FixedSingle; MaximizeBox=false;
         BackColor=Color.FromArgb(19,24,31);ForeColor=ink;
-        Caption(new Label(),"CUEWEFT    /    WINDOWS",22,10,false);
+        Caption(new Label(),"OVERLAZY    /    WINDOWS",22,10,false);
         Caption(heading,"",49,20,true);
         Caption(status,"",102,12,true);
         Caption(portCaption,"",146,10,false);
@@ -132,7 +138,7 @@ class Studio : Form {
         FormClosing+=(s,e)=>{
             if(quitting)return;
             if(busy){e.Cancel=true;return;}
-            if(child!=null&&!smoke&&MessageBox.Show(L("Закриття вікна зупинить сервер. Продовжити?","Closing this window stops the server. Continue?"),"CueWeft",MessageBoxButtons.YesNo)!=DialogResult.Yes){e.Cancel=true;return;}
+            if(child!=null&&!smoke&&MessageBox.Show(L("Закриття вікна зупинить сервер. Продовжити?","Closing this window stops the server. Continue?"),"Overlazy",MessageBoxButtons.YesNo)!=DialogResult.Yes){e.Cancel=true;return;}
             quitting=true;refresh.Stop();Halt();
         };
     }

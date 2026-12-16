@@ -175,7 +175,7 @@ const english = new Map([
   ["Джерело відео","Video source"],
   ["Спочатку підключіть OBS","Connect to OBS first"],
   ["Як підготувати LUT","Setting up a LUT"],
-  ["В OBS: Tools → WebSocket Server Settings → Enable WebSocket server. Залиште автентифікацію ввімкненою. Сервер цієї програми й OBS мають працювати на одному комп’ютері.","In OBS, open Tools → WebSocket Server Settings → Enable WebSocket server. Keep authentication enabled. Run CueWeft and OBS on the same computer."],
+  ["В OBS: Tools → WebSocket Server Settings → Enable WebSocket server. Залиште автентифікацію ввімкненою. Сервер цієї програми й OBS мають працювати на одному комп’ютері.","In OBS, open Tools → WebSocket Server Settings → Enable WebSocket server. Keep authentication enabled. Run Overlazy and OBS on the same computer."],
   ["На потрібному джерелі відкрийте Filters → Effect Filters → Apply LUT та оберіть свій LUT. Потім оновіть джерела в панелі. Можна вмикати фільтр та змінювати його інтенсивність.","Open Filters → Effect Filters → Apply LUT on the source and select a LUT. Refresh the source list here to toggle the filter and adjust its intensity."],
   ["Фільтр діє на все зображення вибраного джерела.","The filter affects the entire image from that source."],
   ["OBS підключено","OBS connected"],
@@ -443,8 +443,8 @@ const english = new Map([
   ["Не вдалося підключитися до локального OBS","Could not connect to local OBS"],
   ["З’єднання OBS закрите. Перевірте пароль і повторіть підключення.","OBS disconnected. Check your password and reconnect."],
   ["OBS: час очікування вичерпано","OBS request timed out"],
-  ["Demo · CueWeft — Графіка для OBS Studio","Demo · CueWeft — Live overlays for OBS Studio"],
-  ["CueWeft — оверлеї для OBS Studio. Створюйте заставки зі зворотним відліком, титри, опитування та анімовану графіку для прямих ефірів.","CueWeft overlays for OBS Studio. Create countdown screens, lower thirds, polls and animated graphics for live streams."],
+  ["Demo · Overlazy — Графіка для OBS Studio","Demo · Overlazy — Live overlays for OBS Studio"],
+  ["Overlazy — оверлеї для OBS Studio. Створюйте заставки зі зворотним відліком, титри, опитування та анімовану графіку для прямих ефірів.","Overlazy overlays for OBS Studio. Create countdown screens, lower thirds, polls and animated graphics for live streams."],
   ["Мова / Language","Language / Мова"],
   ["Українська","Українська"],
   ["Ефір починається тут.","Your broadcast starts here."],
@@ -452,11 +452,10 @@ const english = new Map([
   ["Код оператора","Operator code"],
   ["Вставте код доступу","Paste access code"],
   ["Відкрити студію","Open studio"],
-  ["Локальна студія · OBS Browser Source · v1.2","Local studio · OBS Browser Source · v1.2"],
+  ["Локальна студія · OBS Browser Source · v1.2.1","Local studio · OBS Browser Source · v1.2.1"],
   ["ЕЛЕМЕНТИ ОВЕРЛЕЮ","OVERLAY ELEMENTS"],
   ["Підключення…","Connecting…"],
   ["Вийти","Sign out"],
-  ["Робочий простір","Workspace"],
   ["Студія","Studio"],
   ["ДЕМО","DEMO"],
   ["Змінити тему панелі","Change panel theme"],
@@ -478,22 +477,22 @@ const english = new Map([
   ["КЕРУВАННЯ ШАРАМИ","LAYER CONTROLS"],
   ["Черга запитань","Question queue"],
   ["Показати опрацьовані","Show completed"],
-  ["Голосування — CueWeft","Vote — CueWeft"],
+  ["Голосування — Overlazy","Vote — Overlazy"],
   ["ДЕМО · відповіді видно лише у вкладках цього браузера","DEMO · Responses are visible only in tabs of this browser"],
   ["ВАШ ГОЛОС МАЄ ЗНАЧЕННЯ","YOUR VOTE MATTERS"],
   ["Зачекайте, поки ведучий відкриє запитання.","Wait for the host to open the poll."],
   ["Одна відповідь із цього браузера на кожне запитання.","One vote per browser for each question."],
   ["Камера та мікрофон не потрібні.","No camera or microphone required."],
-  ["CueWeft — Графіка для OBS Studio","CueWeft — Live overlays for OBS Studio"],
+  ["Overlazy — Графіка для OBS Studio","Overlazy — Live overlays for OBS Studio"],
   ["ЛОКАЛЬНО","LOCAL"],
 ]);
 
-const preference = 'cueweft.language';
+const preference = 'overlazy.language';
 function selectedLanguage() {
   if (typeof document === 'undefined') return 'uk'; // Shared format definitions also run in Node.
   const requested = new URLSearchParams(location.search).get('lang');
   if (requested === 'uk' || requested === 'en') return requested;
-  try { return localStorage.getItem(preference) === 'en' ? 'en' : 'uk'; }
+  try { return (localStorage.getItem(preference) ?? localStorage.getItem('cueweft.language')) === 'en' ? 'en' : 'uk'; }
   catch { return 'uk'; }
 }
 

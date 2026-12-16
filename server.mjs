@@ -5,7 +5,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { initialState, applyAction, liveState, timerRemaining, InputError, text } from './lib/state.mjs';
+import { upgradeBranding, initialState, applyAction, liveState, timerRemaining, InputError, text } from './lib/state.mjs';
 import { ObsBridge } from './lib/obs.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -25,7 +25,7 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
   if (fs.existsSync(statePath)) {
     const saved = JSON.parse(fs.readFileSync(statePath, 'utf8'));
     if (saved.version !== 1 || !saved.live || !Array.isArray(saved.queue)) throw new Error('Непідтримуваний формат data/state.json');
-    state = saved;
+    state = upgradeBranding(saved);
     // Restart is always safe: keep drafts/presets, but require an explicit take to air.
     state = applyAction(state, { type: 'live.clear' });
     state.live.timer.remainingMs = timerRemaining(state.live.timer);
@@ -232,7 +232,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const address = await app.start();
     const local = `http://127.0.0.1:${address.port}`;
-    console.log(`\n  CueWeft / OBS Studio\n\n  Панель: ${local}/control\n  Код оператора: ${app.secrets.control}\n  OBS Browser Source: ${local}/overlay?key=${app.secrets.overlay}\n\n  Оператор у мережі:\n${app.addresses.map(ip => `  http://${ip}:${address.port}/control`).join('\n')}\n\n  Не закривайте це вікно під час ефіру. Зупинка: Ctrl+C\n`);
+    console.log(`\n  Overlazy / OBS Studio\n\n  Панель: ${local}/control\n  Код оператора: ${app.secrets.control}\n  OBS Browser Source: ${local}/overlay?key=${app.secrets.overlay}\n\n  Оператор у мережі:\n${app.addresses.map(ip => `  http://${ip}:${address.port}/control`).join('\n')}\n\n  Не закривайте це вікно під час ефіру. Зупинка: Ctrl+C\n`);
     if (process.argv.includes('--open')) {
       const url = `${local}/control#token=${app.secrets.control}`;
       const launch = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];

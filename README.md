@@ -1,16 +1,18 @@
-# CueWeft · Live stream overlays for OBS Studio
+# Overlazy · Live stream overlays for OBS Studio
+
+*Less work. More show.*
 
 **English** · [Українська](README.uk.md)
 
-[Try the interactive demo](https://deafinicio.github.io/Obs-weboverlay/?lang=en) · [Download for Windows x64](https://github.com/deafinicio/Obs-weboverlay/releases/latest) · [Report a problem](https://github.com/deafinicio/Obs-weboverlay/issues)
+[Try the interactive demo](https://deafinicio.github.io/Overlazy/?lang=en) · [Download for Windows x64](https://github.com/deafinicio/Overlazy/releases/latest) · [Report a problem](https://github.com/deafinicio/Overlazy/issues)
 
-CueWeft is a free, local control panel for **OBS Studio overlays**. Start a countdown, introduce a speaker with a lower third, bring a viewer’s question on screen and reveal live poll results through one transparent OBS Browser Source. Run the show yourself or let a second operator control the graphics from another browser on your network.
+Overlazy is a free, local control panel for **OBS Studio overlays**. Start a countdown, introduce a speaker with a lower third, bring a viewer’s question on screen and reveal live poll results through one transparent OBS Browser Source. Run the show yourself or let a second operator control the graphics from another browser on your network.
 
 Designed for live streams, webinars, video podcasts, interviews and online events. No account or subscription required. The interface is available in English and Ukrainian.
 
 ## Try a countdown in your browser
 
-1. [Open the demo](https://deafinicio.github.io/Obs-weboverlay/?lang=en). Under **Starting screen**, choose a background, type a title and set the time.
+1. [Open the demo](https://deafinicio.github.io/Overlazy/?lang=en). Under **Starting screen**, choose a background, type a title and set the time.
 2. Check **Preview**. Only the operator sees this rehearsal. Select **Show · Start countdown** to send the screen to **Overlay output**.
 3. Select **Open output** to see the graphics in a separate tab. At zero the screen stays visible until you choose **Remove screen**. Use **Clear output** to hide all layers.
 
@@ -28,12 +30,12 @@ The interactive demo runs entirely in your browser. Try the editor, transitions,
 
 ## Connect to OBS Studio
 
-1. Download the **CueWeft Windows x64 installer** from [Releases](https://github.com/deafinicio/Obs-weboverlay/releases/latest). Node.js is included. The installer is unsigned. Compare its SHA-256 hash with the published `SHA256SUMS.txt` before running it.
-2. Open **CueWeft**. The server starts automatically. Select **English** in the server window, then **Open studio in browser**. Keep the window open while streaming.
+1. Download the **Overlazy Windows x64 installer** from [Releases](https://github.com/deafinicio/Overlazy/releases/latest). Node.js is included. The installer is unsigned. Compare its SHA-256 hash with the published `SHA256SUMS.txt` before running it.
+2. Open **Overlazy**. The server starts automatically. Select **English** in the server window, then **Open studio in browser**. Keep the window open while streaming.
 3. Select **Copy OBS URL**. In OBS, choose **Sources → + → Browser**, paste the URL and place the source above your video.
-4. Match the source width and height to **Output format** in CueWeft. The default is **1920 × 1080**. Check the result in OBS before going live.
+4. Match the source width and height to **Output format** in Overlazy. The default is **1920 × 1080**. Check the result in OBS before going live.
 
-The overlay output shows what CueWeft sends to OBS. Starting or stopping the stream and mixing audio remain separate tasks in OBS. For video calls, select OBS Virtual Camera and configure your microphone separately.
+The overlay output shows what Overlazy sends to OBS. Starting or stopping the stream and mixing audio remain separate tasks in OBS. For video calls, select OBS Virtual Camera and configure your microphone separately.
 
 ## Language, network and privacy
 
@@ -41,7 +43,7 @@ The overlay output shows what CueWeft sends to OBS. Starting or stopping the str
 - The overlay URL includes the language for system labels. To change those labels in an existing OBS source, copy its updated URL from **Connections**. Saved captions stay in their original language.
 - For a second operator, share the LAN address and operator code privately. Use a trusted private network. Give viewers **only the voting link**. Votes are limited per browser, not by verified identity.
 - To change the default port `3000`, stop the server, choose a free port from 1024 to 65535 and start it again. Update the OBS source and any shared links. Restarting clears the output but keeps your saved content in `%LOCALAPPDATA%\OverlayStudio\Data`.
-- Optional **OBS / LUT** controls use local OBS WebSocket 5. Enable authentication in OBS and add an **Apply LUT** filter to your source first. The usual WebSocket port is `4455`, separate from CueWeft’s web port.
+- Optional **OBS / LUT** controls use local OBS WebSocket 5. Enable authentication in OBS and add an **Apply LUT** filter to your source first. The usual WebSocket port is `4455`, separate from Overlazy’s web port.
 
 ## Run from source
 
@@ -55,9 +57,9 @@ On Windows you can also use `Start-Windows.cmd`. The source version keeps state,
 
 ## Troubleshooting and development
 
-- If a background stalls on mobile, [open recovery mode](https://deafinicio.github.io/Obs-weboverlay/?lang=en&safe=1) or use `/control?safe=1` locally. Remove the screen, then open the lightweight panel. If disconnected during a stream, hide the source directly in OBS.
+- If a background stalls on mobile, [open recovery mode](https://deafinicio.github.io/Overlazy/?lang=en&safe=1) or use `/control?safe=1` locally. Remove the screen, then open the lightweight panel. If disconnected during a stream, hide the source directly in OBS.
 - YouTube controls playback availability and quality. For countdown digits directly over a moving background, use a direct MP4 or WebM URL. Check playback in OBS before the event.
 - If effects are missing, check **Reduce motion** in Design and your operating system.
 - Run `npm run check` and `npm test` for local checks. Regenerate the static demo with `npm run build:demo`. GitHub Actions also runs Chromium tests for the server and demo.
 
-[OBS Browser Source guide](https://obsproject.com/kb/browser-source) · [Ukrainian guide](README.uk.md) · [All releases](https://github.com/deafinicio/Obs-weboverlay/releases)
+[OBS Browser Source guide](https://obsproject.com/kb/browser-source) · [Ukrainian guide](README.uk.md) · [All releases](https://github.com/deafinicio/Overlazy/releases)

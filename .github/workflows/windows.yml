@@ -25,7 +25,7 @@ jobs:
           Copy-Item (Get-Command node.exe).Source bundle/runtime/
           $version = node --version
           Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE" -OutFile bundle/runtime/LICENSE.txt
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /out:.\bundle\OverlayStudio.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll .\windows\Studio.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /out:.\bundle\Overlazy.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll .\windows\Studio.cs
           if ($LASTEXITCODE) { throw "Compilation failed" }
       - name: Build installer
         shell: pwsh
@@ -38,7 +38,7 @@ jobs:
         shell: pwsh
         run: |
           $installer = (Get-ChildItem dist/*.exe).FullName
-          $installDir = "$env:LOCALAPPDATA\Programs\Overlay Studio"
+          $installDir = "$env:LOCALAPPDATA\Programs\Overlazy"
           function Run-Checked($file, $options) {
             $proc = Start-Process -FilePath $file -ArgumentList $options -PassThru
             if (!$proc.WaitForExit(60000)) { throw "$file timed out" }
@@ -48,9 +48,9 @@ jobs:
             }
           }
           Run-Checked $installer '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
-          Run-Checked "$installDir\OverlayStudio.exe" '--smoke'
+          Run-Checked "$installDir\Overlazy.exe" '--smoke'
           Run-Checked "$installDir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
-          if (Test-Path "$installDir\OverlayStudio.exe") { throw "Uninstall failed" }
+          if (Test-Path "$installDir\Overlazy.exe") { throw "Uninstall failed" }
           $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
           "$hash  $(Split-Path $installer -Leaf)" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
@@ -77,10 +77,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create v1.2.0 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "CueWeft 1.2.0 · Live overlays for OBS Studio · Windows x64 · English / Українська" --notes-file windows/release-1.2.0.md --latest
-      - name: Link the previous Windows release to the bilingual version
-        if: github.repository == 'deafinicio/Obs-weboverlay'
+          gh release create v1.2.1 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Overlazy 1.2.1 · Live overlays for OBS Studio · Windows x64 · English / Українська" --notes-file windows/release-1.2.1.md --latest
+      - name: Update archived release pages with current Overlazy links
+        if: github.repository == 'deafinicio/Overlazy'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: gh release edit v1.1.0 --notes-file windows/release-1.1.0.md
+        run: |
+          gh release edit v1.2.0 --title "Overlazy 1.2.0 · Windows x64 · Bilingual interface" --notes-file windows/release-1.2.0.md
+          gh release edit v1.1.0 --title "Overlazy 1.1.0 · Windows x64 · Original release" --notes-file windows/release-1.1.0.md

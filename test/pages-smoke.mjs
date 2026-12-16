@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const prefix='/Obs-weboverlay';let apiRequests=0;
+const prefix='/Overlazy';let apiRequests=0;
 const server=http.createServer((req,res)=>{
   const route=new URL(req.url,'http://localhost').pathname;
   if(route.includes('/api/'))apiRequests++;
@@ -23,7 +23,7 @@ try{
   const context=await browser.newContext({viewport:{width:1500,height:1050}}),page=await context.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base+'/');await page.locator('#app').waitFor({state:'visible'});
-  assert.match(page.url(),/\/Obs-weboverlay\/docs\//);assert.equal(await page.locator('.demo-banner').count(),1);
+  assert.match(page.url(),/\/Overlazy\/docs\//);assert.equal(await page.locator('.demo-banner').count(),1);
   const proof=page.frameLocator('#proof-frame');
   await proof.locator('.slate-time').waitFor({timeout:8000});
   await page.locator('[data-tab=question]').click();
@@ -168,6 +168,9 @@ try{
   await demo.locator('html[lang=en] #slate-form').waitFor({timeout:8000});
   assert.equal(await demo.locator('#slate-form [name=title]').inputValue(),'Starting soon');
   assert.equal(await demo.locator('.demo-banner strong').textContent(),'Interactive demo');
+  assert.match(await demo.title(),/Overlazy/);
+  assert.equal(await demo.locator('.demo-install').textContent(),'Download for Windows ↗');
+  assert.match(await demo.locator('.demo-install').getAttribute('href'),/\/releases\/latest$/);
   assert.match(await demo.locator('#proof-frame').getAttribute('src'),/lang=en/);
   for(const tab of await demo.locator('#nav button').all()){
     await tab.click();
@@ -181,6 +184,23 @@ try{
   assert.equal(await demo.locator('#page-title').textContent(),'Заставка');
   assert.equal(await demo.locator('#slate-form [name=title]').inputValue(),'Starting soon');
   await demo.frameLocator('#preview').locator('.slate-time').waitFor({timeout:8000});
+  // Existing users can follow a new Pages URL without losing their local demo.
+  await demo.evaluate(()=>{
+    const old='obs-overlay-demo-v1:/Obs-weboverlay/docs/', current='obs-overlay-demo-v1:/Overlazy/docs/';
+    const saved=JSON.parse(localStorage.getItem(current));
+    delete saved.state.brandingVersion;
+    saved.state.brand.name='CueWeft';
+    saved.state.live.slate.title='Original demo caption';
+    localStorage.setItem(old,JSON.stringify(saved));
+    localStorage.removeItem(current);
+    localStorage.removeItem('overlazy.language');
+    localStorage.setItem('cueweft.language','en');
+  });
+  await demo.goto(base+'/docs/');
+  await demo.locator('html[lang=en] #slate-form').waitFor({timeout:8000});
+  assert.equal(await demo.locator('#slate-form [name=title]').inputValue(),'Original demo caption');
+  await demo.locator('[data-tab=graphics]').click();
+  assert.equal(await demo.locator('#brand-form [name=name]').inputValue(),'Overlazy');
   await english.close();
   await phone.close();
   assert.equal(apiRequests,0);assert.deepEqual(errors,[]);

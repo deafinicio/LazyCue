@@ -1,6 +1,6 @@
 import { tr } from './locale.js';
 // Browser-only transport for the GitHub Pages preview. Never connects to OBS or /api.
-import { initialState, applyAction, liveState } from './demo-state.js';
+import { upgradeBranding, initialState, applyAction, liveState } from './demo-state.js';
 
 const base = new URL('./', import.meta.url);
 const storageKey = `obs-overlay-demo-v1:${base.pathname}`;
@@ -16,7 +16,17 @@ function seed() {
   return {state,assets:{},ballots:{}};
 }
 function read() {
-  try { const raw=localStorage.getItem(storageKey);if(raw){const saved=JSON.parse(raw);if(saved.state?.version===1)return saved;} }
+  try {
+    let raw=localStorage.getItem(storageKey);
+    // A renamed Pages project has a new URL but shares the same browser origin.
+    if (!raw && /^\/overlazy\/(docs\/)?$/i.test(base.pathname)) {
+      raw=localStorage.getItem(storageKey.replace(/^obs-overlay-demo-v1:\/overlazy\//i,'obs-overlay-demo-v1:/Obs-weboverlay/'));
+    }
+    if(raw){
+      const saved=JSON.parse(raw);
+      if(saved.state?.version===1){ upgradeBranding(saved.state);return saved; }
+    }
+  }
   catch { /* Private/restricted storage falls back to this tab's memory. */ }
   return memory ||= seed();
 }

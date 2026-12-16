@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { initialState, applyAction, liveState, timerRemaining } from '../lib/state.mjs';
+import { upgradeBranding, initialState, applyAction, liveState, timerRemaining } from '../lib/state.mjs';
 
 test('Draft changes never go on air until explicitly taken', () => {
   let s = applyAction(initialState(), { type:'question.save', data:{ name:'Олена',text:'Перше запитання' } });
@@ -78,4 +78,19 @@ test('Slate owns its deadline, validates media and preserves the corner timer',(
   s=applyAction(s,{type:'slate.hide'});
   assert.equal(s.live.slate.visible,false);
   assert.equal(s.live.timer.visible,true);
+});
+
+test('Overlazy upgrades previous defaults without replacing custom names or captions',()=>{
+  const state=initialState();
+  assert.equal(state.brand.name,'Overlazy');
+  delete state.brandingVersion;
+  state.brand.name='CueWeft';
+  state.scenes=[{brand:{name:'Overlay Studio'}},{brand:{name:'My podcast'}}];
+  state.live.slate.title='CueWeft';
+  upgradeBranding(state);
+  assert.equal(state.brand.name,'Overlazy');
+  assert.deepEqual(state.scenes.map(s=>s.brand.name),['Overlazy','My podcast']);
+  assert.equal(state.live.slate.title,'CueWeft');
+  state.brand.name='CueWeft';
+  assert.equal(upgradeBranding(state).brand.name,'CueWeft');
 });

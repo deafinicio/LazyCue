@@ -1,4 +1,4 @@
-name: Check CueWeft
+name: Check Overlazy
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
