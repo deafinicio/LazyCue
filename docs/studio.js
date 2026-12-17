@@ -1,4 +1,4 @@
-import {mountAssets,initialPads,artLayer} from './formats.js?v=e557de6c7d62';
+import {mountAssets,initialPads,artLayer} from './formats.js?v=ebe3aa84b5f1';
 export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,english,fit}){
  const t=(uk,en)=>english?en:uk;
  const labels={

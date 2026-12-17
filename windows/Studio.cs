@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Overlazy")]
 [assembly: System.Reflection.AssemblyTitle("Overlazy")]
 [assembly: System.Reflection.AssemblyDescription("Live overlay controls for OBS Studio")]
-[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.0.0")]
 
 class Studio : Form {
     readonly string root=AppDomain.CurrentDomain.BaseDirectory;
@@ -28,6 +28,83 @@ class Studio : Form {
     string L(string uk,string en) { return Lang=="en"?en:uk; }
     string ControlPath { get { return "/control?lang="+Lang; } }
     string OverlayUrl { get { return address+"/overlay?key="+overlay+"&lang="+Lang; } }
+
+    readonly Button serverChoice=new Button(), clientChoice=new Button(), back=new Button(), scan=new Button(), join=new Button();
+    readonly Label roleHint=new Label(), endpointLabel=new Label(), secretLabel=new Label(), resultLabel=new Label();
+    readonly ComboBox endpoint=new ComboBox();
+    readonly TextBox secret=new TextBox();
+    readonly CheckBox simple=new CheckBox();
+    Control[] serverItems, clientItems;
+    int mode;
+    void Role(int next){
+        if(child!=null||busy)return;
+        mode=next;
+        foreach(Control c in serverItems)c.Visible=mode==1;
+        foreach(Control c in clientItems)c.Visible=mode==2;
+        serverChoice.Visible=clientChoice.Visible=roleHint.Visible=mode==0;
+        back.Visible=mode!=0;
+        if(mode!=2)secret.Clear();
+        if(mode!=1)simple.Checked=false;
+        ApplyLanguage();
+    }
+    void RoleLabels(){
+        heading.Text=mode==1?L("Сервер","Server"):mode==2?L("Клієнт","Client"):L("Оберіть режим","Choose a mode");
+        Text="Overlazy  |  "+heading.Text;
+        serverChoice.Text=L("Сервер   ·   ПК з OBS","Server   ·   OBS PC");
+        clientChoice.Text=L("Клієнт   ·   пульт оператора","Client   ·   Operator");
+        back.Text=L("‹  Змінити режим","‹  Change mode");
+        simple.Text=L("Без коду  ·  усі в локальній підмережі отримають керування","No code  ·  everyone on the local subnet can control this server");
+        roleHint.Text=L("На ПК із OBS виберіть сервер. На іншому комп’ютері виберіть клієнт, щоб підключитися до студії.","Choose Server on the OBS PC. Choose Client on another computer to join the studio.");
+        endpointLabel.Text=L("Адреса сервера з портом або вибір зі списку","Server address with port or choose from list");
+        secretLabel.Text=L("Код оператора  ·  можна ввести згодом у браузері","Operator code  ·  you can also enter it in the browser");
+        scan.Text=L("Пошук у LAN","Find in LAN");
+        join.Text=L("Відкрити студію   ↗","Open studio   ↗");
+        resultLabel.Text=L("Приклад   192.168.0.104:3000","Example   192.168.0.104:3000");
+    }
+    async void Discover(){
+        scan.Enabled=false;endpoint.Items.Clear();secret.Clear();
+        resultLabel.Text=L("Пошук…","Searching…");
+        try{
+            var found=await Task.Run(()=>{
+                var list=new System.Collections.Generic.Dictionary<string,string>();
+                string nonce=Guid.NewGuid().ToString("N");
+                using(var udp=new System.Net.Sockets.UdpClient(0)){
+                    udp.EnableBroadcast=true;udp.Client.ReceiveTimeout=250;
+                    byte[] msg=System.Text.Encoding.ASCII.GetBytes("OVERLAZY_FIND "+nonce);
+                    udp.Send(msg,msg.Length,new IPEndPoint(IPAddress.Broadcast,49315));
+                    var clock=Stopwatch.StartNew();
+                    while(clock.ElapsedMilliseconds<2000){
+                        var peer=new IPEndPoint(IPAddress.Any,0);
+                        try{
+                            var parts=System.Text.Encoding.ASCII.GetString(udp.Receive(ref peer)).Split(' ');
+                            int n;
+                            if(peer.Port==49315&&parts.Length==4&&parts[0]=="OVERLAZY"&&parts[1]==nonce&&int.TryParse(parts[2],out n)&&n>0&&n<=65535)
+                                list[peer.Address+":"+n]=parts[3];
+                        }catch(System.Net.Sockets.SocketException){ }
+                    }
+                }
+                return list;
+            });
+            if(IsDisposed)return;
+            endpoint.Items.AddRange(found.Keys.ToArray());
+            if(found.Count>0){
+                endpoint.SelectedIndex=0;
+                resultLabel.Text=L("Знайдено серверів — ","Servers found — ")+found.Count;
+                if(found.Count>1)endpoint.DroppedDown=true;
+            }else resultLabel.Text=L("Серверів не знайдено. Введіть IP і порт вручну.","No servers found. Enter IP and port manually.");
+        }catch{resultLabel.Text=L("Пошук недоступний. Введіть IP і порт.","Discovery unavailable. Enter IP and port.");}
+        finally{scan.Enabled=true;}
+    }
+    void Join(){
+        try{
+            string host=endpoint.Text.Trim();
+            Uri uri; IPAddress ip;
+            if(!Uri.TryCreate(host.Contains("://")?host:"http://"+host,UriKind.Absolute,out uri)||uri.Scheme!="http"||uri.UserInfo!=""||!IPAddress.TryParse(uri.Host,out ip)||ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)throw new Exception();
+            var url="http://"+ip+":"+(uri.IsDefaultPort?3000:uri.Port)+ControlPath;
+            if(secret.Text.Trim()!="")url+="#token="+Uri.EscapeDataString(secret.Text.Trim());
+            Process.Start(new ProcessStartInfo(url){UseShellExecute=true});secret.Clear();
+        }catch{resultLabel.Text=L("Перевірте адресу IPv4 і порт.","Check IPv4 address and port.");}
+    }
 
     void ApplyLanguage(){
         Text="Overlazy  |  "+L("Налаштування сервера","Server settings");
@@ -44,7 +121,7 @@ class Studio : Form {
         obs.Text=L("Копіювати URL для OBS","Copy OBS URL");
         open.Text=L("Відкрити студію в браузері   ↗","Open studio in browser   ↗");
         info.Text=child==null?"":RunningHint();
-        ShowIPs(CurrentIPs());
+        RoleLabels();ShowIPs(CurrentIPs());
         UpdateControls();
     }
     string RunningHint(){
@@ -99,10 +176,11 @@ class Studio : Form {
         Font=new Font("Segoe UI",10);
         AutoScaleMode=AutoScaleMode.Dpi;
         AutoScaleDimensions=new SizeF(96,96);
-        ClientSize=new Size(672,540);
+        ClientSize=new Size(672,580);
         FormBorderStyle=FormBorderStyle.FixedSingle; MaximizeBox=false;
         BackColor=Color.FromArgb(19,24,31);ForeColor=ink;
-        Caption(new Label(),"OVERLAZY    /    WINDOWS",22,10,false);
+        ActionButton(back,"",28,8,210,()=>Role(0));
+        var logo=new Label();Caption(logo,"OVERLAZY    /    WINDOWS",22,10,false);
         Caption(heading,"",49,20,true);
         Caption(status,"",102,12,true);
         Caption(portCaption,"",140,10,false);
@@ -137,11 +215,24 @@ class Studio : Form {
             if(!smoke)try{File.WriteAllText(langFile,Lang);}
             catch(Exception){info.Text=L("Не вдалося зберегти мову.","Language preference could not be saved.");}
         };
-        ApplyLanguage();
+        Place(simple,28,209,616,28);
+        serverItems=new Control[]{status,portCaption,port,start,stop,restart,lanCaption,ips,copy,code,obs,network,firewall,open,info,simple};
+        Caption(roleHint,"",112,11,false);roleHint.Height=75;
+        ActionButton(serverChoice,"",28,202,616,()=>Role(1),true);
+        ActionButton(clientChoice,"",28,263,616,()=>Role(2));
+        Caption(endpointLabel,"",130,11,true);
+        Place(endpoint,28,175,400,32);endpoint.TextChanged+=(s,e)=>secret.Clear();
+        ActionButton(scan,"",440,166,204,()=>Discover());
+        Caption(resultLabel,"",215,10,false);
+        Caption(secretLabel,"",266,10,false);Place(secret,28,308,616,32);secret.UseSystemPasswordChar=true;
+        ActionButton(join,"",28,370,616,()=>Join(),true);
+        clientItems=new Control[]{endpointLabel,endpoint,scan,resultLabel,secretLabel,secret,join};
+        logo.Visible=false;
+        Role(0);
         var refresh=new System.Windows.Forms.Timer{Interval=5000};
         refresh.Tick+=(s,e)=>{if(child==null&&!busy)ShowIPs(CurrentIPs());};
         refresh.Start();
-        Shown+=async(s,e)=>{if(smoke)await Check();else Run("start");};
+        Shown+=async(s,e)=>{if(smoke){Role(2);Role(1);await Check();}};
         FormClosing+=(s,e)=>{
             if(quitting)return;
             if(busy){e.Cancel=true;return;}
@@ -163,10 +254,11 @@ class Studio : Form {
     }
     void UpdateControls(){
         bool running=child!=null&&token!=null;
-        language.Enabled=!busy;
+        back.Enabled=simple.Enabled=!running&&!busy;language.Enabled=!busy;
         port.Enabled=start.Enabled=!busy&&!running;
         open.Enabled=code.Enabled=obs.Enabled=restart.Enabled=stop.Enabled=!busy&&running;
         network.Enabled=firewall.Enabled=copy.Enabled=running&&!busy&&ips.Text.StartsWith("http://");
+        if(simple.Checked)code.Enabled=false;
         if(!busy){
             status.Text=running?L("●  Сервер працює    ","●  Server running    ")+address:L("○  Сервер зупинено","○  Server stopped");
             status.ForeColor=running?lime:muted;
@@ -179,12 +271,14 @@ class Studio : Form {
         IPAddress ip;
         if(!IPAddress.TryParse(host,out ip)||ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)return;
         string p=port.Value.ToString("0",System.Globalization.CultureInfo.InvariantCulture);
-        if(allow && MessageBox.Show(L("Дозволити Overlazy у приватній мережі для локальної підмережі? Порт ","Allow Overlazy for the local subnet on private networks? Port ")+p+" · "+ip,"Overlazy",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+        if(allow && MessageBox.Show(L("Дозволити Overlazy у приватній мережі для локальної підмережі? Порт ","Allow Overlazy for the local subnet on private networks? Port ")+p+" TCP + 49315 UDP · "+ip,"Overlazy",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
         string rule="Overlazy-LAN-"+ip+"-"+p;
         string exe=Path.Combine(root,"runtime","node.exe").Replace("'","''");
         string script="$ErrorActionPreference='Stop';try {";
         if(allow){
             script+="if(Get-NetFirewallRule -Name '"+rule+"' -ErrorAction SilentlyContinue){Enable-NetFirewallRule -Name '"+rule+"'} else {New-NetFirewallRule -Name '"+rule+"' -DisplayName '"+rule+"' -Direction Inbound -Action Allow -Protocol TCP -LocalPort "+p+" -Program '"+exe+"' -LocalAddress "+ip+" -RemoteAddress LocalSubnet -Profile Private};";
+            string discovery="Overlazy-Discovery-"+ip;
+            script+="if(Get-NetFirewallRule -Name '"+discovery+"' -ErrorAction SilentlyContinue){Enable-NetFirewallRule -Name '"+discovery+"'}else{New-NetFirewallRule -Name '"+discovery+"' -DisplayName '"+discovery+"' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 49315 -Program '"+exe+"' -RemoteAddress LocalSubnet -Profile Private};";
         }else{
             script+="Get-NetIPAddress -IPAddress "+ip+" | ForEach-Object { Get-NetConnectionProfile -InterfaceIndex $_.InterfaceIndex | Select-Object NetworkCategory }; Get-NetTCPConnection -LocalPort "+p+" -State Listen | Select-Object LocalAddress,LocalPort,OwningProcess | Format-List; $r=Get-NetFirewallRule -Name '"+rule+"' -ErrorAction SilentlyContinue; if($r){$r|Format-List DisplayName,Enabled,Profile,Action}else{'Overlazy LAN rule: -'};";
         }
@@ -204,12 +298,13 @@ class Studio : Form {
 
     async void Run(string command){
         if(busy)return;
+        if(command!="stop"&&simple.Checked&&!smoke&&MessageBox.Show(L("Усі в локальній підмережі зможуть керувати ефіром, включно з підключеним ATEM. Використовувати лише в довіреній мережі. Продовжити?","Anyone on your subnet can control output, including connected ATEM. Use trusted networks only. Continue?"),"Overlazy",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         busy=true;UpdateControls();status.Text=L("Зачекайте…","Please wait…");
         try{
             Halt();
             if(command=="stop"){info.Text=L("Щоб відновити роботу, натисніть «Запустити».","Select Start to resume.");return;}
             address="http://127.0.0.1:"+port.Value;
-            var si=new ProcessStartInfo(Path.Combine(root,"runtime","node.exe"),"windows/host.mjs \""+data+"\" "+port.Value){
+            var si=new ProcessStartInfo(Path.Combine(root,"runtime","node.exe"),"windows/host.mjs \""+data+"\" "+port.Value+(simple.Checked?" easy":"")){
                 WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
             };
             si.EnvironmentVariables.Remove("PUBLIC_URL");

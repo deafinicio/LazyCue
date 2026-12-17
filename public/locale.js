@@ -495,7 +495,7 @@ const english = new Map([
   ["Код оператора","Operator code"],
   ["Вставте код доступу","Paste access code"],
   ["Відкрити студію","Open studio"],
-  ["Локальна студія · OBS Browser Source · v1.4.0","Local studio · OBS Browser Source · v1.4.0"],
+  ["Локальна студія · OBS Browser Source · v1.5.0","Local studio · OBS Browser Source · v1.5.0"],
   ["ЕЛЕМЕНТИ ОВЕРЛЕЮ","OVERLAY ELEMENTS"],
   ["Підключення…","Connecting…"],
   ["Вийти","Sign out"],

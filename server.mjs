@@ -1,3 +1,4 @@
+import {nearby} from './lib/lan.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +18,7 @@ const equal = (a, b) => {
   return left.length === right.length && timingSafeEqual(left, right);
 };
 const mime = { '.webm':'video/webm','.woff2':'font/woff2','.json':'application/json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
-export function createOverlayServer({ dataDir = path.join(root, 'data'), port = Number(process.env.PORT || 3000), host = '0.0.0.0' } = {}) {
+export function createOverlayServer({ easy=false, dataDir = path.join(root, 'data'), port = Number(process.env.PORT || 3000), host = '0.0.0.0' } = {}) {
   fs.mkdirSync(path.join(dataDir, 'assets'), { recursive: true });
   const secretsPath = path.join(dataDir, 'secrets.json'), statePath = path.join(dataDir, 'state.json');
   const secrets = fs.existsSync(secretsPath) ? JSON.parse(fs.readFileSync(secretsPath, 'utf8')) : { control: token(), overlay: token(), audience: token() };
@@ -165,7 +166,7 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
     const p = server.address()?.port || port;
     const base = `http://${req.headers.host}`;
     const audienceBase = publicUrl?.origin || (addresses[0] ? `http://${addresses[0]}:${p}` : base);
-    return { base, lan: addresses.map(ip => `http://${ip}:${p}`), overlayUrl: `${base}/overlay?key=${secrets.overlay}`, audienceUrl: `${audienceBase}/vote?key=${secrets.audience}`, audiencePublic: !!publicUrl, mediaList:fs.readdirSync(path.join(dataDir,'assets')).filter(n=>/^[a-f0-9-]+\.(webm|woff2|json|svg)$/.test(n)).map(n=>'/assets/'+n),operatorCode: secrets.control, obs: obs.status(), assetList: fs.readdirSync(path.join(dataDir, 'assets')).filter(n => /^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(n)).map(n => `/assets/${n}`) };
+    return { base, lan: addresses.map(ip => `http://${ip}:${p}`), overlayUrl: `${base}/overlay?key=${secrets.overlay}`, audienceUrl: `${audienceBase}/vote?key=${secrets.audience}`, audiencePublic: !!publicUrl, mediaList:fs.readdirSync(path.join(dataDir,'assets')).filter(n=>/^[a-f0-9-]+\.(webm|woff2|json|svg)$/.test(n)).map(n=>'/assets/'+n),operatorCode: easy?'—':secrets.control, obs: obs.status(), assetList: fs.readdirSync(path.join(dataDir, 'assets')).filter(n => /^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(n)).map(n => `/assets/${n}`) };
   }
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -181,11 +182,13 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
       }
       if(route==='/api/deck'&&req.method==='POST'&&local(req)&&!req.headers.origin&&equal(req.headers.authorization,'Bearer '+deckKey))
         return json(res,200,trigger((await body(req,512)).pad));
-      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.4.0' });
+      const unlocked=easy&&!publicUrl&&nearby(req.socket.remoteAddress.replace(/^::ffff:/,''));
+      if(route==='/api/access')return json(res,200,{app:'Overlazy',easy:unlocked});
+      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.5.0' });
       if (route === '/api/auth' && req.method === 'POST') {
         limit(`login:${req.socket.remoteAddress}`, 12, 60000);
         const input = await body(req);
-        if (!equal(input.token, secrets.control)) return json(res, 401, { error: 'Неправильний код оператора' });
+        if (!(unlocked&&input.local===true)&&!equal(input.token, secrets.control)) return json(res, 401, { error: 'Неправильний код оператора' });
         const id = token(); sessions.set(id, Date.now() + 12 * 3600000);
         res.setHeader('Set-Cookie', `studio_session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`);
         return json(res, 200, { ok: true });
@@ -278,7 +281,7 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
           const width=Number(url.searchParams.get('width'));
           return json(res,200,await snapshot(text(url.searchParams.get('source'),200),[480,640,960,1280].includes(width)?width:640));
         }
-        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.4.0',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
+        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.5.0',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
         if(route==='/api/monitor/levels')return json(res,200,{inputs:obs.levels()});
         if(route==='/api/monitor/stats'){
           const stats=obs.connected?await obs.request('GetStats'):{};
