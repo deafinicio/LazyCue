@@ -24,7 +24,14 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
   if (!fs.existsSync(secretsPath)) fs.writeFileSync(secretsPath, JSON.stringify(secrets), { mode: 0o600 });
   let state = initialState();
   if (fs.existsSync(statePath)) {
-    const saved = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    let saved;
+    try{saved=JSON.parse(fs.readFileSync(statePath,'utf8'))}
+    catch(error){
+      if(!fs.existsSync(statePath+'.bak'))throw error;
+      saved=JSON.parse(fs.readFileSync(statePath+'.bak','utf8'));
+      fs.copyFileSync(statePath,statePath+'.unreadable');
+      fs.copyFileSync(statePath+'.bak',statePath);
+    }
     if (saved.version !== 1 || !saved.live || !Array.isArray(saved.queue)) throw new Error('Непідтримуваний формат data/state.json');
     state = upgradeBranding(saved);
     // Restart is always safe: keep drafts/presets, but require an explicit take to air.
@@ -82,7 +89,14 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
     return addresses;
   }
   refreshAddresses();
+  let lastBackup=0;
+  const recentErrors=[];
   function persist() {
+    if(Date.now()-lastBackup>300000&&fs.existsSync(statePath)){
+      fs.copyFileSync(statePath,statePath+'.bak.tmp');
+      fs.renameSync(statePath+'.bak.tmp',statePath+'.bak');
+      lastBackup=Date.now();
+    }
     fs.writeFileSync(statePath + '.tmp', JSON.stringify(state)); fs.renameSync(statePath + '.tmp', statePath);
   }
   function publicPoll() {
@@ -94,8 +108,13 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
     return { now: Date.now(), state: kind === 'overlay' ? liveState(state) : state };
   }
   function broadcast() {
-    for (const client of clients) {
-      if (!client.res.destroyed) client.res.write(`event: state\ndata: ${JSON.stringify(payload(client.kind))}\n\n`);
+    const messages=new Map();
+    for(const client of clients){
+      if(client.res.destroyed)continue;
+      if(client.kind==='control'&&client.sessionExpiry<Date.now()){client.res.end();continue}
+      if(client.res.writableLength>2000000){client.res.destroy();continue}
+      if(!messages.has(client.kind))messages.set(client.kind,`event: state\ndata: ${JSON.stringify(payload(client.kind))}\n\n`);
+      client.res.write(messages.get(client.kind));
     }
   }
   let deadline;
@@ -114,7 +133,12 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
     },Math.max(1,next-Date.now()));
     deadline.unref();
   }
-  function dispatch(action) { state = applyAction(state, action); persist(); scheduleExpiry();broadcast(); return state; }
+  function dispatch(action) {
+    const previous=state;
+    state=applyAction(state,action);
+    try{persist()}catch(error){state=previous;throw error}
+    scheduleExpiry();broadcast();return state;
+  }
   function json(res, status, value) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value));
   }
@@ -254,6 +278,7 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
           const width=Number(url.searchParams.get('width'));
           return json(res,200,await snapshot(text(url.searchParams.get('source'),200),[480,640,960,1280].includes(width)?width:640));
         }
+        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.4.0',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
         if(route==='/api/monitor/stats'){
           const stats=obs.connected?await obs.request('GetStats'):{};
           return json(res,200,{stats,obs:obs.connected,uptime:process.uptime(),memory:process.memoryUsage().rss,clients:clients.size,port:server.address().port});
@@ -300,6 +325,8 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
       res.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
       if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res);
     } catch (error) {
+      recentErrors.unshift({time:new Date().toISOString(),method:req.method,status:error.status|| (error instanceof InputError?400:500),kind:error.name});
+      recentErrors.length=Math.min(100,recentErrors.length);
       if (!res.headersSent) json(res, error.status || (error instanceof InputError ? 400 : 500), { error: error instanceof InputError || error.status ? error.message : 'Помилка сервера або OBS. Перевірте підключення.' });
       else res.end();
       if (!(error instanceof InputError) && !error.status) console.error(error.message);

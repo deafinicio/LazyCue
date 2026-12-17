@@ -45,6 +45,13 @@ try{
  await b.click('[data-pad="10"]');await output.getByText('Live test').waitFor({state:'detached'});
  await b.keyboard.press('F8');await output.getByText('Live test').waitFor();
  await b.click('[data-pad="2"]');await output.locator('.timer-box').waitFor();
+ await tab(a,'timer');await a.click('#native-box summary');
+ const bounds=await a.locator('.rehearsal .preview-wrap').boundingBox();
+ await a.mouse.move(bounds.x+90,bounds.y+80);await a.mouse.down();await a.mouse.move(bounds.x+50,bounds.y+130);await a.mouse.up();
+ assert.ok(+await a.inputValue('[data-pose=x]')<0);
+ await a.click('#apply-placement');
+ await output.locator('#timer-layer[style*="translate(-"]').waitFor();
+ await tab(a,'quick');
  const headers={Authorization:'Bearer '+fs.readFileSync(path.join(dir,'deck.key'),'utf8'),'Content-Type':'application/json'};
  assert.equal((await fetch(base+'/api/deck',{method:'POST',headers,body:'{"pad":4}'})).status,200);
  await output.locator('.timer-box').waitFor({state:'detached'});

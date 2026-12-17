@@ -1,7 +1,7 @@
-import {demoRequest,DemoEvents} from './demo-transport.js?v=81d83ec3f94a';
-import {createStudio} from './studio.js?v=81d83ec3f94a';
-import { tr, language } from './locale.js?v=81d83ec3f94a';
-import { expireLayers, presetBox, sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=81d83ec3f94a';
+import {demoRequest,DemoEvents} from './demo-transport.js?v=cf17a4ffd57e';
+import {createStudio} from './studio.js?v=cf17a4ffd57e';
+import { tr, language } from './locale.js?v=cf17a4ffd57e';
+import { expireLayers, presetBox, sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=cf17a4ffd57e';
 const $ = s => document.querySelector(s);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
 const paths = { question:'M5 5h14v10H9l-4 4V5zm4 4h6m-6 3h4', speakers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m10-13a3 3 0 1 1-6 0 3 3 0 0 1 6 0m4 6a4 4 0 0 1 4 4v3', timer:'M12 8v5l3 2M9 2h6m3 3 2 2M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0', graphics:'M3 4h18v16H3V4zm0 11 5-5 5 5 4-3 4 4M15 8h.01', polls:'M4 20V11h4v9m3 0V4h4v16m3 0v-6h4v6', scenes:'M3 4h18v12H3zM7 20h10m-5-4v4', effects:'m12 2 2.8 6.2L22 11l-7.2 2.8L12 21l-2.8-7.2L2 11l7.2-2.8L12 2z', obs:'M4 4h16v12H4zM8 20h8m-4-4v4m-4-9 3 3 5-6', connect:'M8 8 4 12l4 4m8-8 4 4-4 4m-3-11-2 22' };
@@ -396,7 +396,7 @@ offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;if(rec
 }
 nav(activeTab);dynamic();fitPreview();events?.close();events=new DemoEvents('/api/events');events.addEventListener('signal',studio.onSignal);events.addEventListener('state',e=>{const d=JSON.parse(e.data);connection(true);receive(d);});events.addEventListener('clock',e=>{offset=Number(e.data)-Date.now();});events.onopen=()=>connection(true);events.onerror=()=>connection(false);}
 $('#login-form').onsubmit=async e=>{e.preventDefault();try{await request('/api/auth',{token:values(e.target).token});await boot();}catch(error){$('#login-error').textContent=error.message;}};
-const studio=createStudio({$,esc:escape,act,request,safe,toast,nav,read:()=>({state,meta}),english:en,fit:fitPreview});
+const studio=createStudio({$,esc:escape,act,request,safe,toast,nav,read:()=>({state,meta}),redraw:()=>rehearse(lastSample),english:en,fit:fitPreview});
 studio.pin(layers=>{
  const f=$('#editor form'),d=f?values(f):{};
  if(f&&!f.reportValidity())throw Error(en?'Check the form':'Перевірте поля');
@@ -482,7 +482,8 @@ async function rehearse(sample){
     setupDraft();
     if(recovery)return;
     const form=$('#editor form'),d=form?values(form):{};
-    if(activeTab==='slate'){
+    if(activeTab==='canvas')label=en?'Draft · saved locally':'Чернетка · збережено локально';
+    else if(activeTab==='slate'){
       live.slate=slateData(form);
       live.slate.endsAt=Date.now()+live.slate.seconds*1000;
       label=backgrounds[d.background]+' · '+(live.slate.layout==='full'?tr("на весь екран"):d.countdown?format(live.slate.seconds*1000):tr("без відліку"));
@@ -528,6 +529,8 @@ async function rehearse(sample){
   if(serial!==proofSerial)return;
   monitor(frame,output);
   note.textContent=label;
+  const pos=studio.placement();
+  if(pos)brand.placements={...brand.placements,[pos.id]:pos};
   frame.contentWindow.postMessage({brand,live,output,poll},location.origin);
 }
 function showRehearsal(){

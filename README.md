@@ -59,9 +59,10 @@ The overlay output shows what Overlazy sends to OBS. Starting or stopping the st
 
 ## Run from source
 
-Install [Node.js](https://nodejs.org/) 22 or later. The local app has no third-party runtime dependencies. From the repository directory, run
+Install [Node.js](https://nodejs.org/) 22 or later. From the repository directory, run
 
 ```sh
+npm install --omit=dev
 npm start
 ```
 

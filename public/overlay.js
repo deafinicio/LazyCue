@@ -394,6 +394,12 @@ function render() {
   const total = poll?.options.reduce((s, o) => s + o.votes, 0) || 0;
   paint('poll-layer', poll ? `<div class="poll graphic"><div class="poll-eyebrow">${poll.status === 'open' ? tr("ГОЛОСУВАННЯ ВІДКРИТО") : tr("ГОЛОСУВАННЯ")}</div><div class="poll-question">${html(poll.question)}</div>${poll.options.map((o,i) => `<div class="poll-row"><div class="poll-option"><span>${String.fromCharCode(65+i)} · ${html(o.label)}</span>${poll.reveal ? `<strong>${total ? Math.round(o.votes / total * 100) : 0}%</strong>` : ''}</div>${poll.reveal ? `<div class="poll-track"><div class="poll-bar" style="width:${total ? o.votes/total*100 : 0}%"></div></div>` : ''}</div>`).join('')}<div class="poll-foot">${poll.reveal ? `${tr("Отримано відповідей:")} ${total}` : tr("Посилання для відповіді — у чаті зустрічі")}</div></div>` : '');
   paint('slate-layer',slateView(live.slate,brand));
+  for(const id of ['title','question','ticker','poll','timer']){
+    const layer=document.getElementById(id+'-layer'),box=brand.placements?.[id];
+    layer.style.transform=box?`translate(${box.x}%,${box.y}%) rotate(${box.angle}deg) scale(${box.zoom/100})`:'';
+    const item=layer.firstElementChild;
+    if(box&&item)layer.style.transformOrigin=`${item.offsetLeft+item.offsetWidth/2}px ${item.offsetTop+item.offsetHeight/2}px`;
+  }
   tick();drawAttention();
   const caption=stage.querySelector('.caption');
   if(live.slate.visible&&caption){

@@ -1,5 +1,5 @@
 import {mountAssets,initialPads,artLayer} from './formats.js';
-export function createStudio({$,esc,act,request,safe,toast,nav,read,english,fit}){
+export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,english,fit}){
  const t=(uk,en)=>english?en:uk;
  const labels={
  'slate.set':t('Заставка','Countdown'),'slate.hide':t('Зняти заставку','Hide slate'),
@@ -38,6 +38,11 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,english,fit}
   await act('deck.fire',{index:i});
   toast('✓ '+(pad.label||labels[pad.type]));
  });
+ const split=document.createElement('input');
+ split.type='range';split.min=32;split.max=68;split.value=+localStorage.olSplit||50;
+ split.title=t('Ширина панелей','Panel width');split.setAttribute('aria-label',split.title);
+ split.oninput=()=>{localStorage.olSplit=split.value;document.body.style.setProperty('--split',split.value+'fr');document.body.style.setProperty('--right',(100-split.value)+'fr');requestAnimationFrame(fit)};
+ bar.append(split);split.oninput();
  function deck(){
   return `<div class="studio-tools">${btn('configure','⚙ '+t('Налаштувати','Configure'))}${btn('more-pad','＋ '+t('Кнопка','Button'))}${btn('pad-window','↗ '+t('Окреме вікно','Pop out'))}${btn('pad-full','⛶')}${btn('midi-enable',midi?'MIDI ✓':'MIDI')}<select id="columns" aria-label="Columns">${choices([2,3,4,5,6].map(n=>[n,n+' ×']),localStorage.cols||4)}</select></div><div id="pad-grid"></div><div id="pad-settings"></div><p class="hint">${t('Для власної дії підготуй елемент на його вкладці й натисни «＋ Quick Control». MIDI доступний на localhost або HTTPS.','Prepare a graphic in its tab and click + Quick Control to add it here. MIDI requires localhost or HTTPS.')}</p>`;
  }
@@ -351,7 +356,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,english,fit}
   <div class="studio-tools">${btn('sources',t('Завантажити джерела','Load inputs'))}${btn('start-return',t('Застосувати','Apply'),'primary') }${btn('stop-return',t('Вимкнути','Stop'))}</div>
   <hr><h3>WebRTC · LAN</h3><p class="hint">${t('На ПК з OBS через 127.0.0.1 запустіть передачу OBS Virtual Camera. Залиште вкладку відкритою. На іншому пристрої виберіть WebRTC у Program. Відео без звуку.','On the OBS PC open 127.0.0.1 and send OBS Virtual Camera. Keep that tab open. On a second device choose WebRTC for Program. Video only.')}</p>
   ${isHost?`<div class="studio-tools">${btn('camera-list',t('Знайти камери','Find cameras'))}<select id="camera-id"></select><select id="camera-rate">${choices([15,25,30].map(n=>[n,n+' FPS']),25)}</select>${btn('send-camera',camera?t('Зупинити передачу','Stop sending'):t('Передавати відео','Send video'))}</div>`:''}
-  <div class="studio-tools">${btn('diagnose',t('Діагностика','Diagnostics'))}<output id="stats"></output></div>`;
+  <div class="studio-tools">${btn('diagnose',t('Діагностика','Diagnostics'))}${btn('diagnostic-file',t('Журнал JSON','Error log JSON'))}${btn('power-mode',t('Економний режим','Low power'))}<output id="stats"></output></div>`;
  }
  function mountMonitor(){
   if(!$('#sources'))return;
@@ -365,6 +370,16 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,english,fit}
    mode(localStorage.studioPanels='both');
   };
   $('#stop-return').onclick=()=>{feeds.forEach(f=>{stop(f);$('#feed'+f.i).value=''})};
+  $('#power-mode').onclick=()=>{
+    const u=new URL(location.href);u.searchParams.set('panel','monitor');
+    if(u.searchParams.has('lite'))u.searchParams.delete('lite');else u.searchParams.set('lite','1');
+    location.href=u.href;
+  };
+  $('#diagnostic-file').onclick=()=>safe(async()=>{
+    const report=await request('/api/diagnostics');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+    a.download='overlazy-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  });
   $('#diagnose').onclick=()=>safe(async()=>{
    const {port,memory,stats,clients,obs}=await request('/api/monitor/stats');
    $('#stats').textContent=`TCP ${port} · SSE ×${clients} · Node ${Math.round(memory/1048576)} MB · OBS ${obs?Math.round(stats.activeFps)+' FPS · CPU '+Math.round(stats.cpuUsage)+'% · '+stats.renderSkippedFrames+' skipped':'—'}`;
@@ -372,11 +387,11 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,english,fit}
   if(!isHost)return;
   $('#camera-list').onclick=()=>safe(async()=>{
     const list=$('#camera-id');list.replaceChildren();
-    const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+    let devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
     if(!devices.length)throw Error('No camera');
     if(!devices.some(d=>d.label)){
      const check=await navigator.mediaDevices.getUserMedia({video:true,audio:false});check.getTracks().forEach(x=>x.stop());
-     return $('#camera-list').click();
+     devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.label);
     }
     for(const d of devices)list.add(new Option(d.label,d.deviceId,false,/OBS Virtual Camera/i.test(d.label)));
   });
@@ -390,14 +405,55 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,english,fit}
    if($('#send-camera'))$('#send-camera').textContent=camera?t('Зупинити передачу','Stop sending'):t('Передавати відео','Send video');
   });
  }
- return {refresh,shutdown,onSignal:e=>safe(()=>onSignal(e)),pin:fn=>$('#pin-pad').onclick=()=>safe(()=>add(fn(layers))),
+ let position;
+ function place(tab){
+  position=null;
+  $('#native-box')?.remove();
+  const id=({speakers:'title',question:'question',ticker:'ticker',polls:'poll',timer:'timer'})[tab];
+  if(!id)return;
+  const base={id,x:0,y:0,zoom:100,angle:0};
+  position={...base,...read().state.brand.placements?.[id]};
+  const wrap=$('.rehearsal .preview-wrap');
+  const d=document.createElement('details');d.id='native-box';
+  d.innerHTML=`<summary>${t('Позиція в кадрі','Frame placement')}</summary><div class="art-fields">${[['x','X %',-100,100],['y','Y %',-100,100],['zoom',t('Масштаб','Scale'),20,200],['angle','°',-180,180]].map(([k,v,min,max])=>`<label>${v}<input type="range" data-pose="${k}" min="${min}" max="${max}"></label>`).join('')}</div><div class="studio-tools">${btn('apply-placement',t('Застосувати позицію','Apply placement'),'primary')}${btn('reset-placement','↺')}</div><p class="hint">${t('Перетягуйте в репетиції. Застосування змінить і активний шар.','Drag in Preview. Applying also updates the live layer.')}</p>`;
+  $('#editor').after(d);
+  const sync=()=>{for(const el of d.querySelectorAll('[data-pose]'))el.value=position[el.dataset.pose]};
+  sync();
+  d.oninput=e=>{position[e.target.dataset.pose]=+e.target.value;redraw()};
+  $('#apply-placement').onclick=()=>safe(async()=>{await act('placement.set',position);toast('✓ '+t('Позицію збережено','Placement saved'))});
+  $('#reset-placement').onclick=()=>{position={...base};sync();redraw()};
+  d.ontoggle=()=>{
+   if(!d.isConnected)return;
+   wrap.style.touchAction=d.open?'none':'';
+   wrap.style.cursor=d.open?'move':'';
+   wrap.onpointerdown=d.open?e=>{
+    if(!position||!d.isConnected)return;
+    e.preventDefault();wrap.setPointerCapture(e.pointerId);
+    const {x,y}=position;
+    const frame=$('#proof-frame').getBoundingClientRect();
+    const limit=v=>Math.max(-100,Math.min(100,Math.round(v*10)/10));
+    wrap.onpointermove=p=>{
+     position.x=limit(x+100*(p.clientX-e.clientX)/frame.width);position.y=limit(y+100*(p.clientY-e.clientY)/frame.height);
+     const node=$('#proof-frame').contentDocument?.getElementById(id+'-layer');
+     if(node)node.style.transform=`translate(${position.x}%,${position.y}%) rotate(${position.angle}deg) scale(${position.zoom/100})`;
+     sync();
+    };
+    wrap.onlostpointercapture=()=>{wrap.onpointermove=null;redraw()};
+   }:null;
+  };
+ }
+ return {placement:()=>position,refresh,shutdown,onSignal:e=>safe(()=>onSignal(e)),pin:fn=>$('#pin-pad').onclick=()=>safe(()=>add(fn(layers))),
  views:{quick:deck,canvas:editor,monitor:monitorPanel},
  enter(tab){
    $('#drawing')?.cleanup();$('#drawing')?.remove();
+   const wrap=$('.rehearsal .preview-wrap');
+   wrap.onpointerdown=null;wrap.style.touchAction=wrap.style.cursor='';
+   place(tab);
    editing=binding=learn=false;selection=-1;
    document.body.dataset.workspace=tab;
    document.body.classList.toggle('solo',tab==='quick'&&new URLSearchParams(location.search).has('solo'));
    $('#pin-pad').hidden=!['canvas','slate','timer','ticker','effects','speakers','logo'].includes(tab);
+   if(tab==='canvas'&&['output','hidden'].includes(document.body.dataset.panels))mode('both');
    if(tab==='connect'&&!read().meta.demo&&read().meta.lan.length){
     $('#editor').insertAdjacentHTML('beforeend','<div class="studio-tools"><select id="qr-ip">'+choices(read().meta.lan.map(url=>[new URL(url).hostname,url]))+'</select>'+btn('qr-open','QR · LAN')+'</div><img id="lan-qr" hidden alt="QR" style="max-width:100%">');
     $('#qr-open').onclick=()=>safe(async()=>{const {png}=await request('/api/operator-qr?ip='+$('#qr-ip').value);$('#lan-qr').src=png;$('#lan-qr').hidden=false});

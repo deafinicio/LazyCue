@@ -400,7 +400,7 @@ offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;if(rec
 }
 nav(activeTab);dynamic();fitPreview();events?.close();events=new EventSource('/api/events');events.addEventListener('signal',studio.onSignal);events.addEventListener('state',e=>{const d=JSON.parse(e.data);connection(true);receive(d);});events.addEventListener('clock',e=>{offset=Number(e.data)-Date.now();});events.onopen=()=>connection(true);events.onerror=()=>connection(false);}
 $('#login-form').onsubmit=async e=>{e.preventDefault();try{await request('/api/auth',{token:values(e.target).token});await boot();}catch(error){$('#login-error').textContent=error.message;}};
-const studio=createStudio({$,esc:escape,act,request,safe,toast,nav,read:()=>({state,meta}),english:en,fit:fitPreview});
+const studio=createStudio({$,esc:escape,act,request,safe,toast,nav,read:()=>({state,meta}),redraw:()=>rehearse(lastSample),english:en,fit:fitPreview});
 studio.pin(layers=>{
  const f=$('#editor form'),d=f?values(f):{};
  if(f&&!f.reportValidity())throw Error(en?'Check the form':'Перевірте поля');
@@ -485,7 +485,8 @@ async function rehearse(sample){
     setupDraft();
     if(recovery)return;
     const form=$('#editor form'),d=form?values(form):{};
-    if(activeTab==='slate'){
+    if(activeTab==='canvas')label=en?'Draft · saved locally':'Чернетка · збережено локально';
+    else if(activeTab==='slate'){
       live.slate=slateData(form);
       live.slate.endsAt=Date.now()+live.slate.seconds*1000;
       label=backgrounds[d.background]+' · '+(live.slate.layout==='full'?tr("на весь екран"):d.countdown?format(live.slate.seconds*1000):tr("без відліку"));
@@ -531,6 +532,8 @@ async function rehearse(sample){
   if(serial!==proofSerial)return;
   monitor(frame,output);
   note.textContent=label;
+  const pos=studio.placement();
+  if(pos)brand.placements={...brand.placements,[pos.id]:pos};
   frame.contentWindow.postMessage({brand,live,output,poll},location.origin);
 }
 function showRehearsal(){
