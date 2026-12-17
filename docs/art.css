@@ -1,7 +1,7 @@
 .canvas-art{position:absolute;inset:0;container-type:size;pointer-events:none;overflow:hidden}
 .art-object{position:absolute;translate:-50% -50%;box-sizing:border-box}
 .art-face{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center;box-sizing:border-box}
-.art-face img{position:absolute;width:100%;height:100%;object-fit:contain;inset:0}
+.art-face img,.art-face video,.lottie-art{position:absolute;width:100%;height:100%;object-fit:contain;inset:0}
 @media(prefers-reduced-motion:no-preference){
 :not(.reduced)>.canvas-art .art-float{animation:artfloat 4s ease-in-out infinite}
 .art-pulse{animation:artpulse 2s ease-in-out infinite}

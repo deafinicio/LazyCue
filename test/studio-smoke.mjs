@@ -32,6 +32,11 @@ try{
  await tab(a,'canvas');await a.click('#add-text');
  await a.fill('[data-field=value]','Live test');
  assert.equal(app.getState().live.design,undefined);
+ const media=await a.request.post(base+'/api/media',{data:{ext:'json',encoded:Buffer.from(JSON.stringify({v:'5.5.0',fr:25,ip:0,op:100,w:320,h:200,layers:[]})).toString('base64')}});
+ assert.ok(media.ok());
+ const player=await a.request.get(base+'/lottie-light.js');assert.ok(player.ok());
+ const unauthorized=await (await browser.newPage()).request.get(base+'/api/monitor/frame?source=@program');
+ assert.equal(unauthorized.status(),401);
  await a.click('#take-design');
  const output=b.frameLocator('#preview');
  await output.getByText('Live test').waitFor();

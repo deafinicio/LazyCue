@@ -20,6 +20,7 @@ class Studio : Form {
     readonly string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OverlayStudio","Data");
     readonly Color ink=Color.FromArgb(240,244,250), muted=Color.FromArgb(173,187,205), lime=Color.FromArgb(176,239,116);
     readonly Label status=new Label(), info=new Label();
+    readonly Button network=new Button(), firewall=new Button();
     readonly Button start=new Button(), stop=new Button(), restart=new Button(), open=new Button(), copy=new Button(), code=new Button(), obs=new Button();
     readonly ComboBox ips=new ComboBox(), language=new ComboBox();
     readonly Label heading=new Label(), portCaption=new Label(), lanCaption=new Label();
@@ -30,6 +31,8 @@ class Studio : Form {
 
     void ApplyLanguage(){
         Text="Overlazy  |  "+L("Налаштування сервера","Server settings");
+        network.Text=L("Діагностика LAN","LAN diagnostics");
+        firewall.Text=L("Дозволити у приватній мережі","Allow on private network");
         heading.Text=L("Налаштування сервера","Server settings");
         portCaption.Text=L("Порт","Port");
         lanCaption.Text=L("Поточна IPv4-адреса цього ПК  ·  посилання для оператора","Local IPv4 address  ·  operator link");
@@ -120,11 +123,13 @@ class Studio : Form {
         ActionButton(copy,"",451,275,193,()=>CopyText(ips.Text));
         ActionButton(code,"",28,333,295,()=>CopyText(token));
         ActionButton(obs,"",337,333,307,()=>CopyText(OverlayUrl));
-        ActionButton(open,"",28,405,616,()=>{
+        ActionButton(network,"",28,384,295,()=>Network(false));
+        ActionButton(firewall,"",337,384,307,()=>Network(true));
+        ActionButton(open,"",28,435,616,()=>{
             try{Process.Start(new ProcessStartInfo(address+ControlPath+"#token="+token){UseShellExecute=true});}
             catch{info.Text=L("Відкрийте в браузері ","Open in your browser ")+address+ControlPath;}
         },true);
-        Caption(info,"",465,10,false);info.Height=64;
+        Caption(info,"",484,9,false);info.Height=50;
         Place(language,493,24,151,32);
         language.BringToFront();
         language.SelectedIndexChanged+=(s,e)=>{
@@ -161,11 +166,40 @@ class Studio : Form {
         language.Enabled=!busy;
         port.Enabled=start.Enabled=!busy&&!running;
         open.Enabled=code.Enabled=obs.Enabled=restart.Enabled=stop.Enabled=!busy&&running;
-        copy.Enabled=running&&!busy&&ips.Text.StartsWith("http://");
+        network.Enabled=firewall.Enabled=copy.Enabled=running&&!busy&&ips.Text.StartsWith("http://");
         if(!busy){
             status.Text=running?L("●  Сервер працює    ","●  Server running    ")+address:L("○  Сервер зупинено","○  Server stopped");
             status.ForeColor=running?lime:muted;
         }
+    }
+
+    async void Network(bool allow){
+        if(busy||!ips.Text.StartsWith("http://"))return;
+        string host=new Uri(ips.Text).Host;
+        IPAddress ip;
+        if(!IPAddress.TryParse(host,out ip)||ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)return;
+        string p=port.Value.ToString("0",System.Globalization.CultureInfo.InvariantCulture);
+        if(allow && MessageBox.Show(L("Дозволити Overlazy у приватній мережі для локальної підмережі? Порт ","Allow Overlazy for the local subnet on private networks? Port ")+p+" · "+ip,"Overlazy",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+        string rule="Overlazy-LAN-"+ip+"-"+p;
+        string exe=Path.Combine(root,"runtime","node.exe").Replace("'","''");
+        string script="$ErrorActionPreference='Stop';try {";
+        if(allow){
+            script+="if(Get-NetFirewallRule -Name '"+rule+"' -ErrorAction SilentlyContinue){Enable-NetFirewallRule -Name '"+rule+"'} else {New-NetFirewallRule -Name '"+rule+"' -DisplayName '"+rule+"' -Direction Inbound -Action Allow -Protocol TCP -LocalPort "+p+" -Program '"+exe+"' -LocalAddress "+ip+" -RemoteAddress LocalSubnet -Profile Private};";
+        }else{
+            script+="Get-NetIPAddress -IPAddress "+ip+" | ForEach-Object { Get-NetConnectionProfile -InterfaceIndex $_.InterfaceIndex | Select-Object NetworkCategory }; Get-NetTCPConnection -LocalPort "+p+" -State Listen | Select-Object LocalAddress,LocalPort,OwningProcess | Format-List; $r=Get-NetFirewallRule -Name '"+rule+"' -ErrorAction SilentlyContinue; if($r){$r|Format-List DisplayName,Enabled,Profile,Action}else{'Overlazy LAN rule: -'};";
+        }
+        script+="exit 0}catch{exit 1}";
+        try{
+            var si=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),"-NoProfile -NonInteractive -Command \""+script+"\""){
+                UseShellExecute=allow,CreateNoWindow=!allow,RedirectStandardOutput=!allow,WindowStyle=ProcessWindowStyle.Hidden};
+            if(allow)si.Verb="runas";
+            using(var process=Process.Start(si)){
+                string output=allow?"":await process.StandardOutput.ReadToEndAsync();
+                await Task.Run(()=>process.WaitForExit());
+                if(process.ExitCode!=0)throw new Exception();
+                MessageBox.Show(allow?L("Правило створено для профілю Private. ","Private profile rule enabled. ")+rule:ip+" · "+p+Environment.NewLine+output,"Overlazy");
+            }
+        }catch{MessageBox.Show(L("Дію скасовано або бракує прав Windows.","Operation cancelled or Windows permissions missing."),"Overlazy");}
     }
 
     async void Run(string command){

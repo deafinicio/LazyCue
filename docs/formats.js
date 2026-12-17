@@ -1,4 +1,4 @@
-import { tr } from './locale.js?v=e3eaa1a9a9ad';
+import { tr } from './locale.js?v=81d83ec3f94a';
 export const sizes=['1280x720','1920x1080','2560x1440','3840x2160','1080x1920','720x1280','1080x1080'];
 export const backgrounds={
   aurora:tr("Полярне сяйво"),waves:tr("Шовкові хвилі"),orbit:tr("Орбіти"),eclipse:tr("Затемнення"),mesh:tr("Світлова сітка"),
@@ -71,8 +71,33 @@ export function initialPads(){
 export function artLayer(l,i){
  const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
  const bg=l.bg?(l.gradient?'linear-gradient(110deg,'+l.fill+','+l.end+')':l.fill):'transparent';
- const css=`left:${l.x}%;top:${l.y}%;width:${l.w}%;height:${l.h}%;rotate:${l.angle}deg;color:${l.ink};font:800 ${l.size}cqh/1.08 ${l.font};`;
+ const family=l.font.startsWith('/assets/')?'ol'+l.font.split('/').pop().split('.')[0]:l.font;
+ const css=`left:${l.x}%;top:${l.y}%;width:${l.w}%;height:${l.h}%;rotate:${l.angle}deg;color:${l.ink};font:800 ${l.size}cqh/1.08 ${family};`;
  const face=`background:${bg};opacity:${l.opacity/100};border:${l.border/10}cqh solid;border-radius:${l.radius}%;filter:${l.shadow?'drop-shadow(0 .6cqh 1cqh #0009)':'none'}`;
- const content=l.kind==='image'&&l.asset?`<img draggable="false" src="${esc(l.asset)}" alt="">`:l.kind==='text'?esc(l.value):'';
+ const content=l.kind==='image'&&l.asset?l.asset.endsWith('.webm')?`<video src="${esc(l.asset)}" autoplay playsinline muted loop></video>`:l.asset.endsWith('.json')?`<div class="lottie-art" data-animation="${esc(l.asset)}"></div>`:`<img draggable="false" src="${esc(l.asset)}" alt="">`:l.kind==='text'?esc(l.value):'';
  return `<div class="art-object" data-art="${i}" style="${esc(css)}"><div class="art-face art-${esc(l.loop)}" style="${esc(face)}">${content}</div></div>`;
+}
+
+const loadedFonts=new Set();
+let player;
+export function mountAssets(board,layers){
+ for(const l of layers)if(l.font.startsWith('/assets/')&&!loadedFonts.has(l.font)){
+  loadedFonts.add(l.font);
+  const f=new FontFace('ol'+l.font.split('/').pop().split('.')[0],'url('+l.font+')');
+  f.load().then(font=>document.fonts.add(font)).catch(()=>loadedFonts.delete(l.font));
+ }
+ for(const node of board.querySelectorAll('[data-animation]:not([data-ready])')){
+  node.dataset.ready='1';
+  player??=new Promise((ok,no)=>{
+   const script=document.createElement('script');script.src='/lottie-light.js';
+   script.onload=()=>ok(window.lottie);script.onerror=no;document.head.append(script);
+  });
+  Promise.all([player,fetch(node.dataset.animation).then(r=>r.json())]).then(([lib,animationData])=>{
+   if(!node.isConnected)return;
+   const anim=lib.loadAnimation({container:node,renderer:'svg',loop:true,autoplay:true,animationData});
+   const cleanup=new MutationObserver(()=>{if(!node.isConnected){anim.destroy();cleanup.disconnect();observer.disconnect()}});
+   const observer=new IntersectionObserver(([e])=>e.isIntersecting&&!node.closest('.reduced')&&!matchMedia('(prefers-reduced-motion: reduce)').matches?anim.play():anim.pause());
+   observer.observe(node);cleanup.observe(document.body,{childList:true,subtree:true});
+  }).catch(()=>node.textContent='⚠ Lottie');
+ }
 }

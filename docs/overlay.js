@@ -1,6 +1,6 @@
-import {DemoEvents} from './demo-transport.js?v=e3eaa1a9a9ad';
-import { tr } from './locale.js?v=e3eaa1a9a9ad';
-import {artLayer,expireLayers,effects,markers,effectDuration} from './formats.js?v=e3eaa1a9a9ad';
+import {DemoEvents} from './demo-transport.js?v=81d83ec3f94a';
+import { tr } from './locale.js?v=81d83ec3f94a';
+import {mountAssets,artLayer,expireLayers,effects,markers,effectDuration} from './formats.js?v=81d83ec3f94a';
 const key = new URLSearchParams(location.search).get('key');
 const stage = document.querySelector('#stage');
 if(new URLSearchParams(location.search).has('preview'))document.documentElement.classList.add('preview-mode');
@@ -388,6 +388,7 @@ function render() {
   paint('logo-layer', live.logo.visible && live.logo.asset ? `<img class="logo graphic ${live.logo.position === 'top-right' ? 'right' : ''} ${live.logo.position === 'top-right' && live.timer.visible && !live.slate.visible ? 'timer-near' : ''}" src="${html(live.logo.asset)}" style="width:${live.logo.width}px" alt="${tr("Логотип")}">` : '');
   renderImages(live.images);
   paint('artboard',live.design?.length?'<div class="canvas-art">'+live.design.map(artLayer).join('')+'</div>':'');
+  mountAssets(document.getElementById('artboard'),live.design||[]);
   const ticker = live.ticker;
   paint('ticker-layer',ticker.visible&&ticker.text?`<div class="ticker graphic"><div class="ticker-label">${tr("ІНФОРМАЦІЯ")}</div><div class="ticker-window"><div class="ticker-text"><span>${html(ticker.text)}</span></div></div></div>`:'');
   marquee(ticker);

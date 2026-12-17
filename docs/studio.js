@@ -1,4 +1,4 @@
-import {initialPads,artLayer} from './formats.js?v=e3eaa1a9a9ad';
+import {mountAssets,initialPads,artLayer} from './formats.js?v=81d83ec3f94a';
 export function createStudio({$,esc,act,request,safe,toast,nav,read,english,fit}){
  const t=(uk,en)=>english?en:uk;
  const labels={
@@ -151,7 +151,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,english,fit}
   if(read().meta.demo)for(const l of list)if(l.asset)l.asset=await request('/api/proof-image',{asset:l.asset});
   if(generation!==painted)return;
   board.classList.toggle('guides',guides);
-  board.innerHTML=list.map(artLayer).join('');
+  board.innerHTML=list.map(artLayer).join('');mountAssets(board,list);
   const target=board.children[selected];
   if(target){
    target.classList.add('chosen');
@@ -166,10 +166,12 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,english,fit}
   $('#take-design').disabled=!l;
   $('#undo-art').disabled=!undo.length;$('#redo-art').disabled=!redo.length;
   const p=$('#properties');
+  const media=read().meta.mediaList||[];
   p.innerHTML=l?`<div class="studio-tools">${btn('lock-art',l.locked?t('Розблокувати','Unlock'):t('Блокувати','Lock'))}${btn('raise-art','↑') }${btn('lower-art','↓') }${btn('clone-art','＋1') }${btn('remove-art',t('Видалити','Delete'))}</div>
   <fieldset ${l.locked?'disabled':''}>
-  ${l.kind==='text'?`<textarea data-field="value" maxlength="500">${esc(l.value)}</textarea><select data-field="font">${choices(['system-ui','Georgia','monospace','Arial','Verdana','Impact'].map(v=>[v,v]),l.font)}</select>`:''}
-  ${l.kind==='image'?`<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" id="art-upload"><select data-field="asset">${choices([['','—'],...read().meta.assetList.map((a,i)=>[a,'#'+(i+1)+' · '+a.slice(-12)])],l.asset)}</select>`:''}
+  ${l.kind==='text'?`<textarea data-field="value" maxlength="500">${esc(l.value)}</textarea><select data-field="font">${choices(['system-ui','Georgia','monospace','Arial','Verdana','Impact',...media.filter(a=>a.endsWith('.woff2'))].map(v=>[v,v.startsWith('/')?'WOFF2 '+v.slice(-12):v]),l.font)}</select>`:''}
+  ${l.kind==='text'&&!read().meta.demo?'<label>WOFF2<input type="file" id="art-upload" accept=".woff2"></label>':''}
+  ${l.kind==='image'?`<input type="file" accept="image/png,image/jpeg,image/gif,image/webp${read().meta.demo?'':',.webm,.json,.svg'}" id="art-upload"><select data-field="asset">${choices([['','—'],...[...read().meta.assetList,...media.filter(a=>!a.endsWith('.woff2'))].map((a,i)=>[a,'#'+(i+1)+' · '+a.slice(-12)])],l.asset)}</select>`:''}
   <div class="art-fields">${[['x','X %',0,100],['y','Y %',0,100],['w','W %',1,150],['h','H %',1,150],['angle','°',-180,180],['size',t('Шрифт','Type'),1,35],['opacity',t('Видимість %','Opacity %'),0,100],['radius',t('Радіус','Radius'),0,50],['border',t('Контур','Stroke'),0,20]].map(([k,v,min,max])=>`<label>${v}<input type="number" step="any" min="${min}" max="${max}" data-field="${k}" value="${l[k]}"></label>`).join('')}
   ${['ink','fill','end'].map((k,i)=>`<label>${[t('Текст','Ink'),t('Фон','Fill'),t('Градієнт','End')][i]}<input type="color" data-field="${k}" value="${l[k]}"></label>`).join('')}</div>
   <div class="studio-tools">${['bg','gradient','shadow'].map((k,i)=>`<label><input type="checkbox" data-field="${k}" ${l[k]?'checked':''}>${[t('Фон','Fill'),t('Градієнт','Gradient'),t('Тінь','Shadow')][i]}</label>`).join('')}</div>
@@ -187,8 +189,14 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,english,fit}
   $('#remove-art').onclick=modify(()=>layers.splice(selected,1));
   $('#clone-art').onclick=modify(()=>{if(layers.length<32){layers.push({...l,locked:false,y:Math.min(100,l.y+4)});selected=layers.length-1}});
   if($('#art-upload'))$('#art-upload').onchange=e=>safe(async()=>{
-    const file=e.target.files[0];if(!file)return;if(file.size>5242880)throw Error('5 MB');
+    const file=e.target.files[0];if(!file)return;if(file.size>10485760)throw Error('10 MB');
     const data=await new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(file)});
+    const ext=file.name.toLowerCase().split('.').pop();
+    if(!read().meta.demo&&['webm','svg','json','woff2'].includes(ext)){
+     if((l.kind==='text')!==(ext==='woff2'))throw Error('File type');
+     const {asset}=await request('/api/media',{ext,encoded:data.split(',')[1]});
+     read().meta.mediaList.unshift(asset);before();l[ext==='woff2'?'font':'asset']=asset;draw();return;
+    }
     const {asset}=await request('/api/assets',{data});read().meta.assetList.unshift(asset);
     before();l.asset=asset;draw();
   });
@@ -390,6 +398,10 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,english,fit}
    document.body.dataset.workspace=tab;
    document.body.classList.toggle('solo',tab==='quick'&&new URLSearchParams(location.search).has('solo'));
    $('#pin-pad').hidden=!['canvas','slate','timer','ticker','effects','speakers','logo'].includes(tab);
+   if(tab==='connect'&&!read().meta.demo&&read().meta.lan.length){
+    $('#editor').insertAdjacentHTML('beforeend','<div class="studio-tools"><select id="qr-ip">'+choices(read().meta.lan.map(url=>[new URL(url).hostname,url]))+'</select>'+btn('qr-open','QR · LAN')+'</div><img id="lan-qr" hidden alt="QR" style="max-width:100%">');
+    $('#qr-open').onclick=()=>safe(async()=>{const {png}=await request('/api/operator-qr?ip='+$('#qr-ip').value);$('#lan-qr').src=png;$('#lan-qr').hidden=false});
+   }
    if(tab==='quick')mountDeck();if(tab==='canvas')mountCanvas();if(tab==='monitor')mountMonitor();
    requestAnimationFrame(fit);
  }};

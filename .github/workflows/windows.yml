@@ -26,6 +26,7 @@ jobs:
           Copy-Item lib,public,server.mjs,package.json,LICENSE -Destination bundle -Recurse
           npm install --prefix bundle --ignore-scripts --omit=dev --no-package-lock
           if ($LASTEXITCODE) { throw "Hardware API dependency missing" }
+          if (!(Test-Path bundle/node_modules/ws/index.js) -or !(Test-Path bundle/node_modules/lottie-web/build/player/lottie_light.min.js)) { throw "Missing studio libraries" }
           Copy-Item windows/host.mjs bundle/windows/
           Copy-Item (Get-Command node.exe).Source bundle/runtime/
           $version = node --version
