@@ -1,4 +1,4 @@
-import { tr } from './locale.js?v=d0a7ae792112';
+import { tr } from './locale.js?v=e3eaa1a9a9ad';
 export const sizes=['1280x720','1920x1080','2560x1440','3840x2160','1080x1920','720x1280','1080x1080'];
 export const backgrounds={
   aurora:tr("Полярне сяйво"),waves:tr("Шовкові хвилі"),orbit:tr("Орбіти"),eclipse:tr("Затемнення"),mesh:tr("Світлова сітка"),
@@ -58,3 +58,21 @@ export function presetBox(name='top-right') {
   return {x,y,width,height,angle:0,fit:'contain'};
 }
 
+
+export const transitions=['slide','fade','lift','wipe','pop','blur','iris','elastic','split','flip','glitch','none'];
+export function initialPads(){
+ return ['slate.set','slate.hide','timer.take','timer.visible','ticker.set','ticker.hide','title.hide','question.hide','effect.fire','poll.visible','design.hide','live.clear'].map((type,i)=>({
+  type,label:'',color:['#a9ef69','#6adbc9','#78b5ff','#fa9e81'][Math.floor(i/4)+(i===11?1:0)],key:'',midi:'',data:
+   i===0?{title:'Overlazy',seconds:300,visible:true,countdown:true,autoHide:true}:i===2?{seconds:60,autoHide:true}:i===4?{text:'Overlazy',visible:true,speed:80}:i===8?{kind:'confetti'}:i===9?{visible:true}:{visible:false}
+ }));
+}
+
+
+export function artLayer(l,i){
+ const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+ const bg=l.bg?(l.gradient?'linear-gradient(110deg,'+l.fill+','+l.end+')':l.fill):'transparent';
+ const css=`left:${l.x}%;top:${l.y}%;width:${l.w}%;height:${l.h}%;rotate:${l.angle}deg;color:${l.ink};font:800 ${l.size}cqh/1.08 ${l.font};`;
+ const face=`background:${bg};opacity:${l.opacity/100};border:${l.border/10}cqh solid;border-radius:${l.radius}%;filter:${l.shadow?'drop-shadow(0 .6cqh 1cqh #0009)':'none'}`;
+ const content=l.kind==='image'&&l.asset?`<img draggable="false" src="${esc(l.asset)}" alt="">`:l.kind==='text'?esc(l.value):'';
+ return `<div class="art-object" data-art="${i}" style="${esc(css)}"><div class="art-face art-${esc(l.loop)}" style="${esc(face)}">${content}</div></div>`;
+}

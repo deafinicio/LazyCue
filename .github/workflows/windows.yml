@@ -2,7 +2,7 @@ name: Windows installer
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, studio-1.4]
     paths: ['windows/**', '.github/workflows/windows.yml']
 permissions:
   contents: read
@@ -24,6 +24,8 @@ jobs:
         run: |
           New-Item -ItemType Directory bundle/runtime,bundle/windows
           Copy-Item lib,public,server.mjs,package.json,LICENSE -Destination bundle -Recurse
+          npm install --prefix bundle --ignore-scripts --omit=dev --no-package-lock
+          if ($LASTEXITCODE) { throw "Hardware API dependency missing" }
           Copy-Item windows/host.mjs bundle/windows/
           Copy-Item (Get-Command node.exe).Source bundle/runtime/
           $version = node --version
@@ -62,7 +64,7 @@ jobs:
           endpoint: ${{ vars.SIGN_ENDPOINT }}
           signing-account-name: ${{ vars.SIGN_ACCOUNT }}
           certificate-profile-name: ${{ vars.SIGN_PROFILE }}
-          files: ${{ github.workspace }}\dist\Overlazy-Setup-1.3.0-x64.exe
+          files: ${{ github.workspace }}\dist\Overlazy-Setup-1.4.0-x64.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -70,7 +72,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && vars.OVERLAZY_SIGN == 'true'
         shell: pwsh
         run: |
-          foreach ($file in @('bundle/Overlazy.exe','dist/Overlazy-Setup-1.3.0-x64.exe')) {
+          foreach ($file in @('bundle/Overlazy.exe','dist/Overlazy-Setup-1.4.0-x64.exe')) {
             $signature = Get-AuthenticodeSignature $file
             if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { throw "Invalid signature on $file" }
           }
@@ -118,4 +120,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create v1.3.0 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Overlazy 1.3.0 · Image layers, live tickers and countdowns · Windows x64" --notes-file windows/release-1.3.0.md --latest
+          gh release create v1.4.0 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Overlazy 1.4.0 · Quick Control, Designer and OBS monitoring · Windows x64" --notes-file windows/release-1.4.0.md --latest

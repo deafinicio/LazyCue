@@ -42,6 +42,7 @@ function view(data,kind) {
   if(kind==='overlay'&&state.live.slate.background==='image')state.live.slate.source=data.assets[state.live.slate.source]||'';
   if(kind==='overlay'&&state.live.logo.asset)state.live.logo.asset=data.assets[state.live.logo.asset]||'';
   if(kind==='overlay')for(const image of state.live.images||[])image.asset=data.assets[image.asset]||'';
+  if(kind==='overlay')for(const l of state.live.design||[])if(l.asset)l.asset=data.assets[l.asset]||'';
   return {now:Date.now(),state};
 }
 function notify(){for(const stream of streams)stream.emit();}

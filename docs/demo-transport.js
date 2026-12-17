@@ -1,7 +1,7 @@
-import { expireLayers } from './formats.js?v=d0a7ae792112';
-import { tr } from './locale.js?v=d0a7ae792112';
+import { expireLayers } from './formats.js?v=e3eaa1a9a9ad';
+import { tr } from './locale.js?v=e3eaa1a9a9ad';
 // Browser-only transport for the GitHub Pages preview. Never connects to OBS or /api.
-import { upgradeBranding, initialState, applyAction, liveState } from './demo-state.js?v=d0a7ae792112';
+import { upgradeBranding, initialState, applyAction, liveState } from './demo-state.js?v=e3eaa1a9a9ad';
 
 const base = new URL('./', import.meta.url);
 const storageKey = `obs-overlay-demo-v1:${base.pathname}`;
@@ -42,6 +42,7 @@ function view(data,kind) {
   if(kind==='overlay'&&state.live.slate.background==='image')state.live.slate.source=data.assets[state.live.slate.source]||'';
   if(kind==='overlay'&&state.live.logo.asset)state.live.logo.asset=data.assets[state.live.logo.asset]||'';
   if(kind==='overlay')for(const image of state.live.images||[])image.asset=data.assets[image.asset]||'';
+  if(kind==='overlay')for(const l of state.live.design||[])if(l.asset)l.asset=data.assets[l.asset]||'';
   return {now:Date.now(),state};
 }
 function notify(){for(const stream of streams)stream.emit();}
@@ -56,7 +57,7 @@ export class DemoEvents extends EventTarget {
   emit(){if(streams.has(this))this.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(view(read(),this.kind))}));}
   close(){streams.delete(this);clearInterval(this.timer);}
 }
-function meta(data){return {demo:true,base:base.href,lan:[],overlayUrl:new URL('overlay.html?key=demo&v=d0a7ae792112',base).href,audienceUrl:new URL('vote.html?key=demo&v=d0a7ae792112',base).href,audiencePublic:false,operatorCode:'',obs:{connected:false,error:''},assetList:Object.keys(data.assets)};}
+function meta(data){return {demo:true,base:base.href,lan:[],overlayUrl:new URL('overlay.html?key=demo&v=e3eaa1a9a9ad',base).href,audienceUrl:new URL('vote.html?key=demo&v=e3eaa1a9a9ad',base).href,audiencePublic:false,operatorCode:'',obs:{connected:false,error:''},assetList:Object.keys(data.assets)};}
 function pollForAudience(state){
   const p=state.polls.find(p=>p.id===state.activePollId);if(!p)return null;
   return {...p,options:p.options.map(o=>({id:o.id,label:o.label,...(p.reveal?{votes:o.votes}:{})})),total:p.options.reduce((n,o)=>n+o.votes,0)};

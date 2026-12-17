@@ -1,7 +1,8 @@
 {
   "name": "overlazy",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
+  "dependencies": {"ws":"^8.18.3"},
   "license": "GPL-3.0-only",
   "description": "Overlazy — live overlays, countdowns, lower thirds, Q&A and polls for OBS Studio",
   "type": "module",

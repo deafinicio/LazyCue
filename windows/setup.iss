@@ -1,7 +1,7 @@
 [Setup]
 AppId=OverlayStudio.Local
 AppName=Overlazy
-AppVersion=1.3.0
+AppVersion=1.4.0
 AppPublisher=Overlazy
 AppPublisherURL=https://github.com/deafinicio/Overlazy
 DefaultDirName={localappdata}\Programs\Overlazy
@@ -9,7 +9,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=Overlazy-Setup-1.3.0-x64
+OutputBaseFilename=Overlazy-Setup-1.4.0-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern

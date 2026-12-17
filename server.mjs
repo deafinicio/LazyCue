@@ -37,6 +37,34 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
   const ballotsPath = path.join(dataDir, 'ballots.json');
   if (fs.existsSync(ballotsPath)) ballots = JSON.parse(fs.readFileSync(ballotsPath, 'utf8'));
   const sessions = new Map(), clients = new Set(), rate = new Map(), obs = new ObsBridge();
+  const frames=new Map();
+  async function snapshot(source,width){
+    const key=JSON.stringify([source,width]);
+    if(frames.get(key)?.until>Date.now())return frames.get(key).promise;
+    if(frames.size>30)frames.clear();
+    const promise=(async()=>{
+      let name=source;
+      if(source==='@program'||source==='@preview'){
+        const program=source==='@program';
+        const scene=await obs.request(program?'GetCurrentProgramScene':'GetCurrentPreviewScene');
+        name=scene.sceneName||scene.currentProgramSceneName||scene.currentPreviewSceneName;
+      }
+      const {imageData}=await obs.request('GetSourceScreenshot',{sourceName:name,imageFormat:'jpg',imageWidth:width,imageCompressionQuality:72});
+      return {name,imageData};
+    })();
+    frames.set(key,{promise,until:Date.now()+200});
+    return promise;
+  }
+  const local=req=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  const keyPath=path.join(dataDir,'deck.key');
+  const deckKey=fs.existsSync(keyPath)?fs.readFileSync(keyPath,'utf8'):token();
+  if(!fs.existsSync(keyPath))fs.writeFileSync(keyPath,deckKey,{mode:0o600});
+  function trigger(index){
+    if(!Number.isInteger(index)||index<1||index>32)throw new InputError('Pad');
+    limit('hardware',240,60000);
+    dispatch({type:'deck.fire',data:{index:index-1}});
+    return {ok:true,revision:state.revision};
+  }
   const addresses=[];
   const hosts=new Set();
   const publicUrl = process.env.PUBLIC_URL ? new URL(process.env.PUBLIC_URL) : null;
@@ -127,7 +155,9 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
       if (req.method === 'POST') {
         if (req.headers.origin && ![`http://${rawHost}`, publicUrl?.origin].includes(req.headers.origin)) return json(res, 403, { error: 'Запит з іншого сайту заборонено' });
       }
-      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.0.0' });
+      if(route==='/api/deck'&&req.method==='POST'&&local(req)&&!req.headers.origin&&equal(req.headers.authorization,'Bearer '+deckKey))
+        return json(res,200,trigger((await body(req,512)).pad));
+      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.4.0' });
       if (route === '/api/auth' && req.method === 'POST') {
         limit(`login:${req.socket.remoteAddress}`, 12, 60000);
         const input = await body(req);
@@ -147,7 +177,7 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
         if (isOverlay ? !equal(url.searchParams.get('key'), secrets.overlay) : !session(req)) return json(res, 401, { error: 'Потрібен доступ' });
         if (clients.size >= 100) return json(res, 503, { error: 'Забагато панелей та оверлеїв' });
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
-        const client = { kind: isOverlay ? 'overlay' : 'control', res };
+        const client = { local:local(req),sessionExpiry:sessions.get(req.headers.cookie?.match(/studio_session=([^;]+)/)?.[1]), kind: isOverlay ? 'overlay' : 'control', res };
         clients.add(client); res.write(`event: state\ndata: ${JSON.stringify(payload(client.kind))}\n\n`);
         req.on('close', () => clients.delete(client)); return;
       }
@@ -195,6 +225,24 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
           fs.writeFileSync(path.join(assetDir, name), bytes);
           return json(res, 200, { asset: `/assets/${name}` });
         }
+        if(route==='/api/monitor/frame'){
+          limit('frames:'+req.socket.remoteAddress,900,60000);
+          const width=Number(url.searchParams.get('width'));
+          return json(res,200,await snapshot(text(url.searchParams.get('source'),200),[480,640,960,1280].includes(width)?width:640));
+        }
+        if(route==='/api/monitor/stats'){
+          const stats=obs.connected?await obs.request('GetStats'):{};
+          return json(res,200,{stats,obs:obs.connected,uptime:process.uptime(),memory:process.memoryUsage().rss,clients:clients.size,port:server.address().port});
+        }
+        if(route==='/api/monitor/signal'&&req.method==='POST'){
+          limit('rtc:'+req.socket.remoteAddress,120,60000);
+          const signal=await body(req,20000);
+          if(!['offer','answer','bye'].includes(signal.type)||typeof signal.id!=='string'||signal.id.length>80)throw new InputError('RTC');
+          if(signal.type==='answer'&&!local(req))return json(res,403,{error:'localhost'});
+          for(const client of clients)if(client.kind==='control'&&client.sessionExpiry>Date.now()&&(signal.type==='answer'||client.local))
+            client.res.write('event: signal\ndata: '+JSON.stringify(signal)+'\n\n');
+          return json(res,200,{ok:true});
+        }
         if (route === '/api/obs/connect' && req.method === 'POST') return json(res, 200, await obs.connect(await body(req)));
         if (route === '/api/obs/disconnect' && req.method === 'POST') { obs.disconnect(); return json(res, 200, obs.status()); }
         if (route === '/api/obs/inputs' && req.method === 'GET') return json(res, 200, await obs.request('GetInputList'));
@@ -236,10 +284,26 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
     for (const [key, value] of rate) if (value.until < Date.now()) rate.delete(key);
     for (const [key, until] of sessions) if (until < Date.now()) sessions.delete(key);
   }, 5000); heartbeat.unref();
+  let hardware;
+  async function enableHardware(){
+    let WebSocketServer;
+    try{({WebSocketServer}=await import('ws'))}catch{return}
+    hardware=new WebSocketServer({noServer:true,maxPayload:512,perMessageDeflate:false});
+    server.on('upgrade',(req,socket,head)=>{
+      if(!local(req)||req.headers.origin||req.url!=='/api/deck'||!equal(req.headers.authorization,'Bearer '+deckKey))return socket.destroy();
+      hardware.handleUpgrade(req,socket,head,ws=>{
+        ws.on('error',()=>ws.terminate());
+        ws.on('message',msg=>{
+          try{ws.send(JSON.stringify(trigger(JSON.parse(msg.toString()).pad)))}
+          catch{ws.send('{"ok":false}')}
+        });
+      });
+    });
+  }
   return {
     server, secrets, getState: () => structuredClone(state),
-    async start() { await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); }); return server.address(); },
-    async close() { clearTimeout(deadline);clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
+    async start() { await enableHardware();await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); }); return server.address(); },
+    async close() { hardware?.clients.forEach(ws=>ws.terminate());clearTimeout(deadline);clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
     addresses,refreshAddresses
   };
 }

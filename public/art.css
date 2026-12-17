@@ -1,0 +1,16 @@
+.canvas-art{position:absolute;inset:0;container-type:size;pointer-events:none;overflow:hidden}
+.art-object{position:absolute;translate:-50% -50%;box-sizing:border-box}
+.art-face{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center;box-sizing:border-box}
+.art-face img{position:absolute;width:100%;height:100%;object-fit:contain;inset:0}
+@media(prefers-reduced-motion:no-preference){
+:not(.reduced)>.canvas-art .art-float{animation:artfloat 4s ease-in-out infinite}
+.art-pulse{animation:artpulse 2s ease-in-out infinite}
+.art-wave{animation:artwave 4s ease-in-out infinite}
+.art-shine:after{content:"";position:absolute;inset:0;background:linear-gradient(106deg,transparent 38%,#ffffff63,transparent 62%);animation:artshine 4s linear infinite}
+}
+.reduced .art-face,.reduced .art-face:after,.reduced .canvas-art .art-float{animation:none!important}
+@keyframes artfloat{50%{translate:0 -1.1cqh}}
+@keyframes artwave{25%{rotate:2deg}75%{rotate:-2deg}}
+@keyframes artpulse{50%{scale:1.05}}
+@keyframes artshine{0%{translate:-120%}45%,100%{translate:120%}}
+.on-slate #artboard{visibility:hidden}

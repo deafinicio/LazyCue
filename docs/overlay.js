@@ -1,6 +1,6 @@
-import {DemoEvents} from './demo-transport.js?v=d0a7ae792112';
-import { tr } from './locale.js?v=d0a7ae792112';
-import {expireLayers,effects,markers,effectDuration} from './formats.js?v=d0a7ae792112';
+import {DemoEvents} from './demo-transport.js?v=e3eaa1a9a9ad';
+import { tr } from './locale.js?v=e3eaa1a9a9ad';
+import {artLayer,expireLayers,effects,markers,effectDuration} from './formats.js?v=e3eaa1a9a9ad';
 const key = new URLSearchParams(location.search).get('key');
 const stage = document.querySelector('#stage');
 if(new URLSearchParams(location.search).has('preview'))document.documentElement.classList.add('preview-mode');
@@ -23,15 +23,21 @@ function animateCard(node,exit=false,duration){
   const right=anchor==='right'||node.matches('.timer-box,.poll');
   const ease='cubic-bezier(.16,1,.3,1)';
   const start={
+    blur:{filter:'blur(20px)',opacity:0},
+    iris:{clipPath:'circle(0% at 50% 50%)'},
+    split:{clipPath:'inset(0 50%)'},
+    flip:{transform:'perspective(950px) rotateX(72deg)',opacity:0},
+    elastic:{transform:'scale(.52)',opacity:0},
+    glitch:{transform:'translateX(-12px) skewX(-15deg)',filter:'hue-rotate(130deg)',opacity:0},
     slide:{transform:'translateX('+(right?80:-80)+'px)',opacity:0},
     lift:{transform:'translateY(64px) scale(.91)',opacity:0},
     pop:{transform:'scale(.82)',opacity:0},
     fade:{opacity:0},
     wipe:{clipPath:right?'polygon(100% 0,100% 0,100% 100%,110% 100%)':'polygon(0 0,0 0,-10% 100%,0 100%)'}
   }[motion];
-  const end=motion==='wipe'?{clipPath:'polygon(0 0,110% 0,100% 100%,-10% 100%)'}:{opacity:1,transform:'none'};
+  const end=motion==='iris'?{clipPath:'circle(75% at 50% 50%)'}:motion==='split'?{clipPath:'inset(0%)'}:motion==='wipe'?{clipPath:'polygon(0 0,110% 0,100% 100%,-10% 100%)'}:{opacity:1,transform:'none'};
   if(exit)return node.animate([end,start],{duration:pace,easing:'ease-in',fill:'forwards'});
-  node.animate([start,end],{duration:pace,easing:ease});
+  node.animate(motion==='glitch'?[start,{transform:'translateX(12px)',opacity:.8},start,end]:[start,end],{duration:pace,easing:motion==='elastic'?'cubic-bezier(.26,1.55,.45,1)':ease});
   node.querySelectorAll('.question-top,.question-text,.person-name,.person-role,.timer-time,.poll-row,.slate-brand,h1,p,.slate-time').forEach((child,i)=>{
     child.animate([{opacity:0,transform:motion==='fade'?'none':'translateY(21px)'},{opacity:1,transform:'none'}],
       {delay:pace*(.14+i*.075),duration:pace*.68,easing:ease,fill:'backwards'});
@@ -381,6 +387,7 @@ function render() {
   paint('timer-layer', live.timer.visible ? `<div class="timer-box graphic" data-take="${html(live.timer.takeId)}"><div class="timer-label">${html(live.timer.label)}</div><div class="timer-time" data-time></div><div class="timer-progress"><div data-progress></div></div></div>` : '');
   paint('logo-layer', live.logo.visible && live.logo.asset ? `<img class="logo graphic ${live.logo.position === 'top-right' ? 'right' : ''} ${live.logo.position === 'top-right' && live.timer.visible && !live.slate.visible ? 'timer-near' : ''}" src="${html(live.logo.asset)}" style="width:${live.logo.width}px" alt="${tr("Логотип")}">` : '');
   renderImages(live.images);
+  paint('artboard',live.design?.length?'<div class="canvas-art">'+live.design.map(artLayer).join('')+'</div>':'');
   const ticker = live.ticker;
   paint('ticker-layer',ticker.visible&&ticker.text?`<div class="ticker graphic"><div class="ticker-label">${tr("ІНФОРМАЦІЯ")}</div><div class="ticker-window"><div class="ticker-text"><span>${html(ticker.text)}</span></div></div></div>`:'');
   marquee(ticker);

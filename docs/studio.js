@@ -1,0 +1,397 @@
+import {initialPads,artLayer} from './formats.js?v=e3eaa1a9a9ad';
+export function createStudio({$,esc,act,request,safe,toast,nav,read,english,fit}){
+ const t=(uk,en)=>english?en:uk;
+ const labels={
+ 'slate.set':t('Заставка','Countdown'),'slate.hide':t('Зняти заставку','Hide slate'),
+ 'timer.take':t('Таймер','Timer'),'timer.visible':t('Зняти таймер','Hide timer'),
+ 'timer.pause':t('Пауза','Pause timer'),'timer.start':t('Продовжити','Resume timer'),
+ 'ticker.set':t('Рядок','Ticker'),'ticker.hide':t('Зняти рядок','Hide ticker'),
+ 'title.hide':t('Зняти титр','Hide title'),'question.hide':t('Зняти запитання','Hide question'),
+ 'effect.fire':t('Ефект','Effect'),'poll.visible':t('Голосування','Poll'),
+ 'design.hide':t('Зняти макет','Hide layout'),'design.take':t('Макет','Layout'),
+ 'live.clear':t('Зняти все','Clear all'),'title.take':t('Титр','Title'),'scene.take':t('Сцена','Scene'),
+ 'question.take':t('Запитання','Question'),'ticker.take':t('Рядок','Ticker'),'image.take':t('Зображення','Image')};
+ const pads=()=>read().state.pads??initialPads();
+ const btn=(id,title,cls='')=>`<button type="button" id="${id}" class="${cls}">${title}</button>`;
+ const choices=(items,current)=>items.map(([v,label])=>`<option value="${esc(v)}" ${String(v)===String(current)?'selected':''}>${esc(label)}</option>`).join('');
+ const uid=()=>crypto.getRandomValues(new Uint32Array(3)).join('-');
+ const bar=document.createElement('div');
+ bar.className='studio-tools';
+ $('.page-heading').after(bar);
+ bar.innerHTML=btn('pin-pad','＋ Quick Control')+btn('expand-proof','⛶ '+t('Репетиція','Preview'))+btn('expand-out','⛶ Program')+btn('desk-mode','◫ '+t('Панелі','Panels'))+btn('studio-monitor','◉ OBS');
+ function expand(el){if(document.fullscreenElement)document.exitFullscreen();else safe(()=>el.requestFullscreen())}
+ $('#expand-proof').onclick=()=>expand($('.rehearsal'));
+ $('#expand-out').onclick=()=>expand($('.program'));
+ $('#studio-monitor').onclick=()=>nav('monitor');
+ const modes=['both','preview','output','hidden'];
+ function mode(m){
+  document.body.dataset.panels=m;
+  $('#desk-mode').textContent='◫ '+[t('Обидва','Both'),'Preview','Program',t('Приховані','Hidden')][modes.indexOf(m)];
+  requestAnimationFrame(fit);
+ }
+ mode(modes.includes(localStorage.studioPanels)?localStorage.studioPanels:'both');
+ $('#desk-mode').onclick=()=>mode(localStorage.studioPanels=modes[(modes.indexOf(document.body.dataset.panels)+1)%4]);
+ let editing=false,selection=-1,learn=false,midi,held=new Set(),binding=false;
+ const fire=i=>safe(async()=>{
+  const pad=pads()[i];if(!pad||$('#app').hidden)return;
+  if(['live.clear','scene.take'].includes(pad.type)&&!confirm(t('Замінити весь вихід?','Replace the entire output?')))return;
+  await act('deck.fire',{index:i});
+  toast('✓ '+(pad.label||labels[pad.type]));
+ });
+ function deck(){
+  return `<div class="studio-tools">${btn('configure','⚙ '+t('Налаштувати','Configure'))}${btn('more-pad','＋ '+t('Кнопка','Button'))}${btn('pad-window','↗ '+t('Окреме вікно','Pop out'))}${btn('pad-full','⛶')}${btn('midi-enable',midi?'MIDI ✓':'MIDI')}<select id="columns" aria-label="Columns">${choices([2,3,4,5,6].map(n=>[n,n+' ×']),localStorage.cols||4)}</select></div><div id="pad-grid"></div><div id="pad-settings"></div><p class="hint">${t('Для власної дії підготуй елемент на його вкладці й натисни «＋ Quick Control». MIDI доступний на localhost або HTTPS.','Prepare a graphic in its tab and click + Quick Control to add it here. MIDI requires localhost or HTTPS.')}</p>`;
+ }
+ function refresh(){
+  if(!$('#pad-grid'))return;
+  const l=read().state.live;
+  $('#pad-grid').style.setProperty('--cols',+localStorage.cols||4);
+  $('#pad-grid').innerHTML=pads().map((p,i)=>{
+   const active=({'timer.take':l.timer.visible,'slate.set':l.slate.visible,'title.take':l.title&&l.title.name===p.data.name,'ticker.set':l.ticker.visible&&l.ticker.text===p.data.text,'question.take':l.question?.id===p.data.id&&!!l.question,'poll.visible':l.pollVisible&&p.data.visible,'design.take':l.design?.length&&JSON.stringify(l.design)===JSON.stringify(p.data.layers)})[p.type];
+   return `<button data-pad="${i}" style="--key:${p.color}" class="${p.wide?'wide':''} ${active?'active':''}"><small>${editing?'✎ ':''}${String(i+1).padStart(2,'0')} ${active?'●':''}</small><b>${esc(p.label||labels[p.type])}</b><small>${esc(p.key||p.midi||' ')}</small></button>`
+  }).join('');
+ }
+ function editPad(index,custom){
+  selection=index;binding=learn=false;
+  const orig=custom||pads()[index]||initialPads()[2];
+  const s=read().state;
+  const options=[orig,...initialPads(),{type:'timer.pause',data:{}},{type:'timer.start',data:{}},{type:'poll.visible',label:t('Зняти голосування','Hide poll'),data:{visible:false}},
+  ...s.scenes.map(x=>({type:'scene.take',label:x.name,data:{id:x.id}})),
+  ...s.queue.map(x=>({type:'question.take',label:x.text.slice(0,40),data:{id:x.id}})),
+  ...s.tickers.map(x=>({type:'ticker.take',label:x.name,data:{id:x.id}})),
+  ...s.speakers.map(x=>({type:'title.take',label:x.name,data:x}))];
+  const panel=$('#pad-settings');
+  panel.innerHTML=`<strong>Quick Control / ${index+1}</strong><div class="two"><label>${t('Команда','Action')}<select id="pad-action">${choices(options.map((o,i)=>[i,(i===0?'★ ':'')+(o.label||labels[o.type])]),0)}</select></label><label>${t('Напис','Label')}<input id="pad-label" maxlength="50" value="${esc(orig.label)}"></label>
+  <label>${t('Колір','Color')}<input type="color" id="pad-color" value="${orig.color}"></label><label><input type="checkbox" id="pad-wide" ${orig.wide?'checked':''}> ×2</label></div>
+  <div class="studio-tools">${btn('pad-key','') }${btn('pad-midi','') }${btn('pad-unbind',t('Очистити прив’язки','Unbind'))}${btn('pad-save',t('Зберегти','Save'),'primary') }${btn('pad-cancel',t('Скасувати','Cancel'))}${index===pads().length-1?btn('pad-delete',t('Видалити останню','Delete last')):''}</div>`;
+  $('#pad-key').textContent=orig.key||t('Призначити клавішу','Learn shortcut');
+  $('#pad-midi').textContent=orig.midi||'MIDI Learn';
+  $('#pad-key').dataset.key=orig.key;$('#pad-midi').dataset.key=orig.midi;
+  $('#pad-action').onchange=e=>$('#pad-label').value=options[e.target.value].label||'';
+  $('#pad-key').onclick=e=>{binding=true;e.target.textContent='…'};
+  $('#pad-midi').onclick=()=>safe(async()=>{await enableMidi();learn=true;$('#pad-midi').textContent='…'});
+  $('#pad-unbind').onclick=()=>{learn=binding=false;for(const id of ['#pad-key','#pad-midi']){$(id).dataset.key='';$(id).textContent=id==='#pad-key'?'⌨':'MIDI Learn'}};
+  const done=()=>{selection=-1;learn=binding=editing=false;panel.replaceChildren();$('#configure').classList.remove('primary');refresh()};
+  $('#pad-cancel').onclick=done;
+  if($('#pad-delete'))$('#pad-delete').onclick=()=>safe(async()=>{await act('deck.remove',{index});done()});
+  $('#pad-save').onclick=()=>safe(async()=>{
+   const {type,data}=options[$('#pad-action').value];
+   await act('deck.save',{index,type,data,label:$('#pad-label').value,color:$('#pad-color').value,wide:$('#pad-wide').checked,key:$('#pad-key').dataset.key,midi:$('#pad-midi').dataset.key});done();
+  });
+  panel.scrollIntoView({block:'nearest'});
+ }
+ function add(item){
+  if(pads().length>=32)return toast(t('Максимум 32 кнопки','32 buttons maximum'),true);
+  if(!$('#pad-grid'))nav('quick');
+  editPad(pads().length,{...initialPads()[0],...item});
+ }
+ function mountDeck(){
+  $('#configure').onclick=e=>{editing=!editing;e.target.classList.toggle('primary',editing);refresh()};
+  $('#more-pad').onclick=()=>add(initialPads()[2]);
+  $('#pad-full').onclick=()=>expand($('.editor-card'));
+  $('#pad-window').onclick=()=>{const u=new URL(location.href);u.searchParams.set('panel','quick');u.searchParams.set('solo','1');window.open(u,'_blank','noopener')};
+  $('#columns').onchange=e=>{localStorage.cols=e.target.value;refresh()};
+  $('#midi-enable').onclick=()=>safe(enableMidi);
+  $('#pad-grid').onclick=e=>{const p=e.target.closest('[data-pad]');if(p)(editing||selection>=0?editPad:fire)(+p.dataset.pad)};
+  refresh();
+ }
+ const find=(field,value)=>{if(!read().state||$('#app').hidden)return -1;return pads().findIndex(p=>p[field]===value)};
+ document.addEventListener('keydown',e=>{
+  if(e.repeat||e.isComposing||['Control','Shift','Alt','Meta'].includes(e.key)||e.target.closest('input,textarea,select,[contenteditable]'))return;
+  if(e.key==='Escape')return;
+  const k=(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+(e.metaKey?'Meta+':'')+e.code;
+  if(binding&&$('#pad-key')){e.preventDefault();binding=false;$('#pad-key').textContent=$('#pad-key').dataset.key=k;return}
+  if($('#drawing')&&e.ctrlKey&&['KeyZ','KeyY'].includes(e.code)){e.preventDefault();historyMove(e.code==='KeyZ'?-1:1);return}
+  if(selection>=0)return;
+  const i=find('key',k);if(i>=0){e.preventDefault();fire(i)}
+ },true);
+ async function enableMidi(){
+  if(!navigator.requestMIDIAccess)throw Error(t('MIDI потребує localhost або HTTPS та сумісного браузера','MIDI needs localhost or HTTPS and a compatible browser'));
+  midi??=await navigator.requestMIDIAccess({sysex:false});
+  const connect=()=>{for(const input of midi.inputs.values())input.onmidimessage=({data:[s,n,v]})=>{
+   const cmd=s>>4;if(![8,9,11].includes(cmd))return;
+   const id=(cmd===11?'CC':'Note')+' '+((s&15)+1)+' / '+n;
+   if(!v||cmd===8){held.delete(id);return}
+   if(held.has(id))return;held.add(id);
+   if(learn&&$('#pad-midi')){learn=false;$('#pad-midi').textContent=$('#pad-midi').dataset.key=id;return}
+   const i=find('midi',id);if(i>=0&&selection<0)fire(i);
+  }};
+  midi.onstatechange=connect;connect();if($('#midi-enable'))$('#midi-enable').textContent='MIDI ✓';
+ }
+
+
+ // The draft remains local until Take. History stores snapshots at gesture boundaries.
+ let layers=[],selected=0,undo=[],redo=[],snap=true,guides=true;
+ try{layers=JSON.parse(localStorage['ol-art']||'[]')}catch{}
+ const copy=structuredClone;
+ function save(){
+  try{localStorage['ol-art']=JSON.stringify(layers)}catch{toast(t('Не вдалося зберегти','Save failed'),true)}
+ }
+ function before(){undo.push(copy(layers));if(undo.length>60)undo.shift();redo=[]}
+ function historyMove(dir){
+  const [from,to]=dir<0?[undo,redo]:[redo,undo];
+  if(!from.length)return;
+  to.push(layers);layers=from.pop();draw();
+ }
+ function addLayer(kind){
+  before();selected=layers.length;
+  layers.push({kind,value:kind==='text'?t('Ваш текст','Your text'):'',asset:kind==='image'?read().meta.assetList[0]||'':'',x:50,y:50,w:kind==='text'?55:28,h:kind==='text'?16:35,angle:0,size:6,radius:3,opacity:100,border:0,ink:'#ffffff',fill:kind==='text'?'#192029':'#a9ef69',end:'#3b9075',bg:kind!=='image',gradient:false,shadow:false,font:'system-ui',loop:'none',locked:false,group:''});
+  draw();
+ }
+ const kindLabel={text:t('Текст','Text'),box:t('Фігура','Shape'),image:t('Зображення','Image')};
+ function editor(){
+  return `<div class="studio-tools">${Object.entries(kindLabel).map(([k,v])=>btn('add-'+k,'＋ '+v)).join('')}${btn('undo-art','↶') }${btn('redo-art','↷')}${btn('load-art',t('З виходу','From output'))}</div>
+  <div class="studio-tools"><label><input type="checkbox" id="guides" ${guides?'checked':''}>Safe areas</label><label><input type="checkbox" id="snap" ${snap?'checked':''}>${t('Прив’язка','Snap')}</label></div>
+  <div id="art-list"></div><div id="properties"></div>`;
+ }
+ let painted=0;
+ async function paint(){
+  const board=$('#drawing');if(!board)return;
+  const generation=++painted;
+  const list=copy(layers);
+  if(read().meta.demo)for(const l of list)if(l.asset)l.asset=await request('/api/proof-image',{asset:l.asset});
+  if(generation!==painted)return;
+  board.classList.toggle('guides',guides);
+  board.innerHTML=list.map(artLayer).join('');
+  const target=board.children[selected];
+  if(target){
+   target.classList.add('chosen');
+   if(!layers[selected].locked)target.insertAdjacentHTML('beforeend','<i data-grip="size"></i><i data-grip="rotate">↻</i>');
+  }
+ }
+ function draw(){
+  save();if(!$('#drawing'))return;
+  selected=Math.min(Math.max(0,selected),Math.max(0,layers.length-1));
+  const l=layers[selected];
+  $('#art-list').innerHTML=layers.map((x,i)=>`<button class="${i===selected?'primary':''}" data-select="${i}">${x.locked?'▣ ':''}${i+1} · ${esc(x.value.slice(0,20)||kindLabel[x.kind])}</button>`).reverse().join('');
+  $('#take-design').disabled=!l;
+  $('#undo-art').disabled=!undo.length;$('#redo-art').disabled=!redo.length;
+  const p=$('#properties');
+  p.innerHTML=l?`<div class="studio-tools">${btn('lock-art',l.locked?t('Розблокувати','Unlock'):t('Блокувати','Lock'))}${btn('raise-art','↑') }${btn('lower-art','↓') }${btn('clone-art','＋1') }${btn('remove-art',t('Видалити','Delete'))}</div>
+  <fieldset ${l.locked?'disabled':''}>
+  ${l.kind==='text'?`<textarea data-field="value" maxlength="500">${esc(l.value)}</textarea><select data-field="font">${choices(['system-ui','Georgia','monospace','Arial','Verdana','Impact'].map(v=>[v,v]),l.font)}</select>`:''}
+  ${l.kind==='image'?`<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" id="art-upload"><select data-field="asset">${choices([['','—'],...read().meta.assetList.map((a,i)=>[a,'#'+(i+1)+' · '+a.slice(-12)])],l.asset)}</select>`:''}
+  <div class="art-fields">${[['x','X %',0,100],['y','Y %',0,100],['w','W %',1,150],['h','H %',1,150],['angle','°',-180,180],['size',t('Шрифт','Type'),1,35],['opacity',t('Видимість %','Opacity %'),0,100],['radius',t('Радіус','Radius'),0,50],['border',t('Контур','Stroke'),0,20]].map(([k,v,min,max])=>`<label>${v}<input type="number" step="any" min="${min}" max="${max}" data-field="${k}" value="${l[k]}"></label>`).join('')}
+  ${['ink','fill','end'].map((k,i)=>`<label>${[t('Текст','Ink'),t('Фон','Fill'),t('Градієнт','End')][i]}<input type="color" data-field="${k}" value="${l[k]}"></label>`).join('')}</div>
+  <div class="studio-tools">${['bg','gradient','shadow'].map((k,i)=>`<label><input type="checkbox" data-field="${k}" ${l[k]?'checked':''}>${[t('Фон','Fill'),t('Градієнт','Gradient'),t('Тінь','Shadow')][i]}</label>`).join('')}</div>
+  <div class="two"><label>${t('Група для руху','Move group')}<input data-field="group" maxlength="50" placeholder="${t('Спільна назва','Shared name')}" value="${esc(l.group)}"></label>
+  <label>${t('Цикл','Loop')}<select data-field="loop">${choices([['none','—'],['float',t('Коливання','Float')],['wave',t('Гойдання','Rock')],['shine',t('Блиск','Shine')],['pulse',t('Пульс','Pulse')]],l.loop)}</select></label></div></fieldset>`:t('Додайте текст, фігуру або фото. Чернетка зберігається в цьому браузері.','Add text, a shape or an image. This draft stays in this browser.');
+  safe(paint);
+  if(!l)return;
+  const modify=fn=>()=>{before();fn();draw()};
+  $('#lock-art').onclick=modify(()=>l.locked=!l.locked);
+  for(const [id,change] of [['raise',1],['lower',-1]]){
+   const b=$('#'+id+'-art');b.disabled=l.locked||!layers[selected+change];
+   b.onclick=modify(()=>{layers.splice(selected,1);selected+=change;layers.splice(selected,0,l)});
+  }
+  $('#remove-art').disabled=l.locked;
+  $('#remove-art').onclick=modify(()=>layers.splice(selected,1));
+  $('#clone-art').onclick=modify(()=>{if(layers.length<32){layers.push({...l,locked:false,y:Math.min(100,l.y+4)});selected=layers.length-1}});
+  if($('#art-upload'))$('#art-upload').onchange=e=>safe(async()=>{
+    const file=e.target.files[0];if(!file)return;if(file.size>5242880)throw Error('5 MB');
+    const data=await new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(file)});
+    const {asset}=await request('/api/assets',{data});read().meta.assetList.unshift(asset);
+    before();l.asset=asset;draw();
+  });
+  p.oninput=e=>{
+    const el=e.target,k=el.dataset.field;if(!k||!el.validity.valid||el.type==='number'&&el.value==='')return;
+    before();l[k]=el.type==='checkbox'?el.checked:el.type==='number'?+el.value:el.value;
+    save();safe(paint);$('#undo-art').disabled=false;$('#redo-art').disabled=true;
+  };
+  p.onchange=e=>{if(e.target.dataset.field)draw()};
+ }
+ function mountCanvas(){
+  const wrap=$('.rehearsal .preview-wrap');
+  wrap.insertAdjacentHTML('beforeend','<div class="canvas-art" id="drawing"></div>');
+  const board=$('#drawing');
+  const fitBoard=()=>{
+    const [w,h]=read().state.output.split('x').map(Number);
+    const s=Math.min(wrap.clientWidth/w,wrap.clientHeight/h);
+    board.style.width=w*s+'px';board.style.height=h*s+'px';
+  };
+  const resize=new ResizeObserver(fitBoard);resize.observe(wrap);fitBoard();
+  board.cleanup=()=>resize.disconnect();
+  $('#proof-footer').insertAdjacentHTML('beforeend',btn('take-design',t('В ефір · макет','Show · Layout'),'primary'));
+  $('#take-design').onclick=()=>safe(()=>act('design.take',{layers}));
+  for(const k of Object.keys(kindLabel))$('#add-'+k).onclick=()=>{if(layers.length<32)addLayer(k)};
+  $('#art-list').onclick=e=>{if(e.target.dataset.select){selected=+e.target.dataset.select;draw()}};
+  $('#load-art').onclick=()=>{before();layers=copy(read().state.live.design||[]);draw()};
+  $('#guides').onchange=e=>{guides=e.target.checked;draw()};
+  $('#snap').onchange=e=>snap=e.target.checked;
+  $('#undo-art').onclick=()=>historyMove(-1);$('#redo-art').onclick=()=>historyMove(1);
+  board.onpointerdown=e=>{
+   const target=e.target.closest('[data-art]');if(!target)return;
+   e.preventDefault();selected=+target.dataset.art;
+   const l=layers[selected];if(l.locked){draw();return}
+   const grip=e.target.dataset.grip,rect=board.getBoundingClientRect(),base=copy(layers),a=base[selected];
+   const cx=rect.left+rect.width*a.x/100,cy=rect.top+rect.height*a.y/100;
+   const angle=p=>Math.atan2(p.clientY-cy,p.clientX-cx)*180/Math.PI;
+   const clamp=(n,min=0,max=100)=>Math.round(Math.max(min,Math.min(max,n))*100)/100;
+   const align=(n,w)=>snap?[50,5+w/2,95-w/2,10+w/2,90-w/2].find(v=>Math.abs(n-v)<1.2)??n:n;
+   before();board.setPointerCapture(e.pointerId);
+   board.onpointermove=p=>{
+    const dx=100*(p.clientX-e.clientX)/rect.width,dy=100*(p.clientY-e.clientY)/rect.height;
+    if(grip==='rotate')l.angle=clamp((540+a.angle+angle(p)-angle(e))%360-180,-180,180);
+    else if(grip==='size'){
+     const rad=a.angle*Math.PI/180;
+     l.w=clamp(a.w+2*(dx*Math.cos(rad)+dy*rect.height/rect.width*Math.sin(rad)),1,150);
+     l.h=clamp(a.h+2*(dy*Math.cos(rad)-dx*rect.width/rect.height*Math.sin(rad)),1,150);
+    }else layers.forEach((v,i)=>{
+      if(v===l||a.group&&v.group===a.group&&!v.locked){
+       v.x=clamp(base[i].x+align(a.x+dx,a.w)-a.x);v.y=clamp(base[i].y+align(a.y+dy,a.h)-a.y);
+      }
+    });
+    layers.forEach((v,i)=>Object.assign(board.children[i].style,{left:v.x+'%',top:v.y+'%',width:v.w+'%',height:v.h+'%',rotate:v.angle+'deg'}));
+   };
+   board.onlostpointercapture=()=>{board.onpointermove=null;draw()};
+  };
+  draw();
+ }
+
+
+ const isHost=['127.0.0.1','localhost','[::1]'].includes(location.hostname);
+ const feeds=['.rehearsal','.program'].map((selector,i)=>{
+  const root=$(selector+' .preview-wrap');
+  root.insertAdjacentHTML('afterbegin','<img class="return-feed" hidden alt=""><video class="return-feed" hidden autoplay muted playsinline></video><span class="return-label" hidden></span>');
+  return {root,img:root.querySelector('img'),video:root.querySelector('video'),badge:root.querySelector('span'),source:'',epoch:0,i};
+ });
+ let camera=null,viewer='',peers=new Map(),rate=2,width=640;
+ function stop(f){
+  f.epoch++;clearTimeout(f.timer);f.root.classList.remove('returning');
+  f.img.hidden=f.video.hidden=f.badge.hidden=true;f.root.querySelector('iframe').contentDocument?.body?.classList.remove('return-bg');
+  f.video.srcObject=null;f.img.removeAttribute('src');f.source='';
+  if(f.i&&viewer){drop(viewer);viewer=''}
+ }
+ function status(f,label){
+  f.badge.hidden=false;f.badge.textContent=label;
+ }
+ function enable(f,source){
+  stop(f);f.source=source;if(!source)return;
+  const epoch=f.epoch;
+  if(source==='@rtc'){safe(watch);return}
+  async function frame(){
+   if(epoch!==f.epoch)return;
+   const start=performance.now();
+   if(!document.hidden&&f.root.clientWidth)try{
+    const result=await request('/api/monitor/frame?source='+encodeURIComponent(source)+'&width='+width);
+    if(epoch!==f.epoch)return;
+    f.root.querySelector('iframe').contentDocument?.body?.classList.add('return-bg');f.img.src=result.imageData;f.img.hidden=false;f.root.classList.add('returning');
+    status(f,'OBS · '+result.name+' · '+Math.round(performance.now()-start)+' ms');
+   }catch(e){
+    if(epoch!==f.epoch)return;
+    f.img.hidden=true;f.root.classList.remove('returning');status(f,'OBS · '+e.message);
+   }
+   if(epoch===f.epoch)f.timer=setTimeout(frame,document.hidden||f.img.hidden?1500:Math.max(25,1000/rate-(performance.now()-start)));
+  }
+  frame();
+ }
+ const signal=data=>request('/api/monitor/signal',data);
+ function drop(id){const pc=peers.get(id);if(pc){peers.delete(id);pc.close()}}
+ async function send(pc,id,desc){
+  await pc.setLocalDescription(desc);
+  if(pc.iceGatheringState!=='complete')await new Promise(resolve=>{
+   const timeout=setTimeout(resolve,3000);
+   pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete'){clearTimeout(timeout);resolve()}};
+  });
+  if(peers.get(id)===pc)await signal({id,type:desc.type,sdp:pc.localDescription.sdp});
+ }
+ function peer(id){
+  const pc=new RTCPeerConnection({iceServers:[]});peers.set(id,pc);
+  pc.onconnectionstatechange=()=>{
+   if(['failed','disconnected'].includes(pc.connectionState)&&peers.get(id)===pc){
+    drop(id);if(id===viewer){stop(feeds[1]);status(feeds[1],t('Відеозв’язок втрачено','Video disconnected'))}
+   }
+  };
+  setTimeout(()=>{if(peers.get(id)===pc&&pc.connectionState!=='connected')drop(id)},15000);
+  return pc;
+ }
+ async function watch(){
+  const f=feeds[1];status(f,t('Очікування відео…','Waiting for video…'));
+  function show(stream){
+    f.video.srcObject=stream;f.video.hidden=false;
+    f.video.onplaying=()=>{if(f.source==='@rtc'){f.root.classList.add('returning');status(f,'WebRTC · '+f.video.videoWidth+' × '+f.video.videoHeight)}};
+    safe(()=>f.video.play());
+  }
+  if(camera)return show(camera);
+  const id=viewer=uid(),pc=peer(id);
+  pc.addTransceiver('video',{direction:'recvonly'});
+  pc.ontrack=e=>{if(viewer===id)show(e.streams[0])};
+  f.timer=setTimeout(()=>{if(viewer===id&&pc.connectionState!=='connected'){stop(f);status(f,t('Перевірте передачу на ПК з OBS','Check the sender on the OBS PC'))}},13000);
+  await send(pc,id,await pc.createOffer());
+ }
+ async function onSignal({data}){
+  const {id,type,sdp}=JSON.parse(data);
+  if(type==='offer'&&camera&&peers.size<5&&!peers.has(id)){
+   const pc=peer(id);await pc.setRemoteDescription({type,sdp});
+   camera.getVideoTracks().forEach(track=>pc.addTrack(track,camera));
+   await send(pc,id,await pc.createAnswer());
+  }else if(type==='answer'&&viewer===id&&peers.has(id))await peers.get(id).setRemoteDescription({type,sdp});
+  else if(type==='bye')drop(id);
+ }
+ function shutdown(){
+  feeds.forEach(stop);for(const id of peers.keys())drop(id);
+  camera?.getTracks().forEach(x=>x.stop());camera=null;
+  document.body.classList.remove('sending');
+ }
+ window.addEventListener('pagehide',shutdown);
+ function monitorPanel(){
+  const hint=t('У вкладці OBS / LUT підключіть WebSocket. Для репетиції виберіть чисте джерело. Кадри сцен не передають переходи OBS.','Connect WebSocket under OBS / LUT. Choose a clean source for rehearsal. Scene snapshots omit OBS transitions.');
+  if(read().meta.demo)return '<p>'+t('Повернення відео доступне у встановленій версії.','Video return requires the installed version.')+'</p>';
+  return `<p class="hint">${hint}</p><div class="two">
+  ${feeds.map((f,i)=>`<label>${i?'Program':'Preview'}<select id="feed${i}">${choices([['',t('Лише графіка','Graphics only')],[i?'@program':'@preview',i?'OBS Program · JPG':'OBS Preview · Studio Mode'],...(i?[['@rtc','WebRTC · LAN']]:[]),...(f.source&&!f.source.startsWith('@')?[[f.source,f.source]]:[])],f.source)}</select></label>`).join('')}
+  <label>JPG · px<select id="frame-width">${choices([480,640,960,1280].map(n=>[n,n]),width)}</select></label>
+  <label>JPG · FPS<select id="frame-rate">${choices([1,2,4].map(n=>[n,n]),rate)}</select></label></div>
+  <div class="studio-tools">${btn('sources',t('Завантажити джерела','Load inputs'))}${btn('start-return',t('Застосувати','Apply'),'primary') }${btn('stop-return',t('Вимкнути','Stop'))}</div>
+  <hr><h3>WebRTC · LAN</h3><p class="hint">${t('На ПК з OBS через 127.0.0.1 запустіть передачу OBS Virtual Camera. Залиште вкладку відкритою. На іншому пристрої виберіть WebRTC у Program. Відео без звуку.','On the OBS PC open 127.0.0.1 and send OBS Virtual Camera. Keep that tab open. On a second device choose WebRTC for Program. Video only.')}</p>
+  ${isHost?`<div class="studio-tools">${btn('camera-list',t('Знайти камери','Find cameras'))}<select id="camera-id"></select><select id="camera-rate">${choices([15,25,30].map(n=>[n,n+' FPS']),25)}</select>${btn('send-camera',camera?t('Зупинити передачу','Stop sending'):t('Передавати відео','Send video'))}</div>`:''}
+  <div class="studio-tools">${btn('diagnose',t('Діагностика','Diagnostics'))}<output id="stats"></output></div>`;
+ }
+ function mountMonitor(){
+  if(!$('#sources'))return;
+  $('#sources').onclick=()=>safe(async()=>{
+    const {inputs}=await request('/api/obs/inputs');
+    for(const f of feeds)for(const {inputName} of inputs)$('#feed'+f.i).add(new Option(inputName,inputName));
+  });
+  $('#start-return').onclick=()=>{
+   width=+$('#frame-width').value;rate=+$('#frame-rate').value;
+   feeds.forEach(f=>enable(f,$('#feed'+f.i).value));
+   mode(localStorage.studioPanels='both');
+  };
+  $('#stop-return').onclick=()=>{feeds.forEach(f=>{stop(f);$('#feed'+f.i).value=''})};
+  $('#diagnose').onclick=()=>safe(async()=>{
+   const {port,memory,stats,clients,obs}=await request('/api/monitor/stats');
+   $('#stats').textContent=`TCP ${port} · SSE ×${clients} · Node ${Math.round(memory/1048576)} MB · OBS ${obs?Math.round(stats.activeFps)+' FPS · CPU '+Math.round(stats.cpuUsage)+'% · '+stats.renderSkippedFrames+' skipped':'—'}`;
+  });
+  if(!isHost)return;
+  $('#camera-list').onclick=()=>safe(async()=>{
+    const list=$('#camera-id');list.replaceChildren();
+    const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+    if(!devices.length)throw Error('No camera');
+    if(!devices.some(d=>d.label)){
+     const check=await navigator.mediaDevices.getUserMedia({video:true,audio:false});check.getTracks().forEach(x=>x.stop());
+     return $('#camera-list').click();
+    }
+    for(const d of devices)list.add(new Option(d.label,d.deviceId,false,/OBS Virtual Camera/i.test(d.label)));
+  });
+  $('#send-camera').onclick=()=>safe(async()=>{
+   if(camera)shutdown();
+   else{
+    const id=$('#camera-id').value;if(!id)throw Error(t('Спочатку виберіть камеру','Select a camera first'));
+    camera=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:{exact:id},width:{ideal:1280},frameRate:{ideal:+$('#camera-rate').value}}});
+    camera.getVideoTracks()[0].onended=shutdown;document.body.classList.add('sending');
+   }
+   if($('#send-camera'))$('#send-camera').textContent=camera?t('Зупинити передачу','Stop sending'):t('Передавати відео','Send video');
+  });
+ }
+ return {refresh,shutdown,onSignal:e=>safe(()=>onSignal(e)),pin:fn=>$('#pin-pad').onclick=()=>safe(()=>add(fn(layers))),
+ views:{quick:deck,canvas:editor,monitor:monitorPanel},
+ enter(tab){
+   $('#drawing')?.cleanup();$('#drawing')?.remove();
+   editing=binding=learn=false;selection=-1;
+   document.body.dataset.workspace=tab;
+   document.body.classList.toggle('solo',tab==='quick'&&new URLSearchParams(location.search).has('solo'));
+   $('#pin-pad').hidden=!['canvas','slate','timer','ticker','effects','speakers','logo'].includes(tab);
+   if(tab==='quick')mountDeck();if(tab==='canvas')mountCanvas();if(tab==='monitor')mountMonitor();
+   requestAnimationFrame(fit);
+ }};
+}
+

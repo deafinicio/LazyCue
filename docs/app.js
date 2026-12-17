@@ -1,12 +1,18 @@
-import {demoRequest,DemoEvents} from './demo-transport.js?v=d0a7ae792112';
-import { tr, language } from './locale.js?v=d0a7ae792112';
-import { expireLayers, presetBox, sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=d0a7ae792112';
+import {demoRequest,DemoEvents} from './demo-transport.js?v=e3eaa1a9a9ad';
+import {createStudio} from './studio.js?v=e3eaa1a9a9ad';
+import { tr, language } from './locale.js?v=e3eaa1a9a9ad';
+import { expireLayers, presetBox, sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=e3eaa1a9a9ad';
 const $ = s => document.querySelector(s);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
 const paths = { question:'M5 5h14v10H9l-4 4V5zm4 4h6m-6 3h4', speakers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m10-13a3 3 0 1 1-6 0 3 3 0 0 1 6 0m4 6a4 4 0 0 1 4 4v3', timer:'M12 8v5l3 2M9 2h6m3 3 2 2M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0', graphics:'M3 4h18v16H3V4zm0 11 5-5 5 5 4-3 4 4M15 8h.01', polls:'M4 20V11h4v9m3 0V4h4v16m3 0v-6h4v6', scenes:'M3 4h18v12H3zM7 20h10m-5-4v4', effects:'m12 2 2.8 6.2L22 11l-7.2 2.8L12 21l-2.8-7.2L2 11l7.2-2.8L12 2z', obs:'M4 4h16v12H4zM8 20h8m-4-4v4m-4-9 3 3 5-6', connect:'M8 8 4 12l4 4m8-8 4 4-4 4m-3-11-2 22' };
 const icon = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[id]}"></path></svg>`;
 Object.assign(paths,{slate:'M3 5h18v14H3z M10 9l5 3-5 3z',logo:paths.graphics,ticker:'M2 7h20v10H2z M6 12h12',output:'M2 4h20v14H2z M8 21h8'});
+Object.assign(paths,{quick:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',canvas:paths.graphics,monitor:paths.obs});
+const en=language==='en';
 const tabs={
+  quick:['Quick Control',en?'Control surface':'Пульт оператора',en?'Tap to fire. Configure to assign controls.':'Натисніть, щоб запустити. Для зміни призначень виберіть «Налаштувати».'],
+  canvas:[en?'Designer':'Редактор',en?'Layers':'Шари',en?'Edit in Preview. Take the layout when ready.':'Редагуйте макет у репетиції. Виведіть його в ефір, коли будете готові.'],
+  monitor:[en?'Video return':'Моніторинг','OBS · WebRTC',en?'Operator monitors only':'Відео лише на моніторах оператора'],
   slate:[tr("Заставка"),tr("Заставка з відліком"),tr("Задайте час і фон. Перевірте репетицію та запустіть відлік в ефірі.")],
   question:[tr("Запитання"),tr("Нове запитання"),tr("Додайте текст у чергу. Для показу натисніть «В ефір» у черзі.")],
   speakers:[tr("Титри"),tr("Ім’я та роль"),tr("Введіть дані або виберіть збереженого ведучого.")],
@@ -150,8 +156,8 @@ function nav(tab) {
   $('#page-description').textContent=tabs[tab][2];
   $('#editor-title').textContent=tabs[tab][1]; $('#editor-subtitle').textContent=''; $('#editor-icon').innerHTML=icon(tab);
   $('.queue-card').hidden=tab!=='question';
-  const views={slate:slatePanel,logo:logoPanel,ticker:tickerPanel,output:outputPanel,question:questionPanel,speakers:speakersPanel,timer:timerPanel,graphics:graphicsPanel,polls:pollsPanel,scenes:scenesPanel,effects:effectsPanel,obs:obsPanel,connect:connectPanel};
-  $('#editor').innerHTML=views[tab](); bindForms();panelDynamic();summary();
+  const views={...studio.views,slate:slatePanel,logo:logoPanel,ticker:tickerPanel,output:outputPanel,question:questionPanel,speakers:speakersPanel,timer:timerPanel,graphics:graphicsPanel,polls:pollsPanel,scenes:scenesPanel,effects:effectsPanel,obs:obsPanel,connect:connectPanel};
+  $('#editor').innerHTML=views[tab](); studio.enter(tab);bindForms();panelDynamic();summary();
   if(['slate','speakers','timer','logo','ticker','effects'].includes(tab)){
     const form=$('#editor form'),button=takeButton(form);
     button.classList.add('primary');button.setAttribute('form',form.getAttribute('id'));
@@ -173,7 +179,7 @@ function graphicsPanel() {
   <div class="two"><label>${tr("Другий колір")}<input name="second" type="color" value="${b.second||'#68b9ff'}"></label>
   <label>${tr("Шрифт")}<select name="typeface"><option value="sans">${tr("Гротеск")}</option><option value="serif">${tr("Антиква")}</option><option value="mono">${tr("Моно")}</option></select></label></div>
   <label>${tr("Позиція запитань і титрів")}<select name="anchor"><option value="left">${tr("Ліворуч")}</option><option value="center">${tr("По центру")}</option><option value="right">${tr("Праворуч")}</option></select></label>
-  <label>${tr("Назва проєкту")}<input name="name" maxlength="100" value="${escape(b.name)}"></label><div class="two"><label>${tr("Акцентний колір")}<input type="color" name="accent" value="${b.accent}"></label><label>${tr("Тема оверлею")}<select name="theme"><option value="midnight">${tr("Темна")}</option><option value="light">${tr("Світла")}</option><option value="glass">${tr("Напівпрозора")}</option></select></label></div><label>${tr('Поява та зникнення')}<select name="motion"><option value="wipe">${tr("Розкриття по діагоналі")}</option><option value="lift">${tr("Підйом із глибини")}</option><option value="slide">${tr("Плавний рух")}</option><option value="fade">${tr("Розчинення")}</option><option value="pop">${tr("М’який масштаб")}</option><option value="none">${tr("Без анімації")}</option></select></label><div class="two"><label>${tr('Тривалість переходу, мс')}<input name="pace" type="number" min="200" max="1400" value="${b.pace??640}"></label><label>${tr("Масштаб")}<input name="scale" type="number" min="0.7" max="1.3" step="0.05" value="${b.scale}"></label><label>${tr("Відступ, px")}<input name="margin" type="number" min="20" max="160" value="${b.margin}"></label></div><label><input name="reducedMotion" type="checkbox" ${b.reducedMotion?'checked':''}> ${tr("Зменшити рух і вимкнути ефекти")}</label><button class="primary full" type="submit">${tr("Застосувати оформлення")}</button></form>`;}
+  <label>${tr("Назва проєкту")}<input name="name" maxlength="100" value="${escape(b.name)}"></label><div class="two"><label>${tr("Акцентний колір")}<input type="color" name="accent" value="${b.accent}"></label><label>${tr("Тема оверлею")}<select name="theme"><option value="midnight">${tr("Темна")}</option><option value="light">${tr("Світла")}</option><option value="glass">${tr("Напівпрозора")}</option></select></label></div><label>${tr('Поява та зникнення')}<select name="motion"><option value="wipe">${tr("Розкриття по діагоналі")}</option><option value="lift">${tr("Підйом із глибини")}</option><option value="slide">${tr("Плавний рух")}</option><option value="fade">${tr("Розчинення")}</option><option value="pop">${tr("М’який масштаб")}</option><option value="blur">Blur</option><option value="iris">Iris</option><option value="split">Split</option><option value="elastic">Elastic</option><option value="flip">3D Flip</option><option value="glitch">Glitch</option><option value="none">${tr("Без анімації")}</option></select></label><div class="two"><label>${tr('Тривалість переходу, мс')}<input name="pace" type="number" min="200" max="1400" value="${b.pace??640}"></label><label>${tr("Масштаб")}<input name="scale" type="number" min="0.7" max="1.3" step="0.05" value="${b.scale}"></label><label>${tr("Відступ, px")}<input name="margin" type="number" min="20" max="160" value="${b.margin}"></label></div><label><input name="reducedMotion" type="checkbox" ${b.reducedMotion?'checked':''}> ${tr("Зменшити рух і вимкнути ефекти")}</label><button class="primary full" type="submit">${tr("Застосувати оформлення")}</button></form>`;}
 function logoPanel(){
   const positions={'top-right':tr('Праворуч угорі'),'top-left':tr('Ліворуч угорі'),'bottom-left':tr('Ліворуч унизу'),'bottom-right':tr('Праворуч унизу'),left:tr('Велике ліворуч'),right:tr('Велике праворуч'),center:tr('По центру'),custom:tr('Вручну')};
   return `<form id="logo-form">
@@ -272,6 +278,7 @@ function dynamic() {
   panelDynamic();
 }
 function panelDynamic() {
+  studio.refresh();
   renderTickers();
   if($('#speakers-list')) $('#speakers-list').innerHTML=state.speakers.map(s=>`<div class="saved-row"><div><strong>${escape(s.name)}</strong><p>${escape(s.role)}</p></div><button data-speaker="${s.id}">${tr("Обрати")}</button>${command('speaker.delete','×',{id:s.id})}</div>`).join('') || `<p class="hint">${tr("Збережіть ведучих для швидкого показу титрів.")}</p>`;
   if($('#scenes-list')) $('#scenes-list').innerHTML=state.scenes.map(s=>`<div class="saved-row"><div><strong>${escape(s.name)}</strong></div><button data-scene="${s.id}">${tr("Перегляд")}</button>${command('scene.take',tr("В ефір"),{id:s.id},'small-primary')}${command('scene.delete','×',{id:s.id})}</div>`).join('') || empty(tr("Поки немає сцен"),tr("Покажіть потрібні елементи й збережіть композицію."),'▱');
@@ -349,7 +356,7 @@ document.addEventListener('change',e=>{
   if(e.target.dataset.lut)safe(async()=>{await request('/api/obs/filter',{sourceName:$('#obs-source').value,filterName:e.target.dataset.lut,amount:Number(e.target.value)/100});toast(tr("Інтенсивність LUT змінено"));});
 });
 $('#clear-live').onclick=()=>safe(async()=>{await act('live.clear');toast(tr("Усю графіку приховано"));});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state&&!$('#app').hidden){e.preventDefault();$('#clear-live').click();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.fullscreenElement&&!e.target.closest('input,textarea,select')&&state&&!$('#app').hidden){e.preventDefault();$('#clear-live').click();}});
 $('#show-done').onchange=dynamic;
 $('#editor').addEventListener('input',draftChanged);
 $('#editor').addEventListener('keydown',e=>{
@@ -368,7 +375,7 @@ $('#replay').onclick=()=>rehearse(lastSample);
 $('#theme-toggle').onclick=()=>{document.body.classList.toggle('light');localStorage.setItem('space-theme',document.body.classList.contains('light')?'light':'dark');};
 if(localStorage.getItem('space-theme')==='light')document.body.classList.add('light');
 $('#open-overlay').onclick=()=>window.open(meta.overlayUrl,'_blank','noopener');
-$('#logout').onclick=()=>safe(async()=>{await request('/api/logout',{});events?.close();$('#app').hidden=true;$('#login').hidden=false;});
+$('#logout').onclick=()=>safe(async()=>{studio.shutdown();await request('/api/logout',{});events?.close();$('#app').hidden=true;$('#login').hidden=false;});
 function connection(ok){connected=ok;$('#connection-dot').className=`dot ${ok?'green':''}`;$('#connection-text').textContent=ok?tr("Демо у браузері"):tr("Відновлення зв’язку…");$('#preview-status').textContent=ok?tr("Демо синхронізовано між вкладками"):tr("Зв’язок втрачено");$('#app').classList.toggle('disconnected',!ok);}
 async function boot(){const data=await request('/api/state');state=data.state;meta=data.meta;
 for(const field of ['overlayUrl','audienceUrl']){
@@ -387,8 +394,24 @@ offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;if(rec
   $('#proof-frame').src=proofURL.href;
   $('#preview').src=meta.overlayUrl+flags;
 }
-nav(activeTab);dynamic();fitPreview();events?.close();events=new DemoEvents('/api/events');events.addEventListener('state',e=>{const d=JSON.parse(e.data);connection(true);receive(d);});events.addEventListener('clock',e=>{offset=Number(e.data)-Date.now();});events.onopen=()=>connection(true);events.onerror=()=>connection(false);}
+nav(activeTab);dynamic();fitPreview();events?.close();events=new DemoEvents('/api/events');events.addEventListener('signal',studio.onSignal);events.addEventListener('state',e=>{const d=JSON.parse(e.data);connection(true);receive(d);});events.addEventListener('clock',e=>{offset=Number(e.data)-Date.now();});events.onopen=()=>connection(true);events.onerror=()=>connection(false);}
 $('#login-form').onsubmit=async e=>{e.preventDefault();try{await request('/api/auth',{token:values(e.target).token});await boot();}catch(error){$('#login-error').textContent=error.message;}};
+const studio=createStudio({$,esc:escape,act,request,safe,toast,nav,read:()=>({state,meta}),english:en,fit:fitPreview});
+studio.pin(layers=>{
+ const f=$('#editor form'),d=f?values(f):{};
+ if(f&&!f.reportValidity())throw Error(en?'Check the form':'Перевірте поля');
+ if(activeTab==='canvas'&&!layers.length)throw Error(en?'Empty layout':'Порожній макет');
+ const [type,data]=({
+  canvas:()=>['design.take',{layers:structuredClone(layers)}],
+  timer:()=>['timer.take',{label:d.label,seconds:secondsOf(d),autoHide:!!d.autoHide}],
+  ticker:()=>['ticker.set',{text:d.text,speed:+d.speed,visible:true}],
+  speakers:()=>['title.take',d],
+  logo:()=>['image.take',{...imageData(d),id:''}],
+  effects:()=>['effect.fire',effectData(d)],
+  slate:()=>['slate.set',slateData(f)]
+ })[activeTab]();
+ return {type,data,label:(data.name||data.title||data.label||data.text||tabs[activeTab][0]).slice(0,48)};
+});
 $('#demo-reset').onclick=async()=>{if(confirm(tr("Скинути збережені дані демоверсії?"))){await request('/api/demo/reset',{});location.reload();}};
 const initialToken=new URLSearchParams(location.hash.slice(1)).get('token');
 if(initialToken){history.replaceState(null,'',location.pathname+location.search);try{await request('/api/auth',{token:initialToken});await boot();}catch(error){$('#login-error').textContent=error.message;}}
@@ -496,6 +519,7 @@ async function rehearse(sample){
       }else label=activeTab==='scenes'?tr("Оберіть сцену для перегляду"):tr("Налаштування · без графіки");
     }
     if(meta.demo){
+      for(const l of live.design||[])if(l.asset)l.asset=await request('/api/proof-image',{asset:l.asset});
       for(const image of live.images||[])image.asset=await request('/api/proof-image',{asset:image.asset});
       if(live.logo.asset)live.logo.asset=await request('/api/proof-image',{asset:live.logo.asset});
       if(live.slate.background==='image')live.slate.source=await request('/api/proof-image',{asset:live.slate.source});
@@ -510,6 +534,7 @@ function showRehearsal(){
   $('.rehearsal').scrollIntoView({block:'nearest'});
 }
 function draftChanged(){
+  if(['canvas','quick','monitor'].includes(activeTab))return;
   setupDraft();
   clearTimeout(previewDelay);
   previewDelay=setTimeout(()=>rehearse(),230);
@@ -526,6 +551,7 @@ function summary(){
     editImage();rehearse();
   }
   const layers=[
+    state.live.design?.length&&[en?'Layout':'Макет','design.hide',{}],
     ...images.map((image,index)=>[tr('Зображення')+' '+(index+1),'image.hide',{id:image.id}]),
     q&&[`${tr("Запитання ·")} `+q.name,'question.hide',{}],
     title&&[`${tr("Титр ·")} `+title.name,'title.hide',{}],
