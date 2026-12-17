@@ -2,7 +2,7 @@ name: Windows installer
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix-lan-151]
+    branches: [main, lan-win151]
     paths: ['windows/**', '.github/workflows/windows.yml']
 permissions:
   contents: read
