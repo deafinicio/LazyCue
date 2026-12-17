@@ -46,3 +46,4 @@ test('Project switch isolates saved buttons, polls and queue, never takes a laye
  assert.equal(s.polls[0].status,'closed');act('project.delete',{id:clone});assert.equal(s.archive[clone],undefined);
  assert.throws(()=>act('project.delete',{id:'main'}));
 });
+import './lan-host.mjs';

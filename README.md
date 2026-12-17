@@ -85,7 +85,7 @@ Official Overlazy releases are free of charge. [GNU GPL version 3](LICENSE) (GPL
 
 ## Studio 1.5
 
-**Join another PC.** Choose Client → Find in LAN, select the verified address or type a private IPv4 address with its port. Enter the operator code here or in the browser. Discovery on Windows uses UDP 49315. Manual entry only needs the server TCP port. The optional Private firewall action now adds a discovery rule too. Use a trusted LAN. The optional no-code mode grants every reachable device on the private subnet operator access, including connected switcher controls. Keep the code enabled on shared networks. Do not publish the control server.
+**Join another PC.** Choose Client → Find in LAN, select the verified address or type a private IPv4 address with its port. Enter the operator code here or in the browser. Discovery on Windows uses UDP 49315. Manual entry only needs the server TCP port. The optional Private firewall action now adds a discovery rule too. Use a trusted LAN. The optional no-code mode grants every reachable device on the private subnet operator access, including connected switcher controls. Keep the code enabled on shared networks. Do not publish the control server. Paste the full server URL or enter IPv4:port and press **Connect** or Enter. The studio opens in the browser. Discovery also checks the last confirmed address over HTTP if UDP is blocked.
 
 **Projects.** Create, rename, copy or delete inactive projects. Switching saves project data and clears live graphics for all operators. Copies reset poll counts. Projects share the local media library. Use Save draft to share the local Designer draft and Restore saved draft on another device. Before upgrading, stop Overlazy and back up `%LOCALAPPDATA%\OverlayStudio\Data`.
 

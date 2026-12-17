@@ -13,8 +13,16 @@ async function shutdown(){
 }
 try{
   await app.start();
-  stopDiscovery=announce(app.server.address().port,easy,()=>console.log('udp-error'));
+  let started=false;
+  const available=await new Promise(resolve=>{
+    stopDiscovery=announce(app.server.address().port,easy,()=>{
+      if(started)console.log('udp-error');
+      resolve(false);
+    },()=>resolve(true));
+  });
   console.log('ready '+app.secrets.control+' '+app.secrets.overlay);
+  started=true;
+  if(!available)console.log('udp-error');
   function update(){console.log('lan '+app.refreshAddresses().join(','))}
   update();
   setInterval(update,5000).unref();
