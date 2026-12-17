@@ -82,3 +82,22 @@ Official Overlazy releases are free of charge. [GNU GPL version 3](LICENSE) (GPL
 [Logo](public/icon.svg) · [Mascot](brand/mascot.svg) · [Banner](brand/banner.png) · [Windows icon](windows/overlazy.ico) · [Windows signing setup](windows/SIGNING.md)
 
 [OBS Browser Source guide](https://obsproject.com/kb/browser-source) · [Ukrainian guide](README.uk.md) · [All releases](https://github.com/deafinicio/Overlazy/releases)
+
+## Studio 1.4
+
+**Quick Control.** Prepare a timer, starting screen, lower third, image, effect, ticker or layout. Choose **＋ Quick Control**, name the pad, set its color and size and save it. Select **Configure** to edit an existing pad. Saved scenes, questions, speakers and ticker presets are available in the action picker. Up to 32 pads are shared by operators. Use **Pop out** for a dedicated control window and ⛶ for full screen.
+
+**Designer.** Add up to 32 objects. Drag to move, use the lower corner to resize and the upper handle to rotate. Give objects the same group name to move them together. Ctrl+Z and Ctrl+Y work outside input fields. Drafts stay in this browser. **Show · Layout** replaces the previous layout while preserving other layers. To move a built-in timer, lower third, poll, ticker or question, open **Frame placement** on its tab, drag in Preview and apply the placement.
+
+The local editor also accepts SVG, silent WebM playback, vector Lottie JSON without external assets or expressions, and WOFF2 fonts. These extra formats have a 10 MB limit. Use trusted media. The Pages demo supports basic images up to 1 MB.
+
+**Video return in the installed studio**
+
+1. Enable OBS WebSocket and connect under **OBS / LUT**. In **Video return**, load inputs, select a clean source without overlays for Preview and select OBS Program for Program. Apply. OBS Preview requires Studio Mode.
+2. Scene snapshots refresh up to four times per second. The time in ms measures request duration. Use WebRTC to see transitions. OBS meters show OBS input levels. Check any separate conferencing microphone in your meeting app.
+3. On the OBS PC, start the OBS virtual camera in Program mode. Open Overlazy from the Windows launcher on 127.0.0.1. Choose **Video return → Find cameras**, grant permission, select **OBS Virtual Camera** and click **Send video**. Keep the tab open. Authorized operators can receive the feed.
+4. On another computer select **Video return → Program → WebRTC · LAN → Apply**. This is a direct local video connection without audio. If the camera is busy or peer connectivity fails, use snapshots. Stop sending on the first PC when finished. This view precedes conferencing platform processing.
+
+**Control surfaces.** Assign a shortcut in Quick Control and use the same Stream Deck Hotkey with the studio focused. On localhost or HTTPS, grant MIDI access, select MIDI Learn and press the desired control. Enable MIDI on one panel after reloading. See the [local API](HARDWARE.md) for background commands.
+
+**Diagnostics.** Select the network address in Windows and open LAN diagnostics. With Windows approval, the optional private network rule allows all local subnet peers for the selected IP, program and TCP port on the Private profile. Skip it if an existing operator-specific rule is sufficient. The LAN QR contains the address only. Share the operator code separately. A rolling state.json.bak sits alongside state.json. Back up assets separately.
