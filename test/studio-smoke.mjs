@@ -15,6 +15,7 @@ obs.on('connection',ws=>{
  ws.on('message',data=>{
  const {op,d}=JSON.parse(data);
  if(op===1)send(2,{});
+ else if(op===3)send(5,{eventType:'InputVolumeMeters',eventData:{inputs:[{inputName:'ATEM',inputLevelsMul:[[0,0.5,0]]}]}});
  else send(7,{requestId:d.requestId,requestStatus:{result:true},responseData:d.requestType==='GetSourceScreenshot'?{imageData:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII='}:{currentProgramSceneName:'Test'}});
  });
 });
@@ -61,7 +62,7 @@ try{
  });
  await output.locator('.timer-box').waitFor();
  await a.request.post(base+'/api/obs/connect',{data:{port:obs.address().port}});
- await tab(b,'monitor');await b.selectOption('#feed1','@program');await b.click('#start-return');
+ await tab(b,'monitor');await b.check('#audio-bars');await b.locator('.ol-meters').getByText(/ATEM.*-6 dB/).waitFor();await b.uncheck('#audio-bars');await b.selectOption('#feed1','@program');await b.click('#start-return');
  await b.locator('.program.returning,.program .returning').first().waitFor();
  await tab(a,'monitor');await a.click('#camera-list');await a.locator('#camera-id option').first().waitFor({state:'attached'});await a.click('#send-camera');
  await b.selectOption('#feed1','@rtc');await b.click('#start-return');

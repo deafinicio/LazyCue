@@ -261,6 +261,22 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
  }
 
 
+ let metersOn=false,meterTimeout;
+ const meters=document.createElement('div');
+ meters.className='ol-meters';bar.after(meters);
+ async function sampleAudio(){
+  if(!metersOn||$('#app').hidden)return;
+  if(!document.hidden)try{
+   const {inputs}=await request('/api/monitor/levels');
+   if(!metersOn)return;
+   meters.innerHTML=inputs.map(({name,peak})=>{
+    const db=Math.max(-60,Math.round(20*Math.log10(peak)));
+    return `<label>${esc(name)}<meter low="42" high="54" optimum="38" min="0" max="60" value="${60+db}"></meter>${db} dB</label>`;
+   }).join('')||'OBS · —';
+  }catch{meters.textContent='OBS · —'}
+  if(metersOn)meterTimeout=setTimeout(sampleAudio,document.hidden?1000:250);
+ }
+ function audio(on){metersOn=on;clearTimeout(meterTimeout);meters.replaceChildren();if(on)sampleAudio()}
  const isHost=['127.0.0.1','localhost','[::1]'].includes(location.hostname);
  const feeds=['.rehearsal','.program'].map((selector,i)=>{
   const root=$(selector+' .preview-wrap');
@@ -322,6 +338,10 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   function show(stream){
     f.video.srcObject=stream;f.video.hidden=false;
     f.video.onplaying=()=>{if(f.source==='@rtc'){f.root.classList.add('returning');status(f,'WebRTC · '+f.video.videoWidth+' × '+f.video.videoHeight)}};
+    const track=stream.getVideoTracks()[0];
+    const lost=()=>{if(f.video.srcObject===stream){stop(f);status(f,t('Відеозв’язок втрачено','Video disconnected'))}};
+    track.addEventListener('ended',lost,{once:true});
+    track.addEventListener('mute',()=>setTimeout(()=>{if(track.muted)lost()},2000));
     safe(()=>f.video.play());
   }
   if(camera)return show(camera);
@@ -341,7 +361,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   else if(type==='bye')drop(id);
  }
  function shutdown(){
-  feeds.forEach(stop);for(const id of peers.keys())drop(id);
+  audio(false);feeds.forEach(stop);for(const id of peers.keys())drop(id);
   camera?.getTracks().forEach(x=>x.stop());camera=null;
   document.body.classList.remove('sending');
  }
@@ -354,12 +374,14 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   <label>JPG · px<select id="frame-width">${choices([480,640,960,1280].map(n=>[n,n]),width)}</select></label>
   <label>JPG · FPS<select id="frame-rate">${choices([1,2,4].map(n=>[n,n]),rate)}</select></label></div>
   <div class="studio-tools">${btn('sources',t('Завантажити джерела','Load inputs'))}${btn('start-return',t('Застосувати','Apply'),'primary') }${btn('stop-return',t('Вимкнути','Stop'))}</div>
+  <label><input type="checkbox" id="audio-bars" ${metersOn?'checked':''}> ${t('Індикатори входів OBS','OBS input meters')}</label>
   <hr><h3>WebRTC · LAN</h3><p class="hint">${t('На ПК з OBS через 127.0.0.1 запустіть передачу OBS Virtual Camera. Залиште вкладку відкритою. На іншому пристрої виберіть WebRTC у Program. Відео без звуку.','On the OBS PC open 127.0.0.1 and send OBS Virtual Camera. Keep that tab open. On a second device choose WebRTC for Program. Video only.')}</p>
   ${isHost?`<div class="studio-tools">${btn('camera-list',t('Знайти камери','Find cameras'))}<select id="camera-id"></select><select id="camera-rate">${choices([15,25,30].map(n=>[n,n+' FPS']),25)}</select>${btn('send-camera',camera?t('Зупинити передачу','Stop sending'):t('Передавати відео','Send video'))}</div>`:''}
   <div class="studio-tools">${btn('diagnose',t('Діагностика','Diagnostics'))}${btn('diagnostic-file',t('Журнал JSON','Error log JSON'))}${btn('power-mode',t('Економний режим','Low power'))}<output id="stats"></output></div>`;
  }
  function mountMonitor(){
   if(!$('#sources'))return;
+  $('#audio-bars').onchange=e=>audio(e.target.checked);
   $('#sources').onclick=()=>safe(async()=>{
     const {inputs}=await request('/api/obs/inputs');
     for(const f of feeds)for(const {inputName} of inputs)$('#feed'+f.i).add(new Option(inputName,inputName));

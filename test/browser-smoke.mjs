@@ -38,7 +38,7 @@ try {
   await page.locator('[data-command="timer.pause"]').click();
   await page.locator('[data-tab=graphics]').click();await page.locator('#brand-form [name=theme]').selectOption('light');await page.locator('#brand-form button[type=submit]').click();await overlay.locator('#stage.light').waitFor();
   await page.locator('#brand-form [name=theme]').selectOption('midnight');await page.locator('#brand-form button[type=submit]').click();
-  await page.locator('[data-tab=polls]').click();await page.locator('summary').click();await page.locator('#poll-form [name=question]').fill('Який формат оберемо?');await page.locator('#poll-form [name=options]').fill('Практичний приклад\nПоширені помилки');await page.locator('#poll-form button[type=submit]').click();await page.locator('[data-command="poll.open"]').click();
+  await page.locator('[data-tab=polls]').click();await page.locator('#editor details:has(#poll-form) > summary').click();await page.locator('#poll-form [name=question]').fill('Який формат оберемо?');await page.locator('#poll-form [name=options]').fill('Практичний приклад\nПоширені помилки');await page.locator('#poll-form button[type=submit]').click();await page.locator('[data-command="poll.open"]').click();
   await page.locator('[data-command="poll.visible"]').click();await overlay.locator('.poll-question').waitFor();
   const audienceContext=await browser.newContext(),audience=await audienceContext.newPage();await audience.goto(`${base}/vote?key=${app.secrets.audience}`);await audience.locator('[data-option]').first().click();await audience.getByText('Дякуємо, вашу відповідь прийнято.').waitFor();
   await page.locator('[data-command="poll.reveal"]').click();await overlay.getByText('100%').waitFor();

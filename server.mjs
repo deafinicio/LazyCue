@@ -279,6 +279,7 @@ export function createOverlayServer({ dataDir = path.join(root, 'data'), port = 
           return json(res,200,await snapshot(text(url.searchParams.get('source'),200),[480,640,960,1280].includes(width)?width:640));
         }
         if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.4.0',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
+        if(route==='/api/monitor/levels')return json(res,200,{inputs:obs.levels()});
         if(route==='/api/monitor/stats'){
           const stats=obs.connected?await obs.request('GetStats'):{};
           return json(res,200,{stats,obs:obs.connected,uptime:process.uptime(),memory:process.memoryUsage().rss,clients:clients.size,port:server.address().port});
