@@ -1,9 +1,9 @@
-import {effects,mountAssets,initialPads,artLayer} from './formats.js?v=ff05b866dd87';
+import {effects,mountAssets,initialPads,artLayer} from './formats.js?v=466fb22ccd6b';
 export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,english,fit}){
  const t=(uk,en)=>english?en:uk;
  const labels={
  'atem':'ATEM','image.hide':t('Зняти зображення','Hide image'),'timer.reset':t('Скинути таймер','Reset timer'),
- 'poll.open':t('Відкрити голосування','Open voting'),'poll.close':t('Закрити голосування','Close voting'),'poll.reveal':t('Результати','Results'),
+ 'poll.select':t('Обрати голосування','Select poll'),'poll.open':t('Відкрити голосування','Open voting'),'poll.close':t('Закрити голосування','Close voting'),'poll.reveal':t('Результати','Results'),
  'slate.set':t('Заставка','Countdown'),'slate.hide':t('Зняти заставку','Hide slate'),
  'timer.take':t('Таймер','Timer'),'timer.visible':t('Зняти таймер','Hide timer'),
  'timer.pause':t('Пауза','Pause timer'),'timer.start':t('Продовжити','Resume timer'),
@@ -57,7 +57,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   const l=read().state.live;
   $('#pad-grid').style.setProperty('--cols',+localStorage.cols||4);
   $('#pad-grid').innerHTML=pads().map((p,i)=>{
-   const active=({'timer.take':l.timer.visible,'slate.set':l.slate.visible,'title.take':l.title&&l.title.name===p.data.name,'ticker.set':l.ticker.visible&&l.ticker.text===p.data.text,'question.take':l.question?.id===p.data.id&&!!l.question,'poll.visible':l.pollVisible&&p.data.visible,'design.take':l.design?.length&&JSON.stringify(l.design)===JSON.stringify(p.data.layers)})[p.type];
+   const active=({'timer.take':l.timer.visible&&l.timer.durationMs===p.data.seconds*1000,'slate.set':l.slate.visible&&l.slate.title===p.data.title,'poll.select':read().state.activePollId===p.data.id,'ticker.take':l.ticker.visible&&read().state.tickers.some(x=>x.id===p.data.id&&x.text===l.ticker.text),'title.take':l.title&&l.title.name===p.data.name,'ticker.set':l.ticker.visible&&l.ticker.text===p.data.text,'question.take':l.question?.id===p.data.id&&!!l.question,'poll.visible':l.pollVisible&&p.data.visible,'design.take':l.design?.length&&JSON.stringify(l.design)===JSON.stringify(p.data.layers)})[p.type];
    return `<button data-pad="${i}" style="--key:${p.color}" class="${p.wide?'wide':''} ${active?'active':''}"><small>${editing?'✎ ':''}${String(i+1).padStart(2,'0')} ${active?'●':''}</small><b>${esc(caption(p))}</b><small>${esc([p.key,p.midi].filter(Boolean).join(' · '))}</small></button>`
   }).join('');
  }
@@ -69,6 +69,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   ...Object.entries(effects).map(([kind,[label]])=>({type:'effect.fire',label,data:{kind}})),
   ...['timer.reset','poll.open','poll.close'].map(type=>({type,data:{}})),
   ...[true,false].map(reveal=>({type:'poll.reveal',label:reveal?t('Показати результати','Reveal results'):t('Сховати результати','Hide results'),data:{reveal}})),
+  ...s.polls.map(p=>({type:'poll.select',label:p.question.slice(0,50),data:{id:p.id}})),
   ...s.live.images.map((x,i)=>({type:'image.hide',label:t('Зняти фото ','Hide image ')+(i+1),data:{id:x.id}})),
   ...(read().meta.demo?[]:['cut','auto']).map(action=>({type:'atem',label:'ATEM · '+action.toUpperCase(),data:{action}})),
   ...(atemState?.inputs||[]).flatMap(i=>['preview','program'].map(action=>({type:'atem',label:(action==='preview'?'PVW':'PGM')+' · '+i.name,data:{action,input:i.id}}))),
@@ -79,14 +80,17 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   ...s.speakers.map(x=>({type:'title.take',label:x.name,data:x}))];
   const panel=$('#pad-settings');
   const existing=index<pads().length;
+  const signature=JSON.stringify(pads());
+  function unchanged(){if(signature!==JSON.stringify(pads()))throw Error(t('Пульт змінив інший оператор. Виберіть кнопку знову.','Another operator changed the deck. Select the pad again.'))}
   const groups=new Map();
   options.forEach((o,i)=>{
+   if(i&&o.type===orig.type&&JSON.stringify(o.data)===JSON.stringify(orig.data))return;
    const key=i===0?t('Поточна дія','Current action'):labels[o.type];
    if(!groups.has(key))groups.set(key,[]);
    groups.get(key).push([i,caption(o)]);
   });
   panel.innerHTML=`<strong>Quick Control / ${index+1}</strong><div class="two"><label>${t('Команда','Action')}<select id="pad-action">${[...groups].map(([label,items])=>`<optgroup label="${esc(label)}">${choices(items,0)}</optgroup>`).join('')}</select></label><label>${t('Напис','Label')}<input id="pad-label" maxlength="50" value="${esc((orig.label||'').slice(0,50))}"></label>
-  <label>${t('Колір','Color')}<input type="color" id="pad-color" value="${orig.color}"></label><label><input type="checkbox" id="pad-wide" ${orig.wide?'checked':''}> ×2</label></div>
+  <label>${t('Колір','Color')}<input type="color" id="pad-color" value="${orig.color}"></label><label><input type="checkbox" id="pad-wide" ${orig.wide?'checked':''}> ${t('Подвійна ширина','Double width')}</label></div>
   <div id="pad-extra"></div><div class="section-label">⌨ ${t('Гарячі клавіші та MIDI','Hotkeys and MIDI')}</div>
   <div class="studio-tools">${btn('pad-key' ,'') }${btn('pad-midi','') }${btn('pad-unbind',t('Очистити прив’язки','Unbind'))}${btn('pad-save',t('Зберегти','Save'),'primary') }${btn('pad-cancel',t('Скасувати','Cancel'))}${existing?`<label>${t('Позиція','Position')}<select id="pad-position">${choices(pads().map((p,i)=>[i,i+1]),index)}</select></label>${btn('pad-copy',t('Дублювати','Duplicate'))}${btn('pad-delete',t('Видалити','Delete'),'danger')}`:''}</div>`;
   $('#pad-key').textContent=orig.key||t('Призначити клавішу','Learn shortcut');
@@ -101,10 +105,11 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   $('#pad-key').onclick=e=>{learn=false;binding=true;e.target.textContent=t('Натисніть комбінацію…','Press shortcut…')};
   $('#pad-midi').onclick=()=>safe(async()=>{await enableMidi();learn=true;$('#pad-midi').textContent='…'});
   $('#pad-unbind').onclick=()=>{learn=binding=false;for(const id of ['#pad-key','#pad-midi']){$(id).dataset.key='';$(id).textContent=id==='#pad-key'?'⌨':'MIDI Learn'}};
-  const done=()=>{selection=-1;learn=binding=editing=false;panel.replaceChildren();$('#configure').classList.remove('primary');refresh()};
+  const done=()=>{selection=-1;learn=binding=false;panel.replaceChildren();refresh()};
   $('#pad-cancel').onclick=done;
-  if($('#pad-delete'))$('#pad-delete').onclick=()=>safe(async()=>{if(confirm(t('Видалити кнопку? Наступні номери зсунуться.','Delete button? Later pad numbers will shift.'))){await act('deck.remove',{index});done()}});
+  if($('#pad-delete'))$('#pad-delete').onclick=()=>safe(async()=>{if(confirm(t('Видалити кнопку? Наступні номери зсунуться.','Delete button? Later pad numbers will shift.'))){unchanged();await act('deck.remove',{index});done()}});
   $('#pad-save').onclick=()=>safe(async()=>{
+   unchanged();
    const {type,data}=copy(options[$('#pad-action').value]);
    if($('#pad-sec')){if(!$('#pad-sec').reportValidity())return;data.seconds=+$('#pad-sec').value}
    if($('#pad-text'))data.text=$('#pad-text').value;
@@ -116,13 +121,14 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
  function add(item){
   if(pads().length>=32)return toast(t('Максимум 32 кнопки','32 buttons maximum'),true);
   if(!$('#pad-grid'))nav('quick');
+  if(!$('#key-list').hidden)$('#keys').click();
   editPad(pads().length,{...initialPads()[0],...item});
  }
  function mountDeck(){
   if(!read().meta.demo)safe(async()=>{atemState=await request('/api/atem')});
-  $('#keys').onclick=()=>{if(selection>=0)$('#pad-cancel').click();editing=false;$('#configure').classList.remove('primary');const list=$('#key-list');list.hidden=!list.hidden;$('#pad-grid').hidden=!list.hidden;$('#keys').classList.toggle('primary',!list.hidden);refresh()};
+  $('#keys').onclick=()=>{if(selection>=0)$('#pad-cancel').click();editing=false;$('#configure').textContent='⚙ '+t('Налаштувати','Configure');$('#configure').classList.remove('primary');const list=$('#key-list');list.hidden=!list.hidden;$('#pad-grid').hidden=!list.hidden;$('#keys').classList.toggle('primary',!list.hidden);refresh()};
   $('#key-list').onclick=e=>{const row=e.target.closest('[data-assign]');if(row)editPad(+row.dataset.assign)};
-  $('#configure').onclick=e=>{if(!$('#key-list').hidden)$('#keys').click();if(selection>=0){$('#pad-cancel').click();return}editing=!editing;e.target.classList.toggle('primary',editing);refresh()};
+  $('#configure').onclick=e=>{if(!$('#key-list').hidden)$('#keys').click();if(selection>=0){$('#pad-cancel').click();if(!editing)return}editing=!editing;e.target.classList.toggle('primary',editing);e.target.textContent=editing?'✓ '+t('Готово','Done'):'⚙ '+t('Налаштувати','Configure');refresh()};
   $('#more-pad').onclick=()=>add(initialPads()[2]);
   $('#pad-full').onclick=()=>expand($('.editor-card'));
   $('#pad-window').onclick=()=>{const u=new URL(location.href);u.searchParams.set('panel','quick');u.searchParams.set('solo','1');window.open(u,'_blank','noopener')};

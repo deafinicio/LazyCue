@@ -43,7 +43,7 @@ The interactive demo runs entirely in your browser. Try the editor, transitions,
 ## Connect to OBS Studio
 
 1. Download the **Overlazy Windows x64 installer** from [Releases](https://github.com/deafinicio/Overlazy/releases/latest). Node.js is included. The installer is unsigned. Compare its SHA-256 hash with the published `SHA256SUMS.txt` before running it.
-2. Open **Overlazy**. The server starts automatically. Select **English** in the server window, then **Open studio in browser**. Keep the window open while streaming.
+2. Open **Overlazy**. Select **English**, choose **Server** on the OBS PC, click **Start**, then **Open studio in browser**. Keep the window open while streaming.
 3. Select **Copy OBS URL**. In OBS, choose **Sources → + → Browser**, paste the URL and place the source above your video.
 4. Match the source width and height to **Output format** in Overlazy. The default is **1920 × 1080**. Check the result in OBS before going live.
 
@@ -83,7 +83,16 @@ Official Overlazy releases are free of charge. [GNU GPL version 3](LICENSE) (GPL
 
 [OBS Browser Source guide](https://obsproject.com/kb/browser-source) · [Ukrainian guide](README.uk.md) · [All releases](https://github.com/deafinicio/Overlazy/releases)
 
-## Studio 1.4
+## Studio 1.5
+
+**Join another PC.** Choose Client → Find in LAN, select the verified address or type a private IPv4 address with its port. Enter the operator code here or in the browser. Discovery on Windows uses UDP 49315. Manual entry only needs the server TCP port. The optional Private firewall action now adds a discovery rule too. Use a trusted LAN. The optional no-code mode grants every reachable device on the private subnet operator access, including connected switcher controls. Keep the code enabled on shared networks. Do not publish the control server.
+
+**Projects.** Create, rename, copy or delete inactive projects. Switching saves project data and clears live graphics for all operators. Copies reset poll counts. Projects share the local media library. Use Save draft to share the local Designer draft and Restore saved draft on another device. Before upgrading, stop Overlazy and back up `%LOCALAPPDATA%\OverlayStudio\Data`.
+
+**ATEM (experimental).** On the server PC open the local studio at 127.0.0.1, choose ATEM and enter the switcher's private Ethernet IPv4. Check Preview before live operation. Program, CUT and AUTO affect M/E 1 on the physical switcher. USB video alone is insufficient. Confirm actual routing on a multiview monitor. Tested with simulated hardware only.
+
+**Hotkeys.** Open Quick Control → Hotkeys, select a pad, learn a key combination and save. Configure lets you duplicate, reorder and remove any button. Choose Done to return to live control. Pad numbers used by Companion follow their position. After moving or deleting buttons, check external mappings before going live.
+
 
 **Quick Control.** Prepare a timer, starting screen, lower third, image, effect, ticker or layout. Choose **＋ Quick Control**, name the pad, set its color and size and save it. Select **Configure** to edit an existing pad. Saved scenes, questions, speakers and ticker presets are available in the action picker. Up to 32 pads are shared by operators. Use **Pop out** for a dedicated control window and ⛶ for full screen.
 

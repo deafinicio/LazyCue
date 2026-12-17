@@ -1,4 +1,4 @@
-import { transitions, initialPads, expireLayers, sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=ff05b866dd87';
+import { transitions, initialPads, expireLayers, sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=466fb22ccd6b';
 const randomUUID = () => crypto.randomUUID();
 
 export class InputError extends Error {}
@@ -70,7 +70,7 @@ function design(layers){
    loop:choice(l.loop,['none','float','shine','pulse','wave']),group:text(l.group||'',50)};
  });
 }
-const padTypes=['atem','image.hide','timer.reset','poll.open','poll.close','slate.set','slate.hide','timer.take','timer.visible','timer.pause','timer.start','ticker.set','ticker.take','ticker.hide','question.take','question.hide','title.take','title.hide','effect.fire','poll.visible','poll.reveal','scene.take','design.take','design.hide','live.clear','image.take'];
+const padTypes=['poll.select','atem','image.hide','timer.reset','poll.open','poll.close','slate.set','slate.hide','timer.take','timer.visible','timer.pause','timer.start','ticker.set','ticker.take','ticker.hide','question.take','question.hide','title.take','title.hide','effect.fire','poll.visible','poll.reveal','scene.take','design.take','design.hide','live.clear','image.take'];
 export function applyAction(current, action, now = Date.now()) {
   if (!action || typeof action !== 'object') throw new InputError('Неправильна команда');
   const {archive={},...working}=current;
