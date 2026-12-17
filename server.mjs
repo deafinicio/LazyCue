@@ -1,4 +1,5 @@
 import {nearby} from './lib/lan.mjs';
+import {Switcher} from './lib/atem.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -67,10 +68,16 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   const keyPath=path.join(dataDir,'deck.key');
   const deckKey=fs.existsSync(keyPath)?fs.readFileSync(keyPath,'utf8'):token();
   if(!fs.existsSync(keyPath))fs.writeFileSync(keyPath,deckKey,{mode:0o600});
-  function trigger(index){
+  const atem=new Switcher();
+  async function runAction(action){
+    const pad=action?.type==='deck.fire'&&Number.isInteger(action.data?.index)&&state.pads?.[action.data.index];
+    if(pad?.type==='atem')await atem.run(pad.data);
+    else dispatch(action);
+  }
+  async function trigger(index){
     if(!Number.isInteger(index)||index<1||index>32)throw new InputError('Pad');
     limit('hardware',240,60000);
-    dispatch({type:'deck.fire',data:{index:index-1}});
+    await runAction({type:'deck.fire',data:{index:index-1}});
     return {ok:true,revision:state.revision};
   }
   const addresses=[];
@@ -106,7 +113,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
     return { id: poll.id, question: poll.question, status: poll.status, reveal: poll.reveal, options: poll.options.map(o => ({ id: o.id, label: o.label, ...(poll.reveal ? { votes: o.votes } : {}) })), total: poll.options.reduce((n, o) => n + o.votes, 0) };
   }
   function payload(kind) {
-    return { now: Date.now(), state: kind === 'overlay' ? liveState(state) : state };
+    return { now: Date.now(), state: kind === 'overlay' ? liveState(state) : {...state,archive:undefined} };
   }
   function broadcast() {
     const messages=new Map();
@@ -181,7 +188,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
         if (req.headers.origin && ![`http://${rawHost}`, publicUrl?.origin].includes(req.headers.origin)) return json(res, 403, { error: 'Запит з іншого сайту заборонено' });
       }
       if(route==='/api/deck'&&req.method==='POST'&&local(req)&&!req.headers.origin&&equal(req.headers.authorization,'Bearer '+deckKey))
-        return json(res,200,trigger((await body(req,512)).pad));
+        return json(res,200,await trigger((await body(req,512)).pad));
       const unlocked=easy&&!publicUrl&&nearby(req.socket.remoteAddress.replace(/^::ffff:/,''));
       if(route==='/api/access')return json(res,200,{app:'Overlazy',easy:unlocked});
       if (route === '/api/health') return json(res, 200, { ok: true, version: '1.5.0' });
@@ -234,7 +241,19 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           limit(`action:${req.socket.remoteAddress}`, 240, 60000);
           const action = await body(req);
           if (action.type === 'poll.vote') throw new InputError('Голосуйте через сторінку учасника');
-          dispatch(action); return json(res, 200, payload('control'));
+          await runAction(action); return json(res, 200, payload('control'));
+        }
+        if(route==='/api/atem'){
+          if(req.method==='POST'){
+            limit('atem',120,60000);
+            const command=await body(req,1024);
+            if(['connect','disconnect'].includes(command.action)){
+              if(!local(req))return json(res,403,{error:'Connect from localhost'});
+              if(command.action==='connect')await atem.connect(command.ip);
+              else await atem.close();
+            }else await atem.run(command);
+          }
+          return json(res,200,atem.read());
         }
         if(route==='/api/operator-qr'){
           const host=url.searchParams.get('ip');
@@ -350,8 +369,8 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
       if(!local(req)||req.headers.origin||req.url!=='/api/deck'||!equal(req.headers.authorization,'Bearer '+deckKey))return socket.destroy();
       hardware.handleUpgrade(req,socket,head,ws=>{
         ws.on('error',()=>ws.terminate());
-        ws.on('message',msg=>{
-          try{ws.send(JSON.stringify(trigger(JSON.parse(msg.toString()).pad)))}
+        ws.on('message',async msg=>{
+          try{ws.send(JSON.stringify(await trigger(JSON.parse(msg.toString()).pad)))}
           catch{ws.send('{"ok":false}')}
         });
       });
@@ -360,7 +379,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   return {
     server, secrets, getState: () => structuredClone(state),
     async start() { await enableHardware();await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); }); return server.address(); },
-    async close() { hardware?.clients.forEach(ws=>ws.terminate());clearTimeout(deadline);clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
+    async close() { await atem.close();hardware?.clients.forEach(ws=>ws.terminate());clearTimeout(deadline);clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
     addresses,refreshAddresses
   };
 }

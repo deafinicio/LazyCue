@@ -61,8 +61,16 @@ class Studio : Form {
         join.Text=L("Відкрити студію   ↗","Open studio   ↗");
         resultLabel.Text=L("Приклад   192.168.0.104:3000","Example   192.168.0.104:3000");
     }
+    System.Collections.Generic.Dictionary<string,string> modes=new System.Collections.Generic.Dictionary<string,string>();
+    void EndpointChanged(){
+        secret.Clear();
+        string access;
+        bool known=modes.TryGetValue(endpoint.Text,out access);
+        secret.Enabled=!(known && access=="open");
+        if(known)resultLabel.Text=secret.Enabled?L("Потрібен код оператора","Operator code required"):L("Сервер без коду","No code required");
+    }
     async void Discover(){
-        scan.Enabled=false;endpoint.Items.Clear();secret.Clear();
+        scan.Enabled=false;modes.Clear();endpoint.Items.Clear();EndpointChanged();
         resultLabel.Text=L("Пошук…","Searching…");
         try{
             var found=await Task.Run(()=>{
@@ -86,11 +94,11 @@ class Studio : Form {
                 return list;
             });
             if(IsDisposed)return;
-            endpoint.Items.AddRange(found.Keys.ToArray());
+            modes=found;endpoint.Items.AddRange(found.Keys.ToArray());
             if(found.Count>0){
                 endpoint.SelectedIndex=0;
                 resultLabel.Text=L("Знайдено серверів — ","Servers found — ")+found.Count;
-                if(found.Count>1)endpoint.DroppedDown=true;
+                EndpointChanged();if(found.Count>1)endpoint.DroppedDown=true;
             }else resultLabel.Text=L("Серверів не знайдено. Введіть IP і порт вручну.","No servers found. Enter IP and port manually.");
         }catch{resultLabel.Text=L("Пошук недоступний. Введіть IP і порт.","Discovery unavailable. Enter IP and port.");}
         finally{scan.Enabled=true;}
@@ -101,7 +109,7 @@ class Studio : Form {
             Uri uri; IPAddress ip;
             if(!Uri.TryCreate(host.Contains("://")?host:"http://"+host,UriKind.Absolute,out uri)||uri.Scheme!="http"||uri.UserInfo!=""||!IPAddress.TryParse(uri.Host,out ip)||ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)throw new Exception();
             var url="http://"+ip+":"+(uri.IsDefaultPort?3000:uri.Port)+ControlPath;
-            if(secret.Text.Trim()!="")url+="#token="+Uri.EscapeDataString(secret.Text.Trim());
+            if(secret.Enabled&&secret.Text.Trim()!="")url+="#token="+Uri.EscapeDataString(secret.Text.Trim());
             Process.Start(new ProcessStartInfo(url){UseShellExecute=true});secret.Clear();
         }catch{resultLabel.Text=L("Перевірте адресу IPv4 і порт.","Check IPv4 address and port.");}
     }
@@ -221,7 +229,7 @@ class Studio : Form {
         ActionButton(serverChoice,"",28,202,616,()=>Role(1),true);
         ActionButton(clientChoice,"",28,263,616,()=>Role(2));
         Caption(endpointLabel,"",130,11,true);
-        Place(endpoint,28,175,400,32);endpoint.TextChanged+=(s,e)=>secret.Clear();
+        Place(endpoint,28,175,400,32);endpoint.TextChanged+=(s,e)=>EndpointChanged();
         ActionButton(scan,"",440,166,204,()=>Discover());
         Caption(resultLabel,"",215,10,false);
         Caption(secretLabel,"",266,10,false);Place(secret,28,308,616,32);secret.UseSystemPasswordChar=true;
@@ -232,7 +240,12 @@ class Studio : Form {
         var refresh=new System.Windows.Forms.Timer{Interval=5000};
         refresh.Tick+=(s,e)=>{if(child==null&&!busy)ShowIPs(CurrentIPs());};
         refresh.Start();
-        Shown+=async(s,e)=>{if(smoke){Role(2);Role(1);await Check();}};
+        Shown+=async(s,e)=>{if(smoke){
+                if(child!=null||mode!=0){Close();return;}
+                Role(2);modes["192.168.0.104:3000"]="open";endpoint.Text="192.168.0.104:3000";
+                if(secret.Enabled||child!=null){Close();return;}
+                Role(1);await Check();
+            }};
         FormClosing+=(s,e)=>{
             if(quitting)return;
             if(busy){e.Cancel=true;return;}

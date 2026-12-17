@@ -1,7 +1,9 @@
-import {mountAssets,initialPads,artLayer} from './formats.js?v=ebe3aa84b5f1';
+import {effects,mountAssets,initialPads,artLayer} from './formats.js?v=ff05b866dd87';
 export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,english,fit}){
  const t=(uk,en)=>english?en:uk;
  const labels={
+ 'atem':'ATEM','image.hide':t('Зняти зображення','Hide image'),'timer.reset':t('Скинути таймер','Reset timer'),
+ 'poll.open':t('Відкрити голосування','Open voting'),'poll.close':t('Закрити голосування','Close voting'),'poll.reveal':t('Результати','Results'),
  'slate.set':t('Заставка','Countdown'),'slate.hide':t('Зняти заставку','Hide slate'),
  'timer.take':t('Таймер','Timer'),'timer.visible':t('Зняти таймер','Hide timer'),
  'timer.pause':t('Пауза','Pause timer'),'timer.start':t('Продовжити','Resume timer'),
@@ -34,6 +36,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
  let editing=false,selection=-1,learn=false,midi,held=new Set(),binding=false;
  const fire=i=>safe(async()=>{
   const pad=pads()[i];if(!pad||$('#app').hidden)return;
+  if(pad.type==='atem'&&pad.data.action==='program'&&!confirm(t('Перемкнути ATEM Program?','Switch ATEM Program?')))return;
   if(['live.clear','scene.take'].includes(pad.type)&&!confirm(t('Замінити весь вихід?','Replace the entire output?')))return;
   await act('deck.fire',{index:i});
   toast('✓ '+(pad.label||labels[pad.type]));
@@ -43,44 +46,70 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
  split.title=t('Ширина панелей','Panel width');split.setAttribute('aria-label',split.title);
  split.oninput=()=>{localStorage.olSplit=split.value;document.body.style.setProperty('--split',split.value+'fr');document.body.style.setProperty('--right',(100-split.value)+'fr');requestAnimationFrame(fit)};
  bar.append(split);split.oninput();
+ const caption=p=>p.label||(p.type==='effect.fire'?effects[p.data.kind]?.[0]:null)||labels[p.type];
  function deck(){
-  return `<div class="studio-tools">${btn('configure','⚙ '+t('Налаштувати','Configure'))}${btn('more-pad','＋ '+t('Кнопка','Button'))}${btn('pad-window','↗ '+t('Окреме вікно','Pop out'))}${btn('pad-full','⛶')}${btn('midi-enable',midi?'MIDI ✓':'MIDI')}<select id="columns" aria-label="Columns">${choices([2,3,4,5,6].map(n=>[n,n+' ×']),localStorage.cols||4)}</select></div><div id="pad-grid"></div><div id="pad-settings"></div><p class="hint">${t('Для власної дії підготуй елемент на його вкладці й натисни «＋ Quick Control». MIDI доступний на localhost або HTTPS.','Prepare a graphic in its tab and click + Quick Control to add it here. MIDI requires localhost or HTTPS.')}</p>`;
+  return `<div class="studio-tools">${btn('configure','⚙ '+t('Налаштувати','Configure'))}${btn('keys','⌨ '+t('Гарячі клавіші','Hotkeys'))}${btn('more-pad','＋ '+t('Кнопка','Button'))}${btn('pad-window','↗ '+t('Окреме вікно','Pop out'))}${btn('pad-full','⛶')}${btn('midi-enable',midi?'MIDI ✓':'MIDI')}<select id="columns" aria-label="Columns">${choices([2,3,4,5,6].map(n=>[n,n+' ×']),localStorage.cols||4)}</select></div><div id="key-list" hidden></div><div id="pad-grid"></div><div id="pad-settings"></div><p class="hint">${t('Для власної дії підготуй елемент на його вкладці й натисни «＋ Quick Control». MIDI доступний на localhost або HTTPS.','Prepare a graphic in its tab and click + Quick Control to add it here. MIDI requires localhost or HTTPS.')}</p>`;
  }
  function refresh(){
   if(!$('#pad-grid'))return;
+  const list=$('#key-list');
+  if(!list.hidden)list.innerHTML=`<p class="hint">${t('Працюють у активній вкладці поза полями вводу. Esc знімає всю графіку. Оберіть кнопку, щоб змінити прив’язку.','Focus the studio outside text fields. Esc clears graphics. Select any button to change its binding.')}</p>`+pads().map((p,i)=>`<button data-assign="${i}"><span>${i+1} · ${esc(caption(p))}</span><kbd>${esc(p.key||t('Призначити','Assign'))}</kbd><small>${esc(p.midi||'')}</small></button>`).join('');
   const l=read().state.live;
   $('#pad-grid').style.setProperty('--cols',+localStorage.cols||4);
   $('#pad-grid').innerHTML=pads().map((p,i)=>{
    const active=({'timer.take':l.timer.visible,'slate.set':l.slate.visible,'title.take':l.title&&l.title.name===p.data.name,'ticker.set':l.ticker.visible&&l.ticker.text===p.data.text,'question.take':l.question?.id===p.data.id&&!!l.question,'poll.visible':l.pollVisible&&p.data.visible,'design.take':l.design?.length&&JSON.stringify(l.design)===JSON.stringify(p.data.layers)})[p.type];
-   return `<button data-pad="${i}" style="--key:${p.color}" class="${p.wide?'wide':''} ${active?'active':''}"><small>${editing?'✎ ':''}${String(i+1).padStart(2,'0')} ${active?'●':''}</small><b>${esc(p.label||labels[p.type])}</b><small>${esc(p.key||p.midi||' ')}</small></button>`
+   return `<button data-pad="${i}" style="--key:${p.color}" class="${p.wide?'wide':''} ${active?'active':''}"><small>${editing?'✎ ':''}${String(i+1).padStart(2,'0')} ${active?'●':''}</small><b>${esc(caption(p))}</b><small>${esc([p.key,p.midi].filter(Boolean).join(' · '))}</small></button>`
   }).join('');
  }
  function editPad(index,custom){
   selection=index;binding=learn=false;
   const orig=custom||pads()[index]||initialPads()[2];
   const s=read().state;
-  const options=[orig,...initialPads(),{type:'timer.pause',data:{}},{type:'timer.start',data:{}},{type:'poll.visible',label:t('Зняти голосування','Hide poll'),data:{visible:false}},
+  const options=[orig,...initialPads().filter(p=>p.type!=='effect.fire'),
+  ...Object.entries(effects).map(([kind,[label]])=>({type:'effect.fire',label,data:{kind}})),
+  ...['timer.reset','poll.open','poll.close'].map(type=>({type,data:{}})),
+  ...[true,false].map(reveal=>({type:'poll.reveal',label:reveal?t('Показати результати','Reveal results'):t('Сховати результати','Hide results'),data:{reveal}})),
+  ...s.live.images.map((x,i)=>({type:'image.hide',label:t('Зняти фото ','Hide image ')+(i+1),data:{id:x.id}})),
+  ...(read().meta.demo?[]:['cut','auto']).map(action=>({type:'atem',label:'ATEM · '+action.toUpperCase(),data:{action}})),
+  ...(atemState?.inputs||[]).flatMap(i=>['preview','program'].map(action=>({type:'atem',label:(action==='preview'?'PVW':'PGM')+' · '+i.name,data:{action,input:i.id}}))),
+  {type:'timer.pause',data:{}},{type:'timer.start',data:{}},{type:'poll.visible',label:t('Зняти голосування','Hide poll'),data:{visible:false}},
   ...s.scenes.map(x=>({type:'scene.take',label:x.name,data:{id:x.id}})),
-  ...s.queue.map(x=>({type:'question.take',label:x.text.slice(0,40),data:{id:x.id}})),
+  ...s.queue.map(x=>({type:'question.take',label:x.text.slice(0,50),data:{id:x.id}})),
   ...s.tickers.map(x=>({type:'ticker.take',label:x.name,data:{id:x.id}})),
   ...s.speakers.map(x=>({type:'title.take',label:x.name,data:x}))];
   const panel=$('#pad-settings');
-  panel.innerHTML=`<strong>Quick Control / ${index+1}</strong><div class="two"><label>${t('Команда','Action')}<select id="pad-action">${choices(options.map((o,i)=>[i,(i===0?'★ ':'')+(o.label||labels[o.type])]),0)}</select></label><label>${t('Напис','Label')}<input id="pad-label" maxlength="50" value="${esc(orig.label)}"></label>
+  const existing=index<pads().length;
+  const groups=new Map();
+  options.forEach((o,i)=>{
+   const key=i===0?t('Поточна дія','Current action'):labels[o.type];
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push([i,caption(o)]);
+  });
+  panel.innerHTML=`<strong>Quick Control / ${index+1}</strong><div class="two"><label>${t('Команда','Action')}<select id="pad-action">${[...groups].map(([label,items])=>`<optgroup label="${esc(label)}">${choices(items,0)}</optgroup>`).join('')}</select></label><label>${t('Напис','Label')}<input id="pad-label" maxlength="50" value="${esc((orig.label||'').slice(0,50))}"></label>
   <label>${t('Колір','Color')}<input type="color" id="pad-color" value="${orig.color}"></label><label><input type="checkbox" id="pad-wide" ${orig.wide?'checked':''}> ×2</label></div>
-  <div class="studio-tools">${btn('pad-key','') }${btn('pad-midi','') }${btn('pad-unbind',t('Очистити прив’язки','Unbind'))}${btn('pad-save',t('Зберегти','Save'),'primary') }${btn('pad-cancel',t('Скасувати','Cancel'))}${index===pads().length-1?btn('pad-delete',t('Видалити останню','Delete last')):''}</div>`;
+  <div id="pad-extra"></div><div class="section-label">⌨ ${t('Гарячі клавіші та MIDI','Hotkeys and MIDI')}</div>
+  <div class="studio-tools">${btn('pad-key' ,'') }${btn('pad-midi','') }${btn('pad-unbind',t('Очистити прив’язки','Unbind'))}${btn('pad-save',t('Зберегти','Save'),'primary') }${btn('pad-cancel',t('Скасувати','Cancel'))}${existing?`<label>${t('Позиція','Position')}<select id="pad-position">${choices(pads().map((p,i)=>[i,i+1]),index)}</select></label>${btn('pad-copy',t('Дублювати','Duplicate'))}${btn('pad-delete',t('Видалити','Delete'),'danger')}`:''}</div>`;
   $('#pad-key').textContent=orig.key||t('Призначити клавішу','Learn shortcut');
   $('#pad-midi').textContent=orig.midi||'MIDI Learn';
   $('#pad-key').dataset.key=orig.key;$('#pad-midi').dataset.key=orig.midi;
-  $('#pad-action').onchange=e=>$('#pad-label').value=options[e.target.value].label||'';
-  $('#pad-key').onclick=e=>{binding=true;e.target.textContent='…'};
+  const extra=()=>{
+   const o=options[$('#pad-action').value],d=o.data;
+   $('#pad-extra').innerHTML=['timer.take','slate.set'].includes(o.type)?`<label>${t('Секунди','Seconds')}<input id="pad-sec" type="number" min="1" max="86400" value="${esc(d.seconds||60)}"></label>`:o.type==='ticker.set'?`<label>${t('Текст','Text')}<textarea id="pad-text" maxlength="800">${esc(d.text)}</textarea></label>`:'';
+  };extra();
+  $('#pad-action').onchange=e=>{$('#pad-label').value=caption(options[e.target.value]).slice(0,50);extra()};
+  if(existing)$('#pad-copy').onclick=()=>add({...orig,key:'',midi:''});
+  $('#pad-key').onclick=e=>{learn=false;binding=true;e.target.textContent=t('Натисніть комбінацію…','Press shortcut…')};
   $('#pad-midi').onclick=()=>safe(async()=>{await enableMidi();learn=true;$('#pad-midi').textContent='…'});
   $('#pad-unbind').onclick=()=>{learn=binding=false;for(const id of ['#pad-key','#pad-midi']){$(id).dataset.key='';$(id).textContent=id==='#pad-key'?'⌨':'MIDI Learn'}};
   const done=()=>{selection=-1;learn=binding=editing=false;panel.replaceChildren();$('#configure').classList.remove('primary');refresh()};
   $('#pad-cancel').onclick=done;
-  if($('#pad-delete'))$('#pad-delete').onclick=()=>safe(async()=>{await act('deck.remove',{index});done()});
+  if($('#pad-delete'))$('#pad-delete').onclick=()=>safe(async()=>{if(confirm(t('Видалити кнопку? Наступні номери зсунуться.','Delete button? Later pad numbers will shift.'))){await act('deck.remove',{index});done()}});
   $('#pad-save').onclick=()=>safe(async()=>{
-   const {type,data}=options[$('#pad-action').value];
-   await act('deck.save',{index,type,data,label:$('#pad-label').value,color:$('#pad-color').value,wide:$('#pad-wide').checked,key:$('#pad-key').dataset.key,midi:$('#pad-midi').dataset.key});done();
+   const {type,data}=copy(options[$('#pad-action').value]);
+   if($('#pad-sec')){if(!$('#pad-sec').reportValidity())return;data.seconds=+$('#pad-sec').value}
+   if($('#pad-text'))data.text=$('#pad-text').value;
+   const to=existing?+$('#pad-position').value:index;
+   await act('deck.save',{index,to,type,data,label:$('#pad-label').value,color:$('#pad-color').value,wide:$('#pad-wide').checked,key:$('#pad-key').dataset.key,midi:$('#pad-midi').dataset.key});done();
   });
   panel.scrollIntoView({block:'nearest'});
  }
@@ -90,7 +119,10 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   editPad(pads().length,{...initialPads()[0],...item});
  }
  function mountDeck(){
-  $('#configure').onclick=e=>{editing=!editing;e.target.classList.toggle('primary',editing);refresh()};
+  if(!read().meta.demo)safe(async()=>{atemState=await request('/api/atem')});
+  $('#keys').onclick=()=>{if(selection>=0)$('#pad-cancel').click();editing=false;$('#configure').classList.remove('primary');const list=$('#key-list');list.hidden=!list.hidden;$('#pad-grid').hidden=!list.hidden;$('#keys').classList.toggle('primary',!list.hidden);refresh()};
+  $('#key-list').onclick=e=>{const row=e.target.closest('[data-assign]');if(row)editPad(+row.dataset.assign)};
+  $('#configure').onclick=e=>{if(!$('#key-list').hidden)$('#keys').click();if(selection>=0){$('#pad-cancel').click();return}editing=!editing;e.target.classList.toggle('primary',editing);refresh()};
   $('#more-pad').onclick=()=>add(initialPads()[2]);
   $('#pad-full').onclick=()=>expand($('.editor-card'));
   $('#pad-window').onclick=()=>{const u=new URL(location.href);u.searchParams.set('panel','quick');u.searchParams.set('solo','1');window.open(u,'_blank','noopener')};
@@ -102,11 +134,11 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
  const find=(field,value)=>{if(!read().state||$('#app').hidden)return -1;return pads().findIndex(p=>p[field]===value)};
  document.addEventListener('keydown',e=>{
   if(e.repeat||e.isComposing||['Control','Shift','Alt','Meta'].includes(e.key)||e.target.closest('input,textarea,select,[contenteditable]'))return;
-  if(e.key==='Escape')return;
+  if(e.key==='Escape'){if(selection>=0||editing){e.preventDefault();e.stopImmediatePropagation();$('#pad-cancel')?.click()}return}
   const k=(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+(e.metaKey?'Meta+':'')+e.code;
   if(binding&&$('#pad-key')){e.preventDefault();binding=false;$('#pad-key').textContent=$('#pad-key').dataset.key=k;return}
   if($('#drawing')&&e.ctrlKey&&['KeyZ','KeyY'].includes(e.code)){e.preventDefault();historyMove(e.code==='KeyZ'?-1:1);return}
-  if(selection>=0)return;
+  if(selection>=0||editing||$('#key-list')?.hidden===false)return;
   const i=find('key',k);if(i>=0){e.preventDefault();fire(i)}
  },true);
  async function enableMidi(){
@@ -118,7 +150,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
    if(!v||cmd===8){held.delete(id);return}
    if(held.has(id))return;held.add(id);
    if(learn&&$('#pad-midi')){learn=false;$('#pad-midi').textContent=$('#pad-midi').dataset.key=id;return}
-   const i=find('midi',id);if(i>=0&&selection<0)fire(i);
+   const i=find('midi',id);if(i>=0&&selection<0&&!editing)fire(i);
   }};
   midi.onstatechange=connect;connect();if($('#midi-enable'))$('#midi-enable').textContent='MIDI ✓';
  }
@@ -129,7 +161,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
  try{layers=JSON.parse(localStorage['ol-art']||'[]')}catch{}
  const copy=structuredClone;
  function save(){
-  try{localStorage['ol-art']=JSON.stringify(layers)}catch{toast(t('Не вдалося зберегти','Save failed'),true)}
+  try{localStorage[artKey]=JSON.stringify(layers)}catch{toast(t('Не вдалося зберегти','Save failed'),true)}
  }
  function before(){undo.push(copy(layers));if(undo.length>60)undo.shift();redo=[]}
  function historyMove(dir){
@@ -464,8 +496,68 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
    }:null;
   };
  }
- return {placement:()=>position,refresh,shutdown,onSignal:e=>safe(()=>onSignal(e)),pin:fn=>$('#pin-pad').onclick=()=>safe(()=>add(fn(layers))),
- views:{quick:deck,canvas:editor,monitor:monitorPanel},
+ let artKey='',atemTimer,atemState;
+ function syncProject(){
+  const s=read().state,id=s.projectId||'main',key=id==='main'?'ol-art':'ol-art-'+id;
+  if(key===artKey)return;
+  artKey=key;selected=0;undo=[];redo=[];layers=s.artDraft||[];
+  try{if(localStorage[key])layers=JSON.parse(localStorage[key])}catch{}
+ }
+ function projects(){
+  const s=read().state,id=s.projectId||'main',list=s.projects||[{id,name:'Overlazy'}];
+  return `<p class="hint">${t('Зміни зберігаються автоматично. Збережіть чернетку редактора, щоб передати її на сервер. Медіатека спільна.','Changes save automatically. Save the Designer draft to share it on the server. Media library is shared.')}</p>
+  <div class="studio-tools">${btn('project-new','＋ '+t('Новий','New'),'primary')}${btn('project-copy',t('Копія активного','Copy active'))}${btn('project-save',t('Зберегти макет','Save draft'))}${btn('project-restore',t('Взяти макет із сервера','Restore saved draft'))}</div>
+  <div id="project-list">${list.map(p=>`<div class="project-row" data-id="${p.id}"><strong>${id===p.id?'● ':''}${esc(p.name)}</strong><small>${p.id===id?t('Активний','Active'):''}</small><div class="studio-tools">${id!==p.id?`<button data-op="load">${t('Відкрити','Open')}</button>`:''}<button data-op="rename">${t('Перейменувати','Rename')}</button>${id!==p.id?`<button class="danger" data-op="delete">${t('Видалити','Delete')}</button>`:''}</div></div>`).join('')}</div>`;
+ }
+ function mountProjects(){
+  const op=(name,id)=>safe(async()=>{
+   const data={id};
+   if(['copy','new','rename'].includes(name)){
+    data.name=prompt(t('Назва проєкту','Project name'))?.trim();if(!data.name)return;
+   }
+   if(['copy','new','load'].includes(name)&&!confirm(t('Перемкнути проєкт для всіх і очистити ефірну графіку?','Switch for everyone and clear live graphics?')))return;
+   if(name==='delete'&&!confirm(t('Видалити цей проєкт назавжди?','Delete this project permanently?')))return;
+   if(name==='save'||name==='copy')data.layers=layers;
+   await act('project.'+name,data);nav('projects');toast('✓ '+t('Готово','Done'));
+  });
+  for(const name of ['new','save','copy'])$('#project-'+name).onclick=()=>op(name);
+  $('#project-restore').onclick=()=>{
+    const draft=read().state.artDraft;
+    if(!draft)return toast(t('Немає збереженого макета','No saved layout'),true);
+    if(confirm(t('Замінити локальну чернетку?','Replace local draft?'))){layers=copy(draft);save();nav('canvas')}
+  };
+  $('#project-list').onclick=e=>{if(e.target.dataset.op)op(e.target.dataset.op,e.target.closest('[data-id]').dataset.id)};
+ }
+ function switcher(){
+  if(read().meta.demo)return t('Для керування ATEM потрібен локальний сервер.','ATEM requires a local server.');
+  return `${isHost?`<label>ATEM · IPv4<input id="atem-ip" placeholder="192.168.0.…" value="${esc(localStorage.atemIP||'')}"></label><div class="studio-tools">${btn('atem-start',t('Підключити','Connect'),'primary')}${btn('atem-stop',t('Відключити','Disconnect'))}</div>`:t('Підключіть ATEM на серверному ПК через 127.0.0.1.','Connect ATEM on the host via 127.0.0.1.')}
+  <div id="atem-status" class="note-box"></div><div id="atem-bus"></div><p class="hint">${t('Preview готує вхід. Program, CUT та AUTO змінюють фізичний вихід ATEM. Кнопки можна призначити в Quick Control.','Preview stages an input. Program, CUT and AUTO change the physical ATEM output. Assign buttons in Quick Control.')}</p>`;
+ }
+ const switchLabel={off:t('Відключено','Offline'),waiting:t('Очікування ATEM… Перевірте IP та Ethernet.','Waiting for ATEM… Check IP and Ethernet.'),ready:t('Підключено','Connected'),error:t('Помилка ATEM','ATEM error')};
+ function mountAtem(){
+  const bus=$('#atem-bus');if(!bus)return;
+  let last='';
+  const update=async data=>{
+   const a=await request('/api/atem',data);
+   if(bus!==$('#atem-bus'))return;
+   atemState=a;
+   $('#atem-status').textContent=[switchLabel[a.status],a.model,a.ip].filter(Boolean).join(' · ');
+   if(last===JSON.stringify(a))return;
+   last=JSON.stringify(a);
+   bus.innerHTML=a.status==='ready'?['preview','program'].map(k=>`<h3>${k.toUpperCase()} · ${a[k]}</h3><div class="studio-tools">${a.inputs.map(i=>`<button data-bus="${k}" data-input="${i.id}" class="${a[k]===i.id?k+'-lit':''}">${esc(i.name)}</button>`).join('')}</div>`).join('')+'<div class="studio-tools"><button data-bus="cut">CUT</button><button data-bus="auto">AUTO</button></div>':'';
+  };
+  if(isHost){
+   $('#atem-start').onclick=()=>safe(()=>update({action:'connect',ip:localStorage.atemIP=$('#atem-ip').value.trim()}));
+   $('#atem-stop').onclick=()=>safe(()=>update({action:'disconnect'}));
+  }
+  bus.onclick=e=>{const {bus:action,input}=e.target.dataset;if(action&&(action!=='program'||confirm(t('Змінити ефірний вхід ATEM?','Switch ATEM Program?'))))safe(()=>update({action,input:Number(input)}))};
+  const tick=async()=>{if(bus!==$('#atem-bus'))return;
+    if(!document.hidden)try{await update()}catch{$('#atem-status')?.replaceChildren('ATEM · —')}
+    if(bus===$('#atem-bus'))atemTimer=setTimeout(tick,700);
+  };tick();
+ }
+ return {syncProject,placement:()=>position,refresh,shutdown,onSignal:e=>safe(()=>onSignal(e)),pin:fn=>$('#pin-pad').onclick=()=>safe(()=>add(fn(layers))),
+ views:{projects,atem:switcher,quick:deck,canvas:editor,monitor:monitorPanel},
  enter(tab){
    $('#drawing')?.cleanup();$('#drawing')?.remove();
    const wrap=$('.rehearsal .preview-wrap');
@@ -480,6 +572,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
     $('#editor').insertAdjacentHTML('beforeend','<div class="studio-tools"><select id="qr-ip">'+choices(read().meta.lan.map(url=>[new URL(url).hostname,url]))+'</select>'+btn('qr-open','QR · LAN')+'</div><img id="lan-qr" hidden alt="QR" style="max-width:100%">');
     $('#qr-open').onclick=()=>safe(async()=>{const {png}=await request('/api/operator-qr?ip='+$('#qr-ip').value);$('#lan-qr').src=png;$('#lan-qr').hidden=false});
    }
+   clearTimeout(atemTimer);if(tab==='atem')mountAtem();if(tab==='projects')mountProjects();
    if(tab==='quick')mountDeck();if(tab==='canvas')mountCanvas();if(tab==='monitor')mountMonitor();
    requestAnimationFrame(fit);
  }};

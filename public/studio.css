@@ -56,3 +56,15 @@ body:has(#native-box[open]) #proof-frame{pointer-events:none!important}
 .ol-meters{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:8px}
 .ol-meters label{display:flex;align-items:center;gap:6px;max-width:100%;font:11px system-ui}
 .ol-meters meter{width:88px}
+#pad-grid[hidden],#key-list[hidden]{display:none}
+#key-list button{width:100%;display:flex;justify-content:space-between;gap:10px;margin:4px 0;text-align:left;white-space:normal}
+#key-list span{flex:1;overflow-wrap:anywhere}
+#key-list kbd,.project-row small{color:var(--accent)}
+.project-row{border-top:1px solid var(--border);padding:16px 0 0;overflow-wrap:anywhere}
+.project-row small{margin-left:10px}
+#atem-bus .preview-lit{background:#92efaf;color:#101516}
+#atem-bus .program-lit{background:#ff7277;color:#101516}
+#atem-bus button{min-height:50px;min-width:80px}
+#pad-settings:not(:empty){background:var(--panel);padding:16px;border:1px solid var(--border);border-radius:12px}
+#pad-settings select{max-width:100%}
+#pad-settings label{min-width:0}

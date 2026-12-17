@@ -1,0 +1,31 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {createOverlayServer} from '../server.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'controls-'));
+const app=createOverlayServer({dataDir:dir,host:'127.0.0.1',port:0,easy:true});
+const base='http://127.0.0.1:'+(await app.start()).port;
+const browser=await chromium.launch({executablePath:process.env.BROWSER_PATH||undefined});
+try{
+ const p=await browser.newPage({viewport:{width:1366,height:768}});
+ const errors=[];
+ p.setDefaultTimeout(5500);
+ p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
+ p.on('dialog',d=>d.accept('Show B'));
+ await p.goto(base+'/control?panel=quick&lang=en');
+ await p.click('#keys');await p.click('[data-assign="3"]');
+ const choose=await p.locator('#pad-action optgroup').nth(1).locator('option').first().getAttribute('value');
+ await p.selectOption('#pad-action',choose);
+ await p.fill('#pad-label','Test');
+ await p.selectOption('#pad-position','0');
+ await p.click('#pad-key');await p.keyboard.press('F8');await p.click('#pad-save');
+ await p.locator('[data-assign="0"]').filter({hasText:'Test'}).waitFor();
+ await p.click('[data-assign="0"]');await p.click('#pad-delete');await p.locator('[data-assign="11"]').waitFor({state:'detached'});
+ await p.click('[data-tab="projects"]');await p.click('#project-copy');
+ await p.locator('.project-row').filter({hasText:'Show B'}).waitFor();
+ await p.click('[data-op="load"]');await p.waitForFunction(()=>document.querySelector('[data-id="main"] small')?.textContent==='Active');
+ await p.click('[data-tab="atem"]');await p.locator('#atem-ip').waitFor();
+ assert.deepEqual(errors,[]);console.log('Access, shortcuts, reorder, removal, project switch and ATEM panel OK');
+}finally{await browser.close();await app.close();fs.rmSync(dir,{recursive:true,force:true})}

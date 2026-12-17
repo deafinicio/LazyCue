@@ -6,10 +6,12 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, s => ({ '&': '&a
 const paths = { question:'M5 5h14v10H9l-4 4V5zm4 4h6m-6 3h4', speakers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m10-13a3 3 0 1 1-6 0 3 3 0 0 1 6 0m4 6a4 4 0 0 1 4 4v3', timer:'M12 8v5l3 2M9 2h6m3 3 2 2M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0', graphics:'M3 4h18v16H3V4zm0 11 5-5 5 5 4-3 4 4M15 8h.01', polls:'M4 20V11h4v9m3 0V4h4v16m3 0v-6h4v6', scenes:'M3 4h18v12H3zM7 20h10m-5-4v4', effects:'m12 2 2.8 6.2L22 11l-7.2 2.8L12 21l-2.8-7.2L2 11l7.2-2.8L12 2z', obs:'M4 4h16v12H4zM8 20h8m-4-4v4m-4-9 3 3 5-6', connect:'M8 8 4 12l4 4m8-8 4 4-4 4m-3-11-2 22' };
 const icon = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[id]}"></path></svg>`;
 Object.assign(paths,{slate:'M3 5h18v14H3z M10 9l5 3-5 3z',logo:paths.graphics,ticker:'M2 7h20v10H2z M6 12h12',output:'M2 4h20v14H2z M8 21h8'});
-Object.assign(paths,{quick:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',canvas:paths.graphics,monitor:paths.obs});
+Object.assign(paths,{quick:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',canvas:paths.graphics,monitor:paths.obs,projects:"M3 5h7l2 3h9v12H3z",atem:"M2 6h20v12H2z M6 10v4m4-4v4m4-4v4m4-4v4"});
 const en=language==='en';
 const tabs={
   quick:['Quick Control',en?'Control surface':'Пульт оператора',en?'Tap to fire. Configure to assign controls.':'Натисніть, щоб запустити. Для зміни призначень виберіть «Налаштувати».'],
+  projects:[en?'Projects':'Проєкти',en?'Library':'Бібліотека',en?'One active project for all operators':'Один активний проєкт для всіх операторів'],
+  atem:['ATEM','ATEM · M/E 1',en?'Ethernet switcher control':'Керування відеомікшером через Ethernet'],
   canvas:[en?'Designer':'Редактор',en?'Layers':'Шари',en?'Edit in Preview. Take the layout when ready.':'Редагуйте макет у репетиції. Виведіть його в ефір, коли будете готові.'],
   monitor:[en?'Video return':'Моніторинг','OBS · WebRTC',en?'Operator monitors only':'Відео лише на моніторах оператора'],
   slate:[tr("Заставка"),tr("Заставка з відліком"),tr("Задайте час і фон. Перевірте репетицію та запустіть відлік в ефірі.")],
@@ -42,7 +44,8 @@ function receive(message) {
   // HTTP command responses and SSE can arrive in a different order across two operators.
   if(state && message.state.revision < state.revision)return;
   const updateImages=activeTab==='logo' && JSON.stringify(state?.live.images)!==JSON.stringify(message.state.live.images);
-  state=message.state;offset=message.now-Date.now();dynamic();
+  const switched=state?.projectId!==message.state.projectId;
+  state=message.state;offset=message.now-Date.now();if(switched){studio.syncProject();nav('projects')}dynamic();
   if(updateImages && $('#logo-form'))rehearse();
 }
 async function act(type,data={}) { const message=await request('/api/action',{type,data}); receive(message); return message; }
@@ -398,7 +401,7 @@ offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;if(rec
   $('#proof-frame').src=proofURL.href;
   $('#preview').src=meta.overlayUrl+flags;
 }
-nav(activeTab);dynamic();fitPreview();events?.close();events=new EventSource('/api/events');events.addEventListener('signal',studio.onSignal);events.addEventListener('state',e=>{const d=JSON.parse(e.data);connection(true);receive(d);});events.addEventListener('clock',e=>{offset=Number(e.data)-Date.now();});events.onopen=()=>connection(true);events.onerror=()=>connection(false);}
+studio.syncProject();nav(activeTab);dynamic();fitPreview();events?.close();events=new EventSource('/api/events');events.addEventListener('signal',studio.onSignal);events.addEventListener('state',e=>{const d=JSON.parse(e.data);connection(true);receive(d);});events.addEventListener('clock',e=>{offset=Number(e.data)-Date.now();});events.onopen=()=>connection(true);events.onerror=()=>connection(false);}
 $('#login-form').onsubmit=async e=>{e.preventDefault();try{await request('/api/auth',{token:values(e.target).token});await boot();}catch(error){$('#login-error').textContent=error.message;}};
 const studio=createStudio({$,esc:escape,act,request,safe,toast,nav,read:()=>({state,meta}),redraw:()=>rehearse(lastSample),english:en,fit:fitPreview});
 studio.pin(layers=>{
@@ -540,7 +543,7 @@ function showRehearsal(){
   $('.rehearsal').scrollIntoView({block:'nearest'});
 }
 function draftChanged(){
-  if(['canvas','quick','monitor'].includes(activeTab))return;
+  if(['canvas','quick','monitor','projects','atem'].includes(activeTab))return;
   setupDraft();
   clearTimeout(previewDelay);
   previewDelay=setTimeout(()=>rehearse(),230);
@@ -570,7 +573,7 @@ function summary(){
   if($('#effect-form'))prepareEffect();
   const fx=state.live.effect;
   const until=fx.at+effectDuration(fx)-Date.now()-offset;
-  const playing=until>0 && !state.brand.reducedMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches && !(s.visible&&(s.background==='youtube'||s.layout==='full'));
+  const playing=!!effects[fx.kind]&&until>0 && !state.brand.reducedMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches && !(s.visible&&(s.background==='youtube'||s.layout==='full'));
   clearTimeout(effectRefresh);
   if(playing){
     visible.push([`${tr("Ефект ·")} `+effects[fx.kind][0],'effect.fire',{kind:'none'}]);

@@ -19,7 +19,7 @@ obs.on('connection',ws=>{
  else send(7,{requestId:d.requestId,requestStatus:{result:true},responseData:d.requestType==='GetSourceScreenshot'?{imageData:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII='}:{currentProgramSceneName:'Test'}});
  });
 });
-const browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+const browser=await chromium.launch({executablePath:process.env.BROWSER_PATH||undefined,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
 try{
  const errors=[];
  async function open(){

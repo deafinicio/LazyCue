@@ -70,3 +70,16 @@ test('Restart keeps queue and secrets but hides live graphics and closes poll',a
   const next=createOverlayServer({dataDir:dir,port:0,host:'127.0.0.1'});await next.start();
   t.after(()=>next.close());assert.equal(next.getState().live.title,null);assert.equal(next.getState().queue.length,1);assert.equal(next.getState().polls[0].status,'closed');assert.equal(next.secrets.control,app.secrets.control);
 });
+
+test('Passwordless access is opt-in and does not disclose the operator code',async t=>{
+ const {req}=await fixture(t);
+ assert.equal((await req('/api/auth',{local:true},false)).status,401);
+ const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'easy-'));
+ const app=createOverlayServer({easy:true,dataDir,port:0,host:'127.0.0.1'});
+ const base='http://127.0.0.1:'+(await app.start()).port;
+ t.after(async()=>{await app.close();fs.rmSync(dataDir,{recursive:true,force:true})});
+ const login=await fetch(base+'/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"local":true}'});
+ const cookie=login.headers.get('set-cookie').split(';')[0];
+ const data=await (await fetch(base+'/api/state',{headers:{cookie}})).json();
+ assert.equal(data.meta.operatorCode,'—');
+});
