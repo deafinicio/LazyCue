@@ -1,4 +1,4 @@
-import { transitions, initialPads, expireLayers, sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=466fb22ccd6b';
+import { transitions, initialPads, expireLayers, sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=950bfcf89b3e';
 const randomUUID = () => crypto.randomUUID();
 
 export class InputError extends Error {}

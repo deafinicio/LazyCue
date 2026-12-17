@@ -191,7 +191,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
         return json(res,200,await trigger((await body(req,512)).pad));
       const unlocked=easy&&!publicUrl&&nearby(req.socket.remoteAddress.replace(/^::ffff:/,''));
       if(route==='/api/access')return json(res,200,{app:'Overlazy',easy:unlocked});
-      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.5.0' });
+      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.5.1' });
       if (route === '/api/auth' && req.method === 'POST') {
         limit(`login:${req.socket.remoteAddress}`, 12, 60000);
         const input = await body(req);
@@ -300,7 +300,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           const width=Number(url.searchParams.get('width'));
           return json(res,200,await snapshot(text(url.searchParams.get('source'),200),[480,640,960,1280].includes(width)?width:640));
         }
-        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.5.0',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
+        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.5.1',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
         if(route==='/api/monitor/levels')return json(res,200,{inputs:obs.levels()});
         if(route==='/api/monitor/stats'){
           const stats=obs.connected?await obs.request('GetStats'):{};

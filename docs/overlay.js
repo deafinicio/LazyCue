@@ -1,6 +1,6 @@
-import {DemoEvents} from './demo-transport.js?v=466fb22ccd6b';
-import { tr } from './locale.js?v=466fb22ccd6b';
-import {mountAssets,artLayer,expireLayers,effects,markers,effectDuration} from './formats.js?v=466fb22ccd6b';
+import {DemoEvents} from './demo-transport.js?v=950bfcf89b3e';
+import { tr } from './locale.js?v=950bfcf89b3e';
+import {mountAssets,artLayer,expireLayers,effects,markers,effectDuration} from './formats.js?v=950bfcf89b3e';
 const key = new URLSearchParams(location.search).get('key');
 const stage = document.querySelector('#stage');
 if(new URLSearchParams(location.search).has('preview'))document.documentElement.classList.add('preview-mode');

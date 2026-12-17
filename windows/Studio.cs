@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("Overlazy")]
 [assembly: System.Reflection.AssemblyTitle("Overlazy")]
 [assembly: System.Reflection.AssemblyDescription("Live overlay controls for OBS Studio")]
-[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.1.0")]
 
 class Studio : Form {
     readonly string root=AppDomain.CurrentDomain.BaseDirectory;
@@ -29,7 +29,7 @@ class Studio : Form {
     string ControlPath { get { return "/control?lang="+Lang; } }
     string OverlayUrl { get { return address+"/overlay?key="+overlay+"&lang="+Lang; } }
 
-    readonly Button serverChoice=new Button(), clientChoice=new Button(), back=new Button(), scan=new Button(), join=new Button();
+    readonly Button serverChoice=new Button(), clientChoice=new Button(), back=new Button(), scan=new Button(), copyClient=new Button(), join=new Button();
     readonly Label roleHint=new Label(), endpointLabel=new Label(), secretLabel=new Label(), resultLabel=new Label();
     readonly ComboBox endpoint=new ComboBox();
     readonly TextBox secret=new TextBox();
@@ -39,6 +39,8 @@ class Studio : Form {
     void Role(int next){
         if(child!=null||busy)return;
         mode=next;
+        AcceptButton=mode==2?join:null;
+        if(mode==2&&!smoke&&endpoint.Text=="")try{endpoint.Text=ParseEndpoint(File.ReadAllText(RecentFile));}catch{}
         foreach(Control c in serverItems)c.Visible=mode==1;
         foreach(Control c in clientItems)c.Visible=mode==2;
         serverChoice.Visible=clientChoice.Visible=roleHint.Visible=mode==0;
@@ -46,6 +48,7 @@ class Studio : Form {
         if(mode!=2)secret.Clear();
         if(mode!=1)simple.Checked=false;
         ApplyLanguage();
+        if(mode==2){join.BringToFront();endpoint.Focus();EndpointChanged();}
     }
     void RoleLabels(){
         heading.Text=mode==1?L("Сервер","Server"):mode==2?L("Клієнт","Client"):L("Оберіть режим","Choose a mode");
@@ -58,7 +61,8 @@ class Studio : Form {
         endpointLabel.Text=L("Адреса сервера з портом або вибір зі списку","Server address with port or choose from list");
         secretLabel.Text=L("Код оператора  ·  можна ввести згодом у браузері","Operator code  ·  you can also enter it in the browser");
         scan.Text=L("Пошук у LAN","Find in LAN");
-        join.Text=L("Відкрити студію   ↗","Open studio   ↗");
+        join.Text=L("Підключитися","Connect");
+        copyClient.Text=L("Копіювати посилання","Copy studio link");
         resultLabel.Text=L("Приклад   192.168.0.104:3000","Example   192.168.0.104:3000");
     }
     System.Collections.Generic.Dictionary<string,string> modes=new System.Collections.Generic.Dictionary<string,string>();
@@ -67,53 +71,115 @@ class Studio : Form {
         string access;
         bool known=modes.TryGetValue(endpoint.Text,out access);
         secret.Enabled=!(known && access=="open");
+        if(!known)resultLabel.Text=L("Вставте посилання або IP:порт, наприклад 192.168.0.104:3000. Натисніть Enter, щоб відкрити студію у браузері.","Paste a URL or IP:port such as 192.168.0.104:3000. Press Enter to open the studio in your browser.");
         if(known)resultLabel.Text=secret.Enabled?L("Потрібен код оператора","Operator code required"):L("Сервер без коду","No code required");
     }
-    async void Discover(){
-        scan.Enabled=false;modes.Clear();endpoint.Items.Clear();EndpointChanged();
-        resultLabel.Text=L("Пошук…","Searching…");
+    const int DiscoveryPort=49315;
+    string RecentFile { get { return Path.Combine(data,"last-server.txt"); } }
+    static string ParseEndpoint(string input){
+        string host=input.Trim();
+        Uri uri; IPAddress ip;
+        if(!Uri.TryCreate(host.Contains("://")?host:"http://"+host,UriKind.Absolute,out uri)
+           ||uri.Scheme!="http"||uri.UserInfo!=""||!IPAddress.TryParse(uri.Host,out ip)
+           ||ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork||uri.Port<1)
+            throw new FormatException();
+        return ip+":"+(uri.IsDefaultPort?3000:uri.Port);
+    }
+    string ClientUrl(){
+        var url="http://"+ParseEndpoint(endpoint.Text)+ControlPath;
+        if(secret.Enabled&&secret.Text.Trim()!="")url+="#token="+Uri.EscapeDataString(secret.Text.Trim());
+        return url;
+    }
+    static IPAddress Broadcast(IPAddress address,IPAddress mask){
+        var bytes=address.GetAddressBytes();var bits=mask.GetAddressBytes();
+        for(int i=0;i<4;i++)bytes[i]=(byte)(bytes[i]|(255-bits[i]));
+        return new IPAddress(bytes);
+    }
+    static System.Collections.Generic.Dictionary<string,string> Probe(IPAddress local,IPAddress target){
+        var list=new System.Collections.Generic.Dictionary<string,string>();
+        string nonce=Guid.NewGuid().ToString("N");
         try{
-            var found=await Task.Run(()=>{
-                var list=new System.Collections.Generic.Dictionary<string,string>();
-                string nonce=Guid.NewGuid().ToString("N");
-                using(var udp=new System.Net.Sockets.UdpClient(0)){
-                    udp.EnableBroadcast=true;udp.Client.ReceiveTimeout=250;
-                    byte[] msg=System.Text.Encoding.ASCII.GetBytes("OVERLAZY_FIND "+nonce);
-                    udp.Send(msg,msg.Length,new IPEndPoint(IPAddress.Broadcast,49315));
-                    var clock=Stopwatch.StartNew();
-                    while(clock.ElapsedMilliseconds<2000){
-                        var peer=new IPEndPoint(IPAddress.Any,0);
-                        try{
-                            var parts=System.Text.Encoding.ASCII.GetString(udp.Receive(ref peer)).Split(' ');
-                            int n;
-                            if(peer.Port==49315&&parts.Length==4&&parts[0]=="OVERLAZY"&&parts[1]==nonce&&int.TryParse(parts[2],out n)&&n>0&&n<=65535)
-                                list[peer.Address+":"+n]=parts[3];
-                        }catch(System.Net.Sockets.SocketException){ }
+            using(var udp=new System.Net.Sockets.UdpClient(new IPEndPoint(local,0))){
+                udp.EnableBroadcast=true;udp.Client.ReceiveTimeout=150;
+                byte[] msg=System.Text.Encoding.ASCII.GetBytes("OVERLAZY_FIND "+nonce);
+                var clock=Stopwatch.StartNew();int next=0;
+                while(clock.ElapsedMilliseconds<2400){
+                    if(clock.ElapsedMilliseconds>=next){
+                        udp.Send(msg,msg.Length,new IPEndPoint(target,DiscoveryPort));next+=750;
                     }
+                    var peer=new IPEndPoint(IPAddress.Any,0);
+                    try{
+                        var parts=System.Text.Encoding.ASCII.GetString(udp.Receive(ref peer)).Split(' ');
+                        int n;
+                        if(peer.Port==DiscoveryPort&&parts.Length==4&&parts[0]=="OVERLAZY"&&parts[1]==nonce
+                           &&int.TryParse(parts[2],out n)&&n>0&&n<=65535&&(parts[3]=="open"||parts[3]=="code"))
+                            list[peer.Address+":"+n]=parts[3];
+                    }catch(System.Net.Sockets.SocketException){ }
                 }
-                return list;
-            });
-            if(IsDisposed)return;
-            modes=found;endpoint.Items.AddRange(found.Keys.ToArray());
-            if(found.Count>0){
-                endpoint.SelectedIndex=0;
-                resultLabel.Text=L("Знайдено серверів — ","Servers found — ")+found.Count;
-                EndpointChanged();if(found.Count>1)endpoint.DroppedDown=true;
-            }else resultLabel.Text=L("Серверів не знайдено. Введіть IP і порт вручну.","No servers found. Enter IP and port manually.");
-        }catch{resultLabel.Text=L("Пошук недоступний. Введіть IP і порт.","Discovery unavailable. Enter IP and port.");}
-        finally{scan.Enabled=true;}
+            }
+        }catch(System.Net.Sockets.SocketException){}
+        return list;
     }
-    void Join(){
+    static string CheckAddress(string host){
         try{
-            string host=endpoint.Text.Trim();
-            Uri uri; IPAddress ip;
-            if(!Uri.TryCreate(host.Contains("://")?host:"http://"+host,UriKind.Absolute,out uri)||uri.Scheme!="http"||uri.UserInfo!=""||!IPAddress.TryParse(uri.Host,out ip)||ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)throw new Exception();
-            var url="http://"+ip+":"+(uri.IsDefaultPort?3000:uri.Port)+ControlPath;
-            if(secret.Enabled&&secret.Text.Trim()!="")url+="#token="+Uri.EscapeDataString(secret.Text.Trim());
-            Process.Start(new ProcessStartInfo(url){UseShellExecute=true});secret.Clear();
-        }catch{resultLabel.Text=L("Перевірте адресу IPv4 і порт.","Check IPv4 address and port.");}
+            string url="http://"+ParseEndpoint(host)+"/api/access";
+            var request=(HttpWebRequest)WebRequest.Create(url);
+            request.Proxy=null;request.AllowAutoRedirect=false;request.Timeout=1800;request.ReadWriteTimeout=1800;
+            using(var response=request.GetResponse())
+            using(var stream=new StreamReader(response.GetResponseStream())){
+                char[] buf=new char[256];int size=stream.ReadBlock(buf,0,buf.Length);
+                var s=new string(buf,0,size);
+                if(s=="{\"app\":\"Overlazy\",\"easy\":true}")return "open";
+                if(s=="{\"app\":\"Overlazy\",\"easy\":false}")return "code";
+            }
+        }catch(Exception){}
+        return null;
     }
-
+    async void Discover(){
+        if(!scan.Enabled)return;
+        string typed=endpoint.Text;
+        scan.Enabled=false;
+        resultLabel.Text=L("Пошук через активні мережеві адаптери…","Searching active network adapters…");
+        try{
+            var checks=new System.Collections.Generic.List<Task<System.Collections.Generic.Dictionary<string,string>>>();
+            checks.Add(Task.Run(()=>Probe(IPAddress.Any,IPAddress.Broadcast)));
+            foreach(var adapter in NetworkInterface.GetAllNetworkInterfaces()){
+                if(adapter.OperationalStatus!=OperationalStatus.Up||adapter.NetworkInterfaceType==NetworkInterfaceType.Loopback)continue;
+                foreach(var item in adapter.GetIPProperties().UnicastAddresses){
+                    if(item.Address.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork||item.IPv4Mask==null)continue;
+                    var addr=item.Address;var dest=Broadcast(addr,item.IPv4Mask);
+                    if(!dest.Equals(addr))checks.Add(Task.Run(()=>Probe(addr,dest)));
+                }
+            }
+            var direct=Task.Run(()=>CheckAddress(typed));
+            var found=new System.Collections.Generic.Dictionary<string,string>();
+            foreach(var batch in await Task.WhenAll(checks))foreach(var pair in batch)found[pair.Key]=pair.Value;
+            string access=await direct;
+            if(IsDisposed||mode!=2||endpoint.Text!=typed)return;
+            if(access!=null)found[ParseEndpoint(typed)]=access;
+            if(found.Count==0){
+                resultLabel.Text=L("Немає відповіді. Введіть IP:порт і натисніть «Підключитися». На сервері перевірте дозвіл UDP 49315 у приватній мережі.","No response. Enter IP:port and click Connect. Check Private network UDP 49315 on the server.");
+                return;
+            }
+            modes=found;
+            endpoint.Items.Clear();endpoint.Items.AddRange(found.Keys.ToArray());
+            endpoint.SelectedItem=access!=null?ParseEndpoint(typed):found.Keys.First();
+            EndpointChanged();
+            if(found.Count>1)endpoint.DroppedDown=true;
+        }catch{if(!IsDisposed)resultLabel.Text=L("Пошук недоступний. Введіть IP і порт.","Discovery unavailable. Enter IP and port.");}
+        finally{if(!IsDisposed)scan.Enabled=true;}
+    }
+    async void Join(){
+        string url,host;
+        try{url=ClientUrl();host=ParseEndpoint(endpoint.Text);}
+        catch{resultLabel.Text=L("Введіть IPv4 і порт, наприклад 192.168.0.104:3000, або вставте посилання з сервера.","Enter IPv4 and port, e.g. 192.168.0.104:3000, or paste the server link.");endpoint.Focus();return;}
+        try{
+            Process.Start(new ProcessStartInfo(url){UseShellExecute=true});secret.Clear();
+        }catch{resultLabel.Text=L("Не вдалося відкрити браузер. Скопіюйте адресу нижче.","Browser launch failed. Copy the address below.");return;}
+        resultLabel.Text=L("Відкрито в браузері · ","Opened in browser · ")+host;
+        var access=await Task.Run(()=>CheckAddress(host));
+        if(access!=null&&!smoke)try{File.WriteAllText(RecentFile,host);}catch{}
+    }
     void ApplyLanguage(){
         Text="Overlazy  |  "+L("Налаштування сервера","Server settings");
         network.Text=L("Діагностика LAN","LAN diagnostics");
@@ -228,13 +294,18 @@ class Studio : Form {
         Caption(roleHint,"",112,11,false);roleHint.Height=75;
         ActionButton(serverChoice,"",28,202,616,()=>Role(1),true);
         ActionButton(clientChoice,"",28,263,616,()=>Role(2));
-        Caption(endpointLabel,"",130,11,true);
-        Place(endpoint,28,175,400,32);endpoint.TextChanged+=(s,e)=>EndpointChanged();
-        ActionButton(scan,"",440,166,204,()=>Discover());
-        Caption(resultLabel,"",215,10,false);
-        Caption(secretLabel,"",266,10,false);Place(secret,28,308,616,32);secret.UseSystemPasswordChar=true;
-        ActionButton(join,"",28,370,616,()=>Join(),true);
-        clientItems=new Control[]{endpointLabel,endpoint,scan,resultLabel,secretLabel,secret,join};
+        Caption(endpointLabel,"",92,11,true);
+        Place(endpoint,28,132,400,32);endpoint.TextChanged+=(s,e)=>EndpointChanged();
+        ActionButton(scan,"",440,124,204,()=>Discover());
+        Caption(resultLabel,"",330,10,false);resultLabel.Height=74;
+        Caption(secretLabel,"",180,10,false);Place(secret,28,216,616,32);secret.UseSystemPasswordChar=true;
+        ActionButton(join,"",28,262,388,()=>Join(),true);
+        join.Font=new Font("Segoe UI",11,FontStyle.Bold);join.Height=50;
+        ActionButton(copyClient,"",430,262,214,()=>{
+            try{Clipboard.SetText("http://"+ParseEndpoint(endpoint.Text)+ControlPath);resultLabel.Text=L("Посилання скопійовано без коду.","Studio link copied without code.");}
+            catch{resultLabel.Text=L("Перевірте адресу та буфер обміну.","Check address and clipboard.");}
+        });copyClient.Height=50;
+        clientItems=new Control[]{endpointLabel,endpoint,scan,resultLabel,secretLabel,secret,join,copyClient};
         logo.Visible=false;
         Role(0);
         var refresh=new System.Windows.Forms.Timer{Interval=5000};
@@ -243,7 +314,11 @@ class Studio : Form {
         Shown+=async(s,e)=>{if(smoke){
                 if(child!=null||mode!=0){Close();return;}
                 Role(2);modes["192.168.0.104:3000"]="open";endpoint.Text="192.168.0.104:3000";
-                if(secret.Enabled||child!=null){Close();return;}
+                if(secret.Enabled||child!=null||!join.Visible||!join.Enabled||AcceptButton!=join||join.Text!="Підключитися"||!ClientRectangle.Contains(join.Bounds)){Close();return;}
+                endpoint.Text="http://192.168.0.104:3000/control?lang=en";
+                if(ClientUrl()!="http://192.168.0.104:3000/control?lang=uk"){Close();return;}
+                endpoint.Text="192.168.0.104:3123";secret.Text="test";
+                if(ClientUrl()!="http://192.168.0.104:3123/control?lang=uk#token=test"){Close();return;}
                 Role(1);await Check();
             }};
         FormClosing+=(s,e)=>{
@@ -293,7 +368,7 @@ class Studio : Form {
             string discovery="Overlazy-Discovery-"+ip;
             script+="if(Get-NetFirewallRule -Name '"+discovery+"' -ErrorAction SilentlyContinue){Enable-NetFirewallRule -Name '"+discovery+"'}else{New-NetFirewallRule -Name '"+discovery+"' -DisplayName '"+discovery+"' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 49315 -Program '"+exe+"' -RemoteAddress LocalSubnet -Profile Private};";
         }else{
-            script+="Get-NetIPAddress -IPAddress "+ip+" | ForEach-Object { Get-NetConnectionProfile -InterfaceIndex $_.InterfaceIndex | Select-Object NetworkCategory }; Get-NetTCPConnection -LocalPort "+p+" -State Listen | Select-Object LocalAddress,LocalPort,OwningProcess | Format-List; $r=Get-NetFirewallRule -Name '"+rule+"' -ErrorAction SilentlyContinue; if($r){$r|Format-List DisplayName,Enabled,Profile,Action}else{'Overlazy LAN rule: -'};";
+            script+="Get-NetIPAddress -IPAddress "+ip+" | ForEach-Object { Get-NetConnectionProfile -InterfaceIndex $_.InterfaceIndex | Select-Object NetworkCategory }; Get-NetTCPConnection -LocalPort "+p+" -State Listen | Select-Object LocalAddress,LocalPort,OwningProcess | Format-List; $r=Get-NetFirewallRule -Name '"+rule+"' -ErrorAction SilentlyContinue; if($r){$r|Format-List DisplayName,Enabled,Profile,Action}else{'Overlazy LAN rule: -'}; 'UDP 49315'; Get-NetUDPEndpoint -LocalPort 49315 -ErrorAction SilentlyContinue | Format-List LocalAddress,LocalPort,OwningProcess;Get-NetFirewallRule -Name 'Overlazy-Discovery-"+ip+"' -ErrorAction SilentlyContinue | Format-List DisplayName,Enabled,Profile,Action;";
         }
         script+="exit 0}catch{exit 1}";
         try{
@@ -341,6 +416,7 @@ class Studio : Form {
                 var message=await proc.StandardOutput.ReadLineAsync();
                 if(child!=proc)return;
                 if(message==null)break;
+                if(message.StartsWith("udp-error"))info.Text=L("Пошук недоступний. Перевірте UDP 49315 або передайте посилання вручну.","Discovery unavailable. Check UDP 49315 or share a manual link.");
                 if(message.StartsWith("lan "))ShowIPs(message.Substring(4));
             }
         }catch(IOException){}catch(ObjectDisposedException){}
@@ -367,6 +443,10 @@ class Studio : Form {
             start.PerformClick();await WaitReady();
             if(portCaption.Bounds.IntersectsWith(start.Bounds)||portCaption.Bounds.IntersectsWith(port.Bounds))
                 throw new Exception("Port caption overlaps controls");
+            if(Broadcast(IPAddress.Parse("192.168.0.100"),IPAddress.Parse("255.255.255.0")).ToString()!="192.168.0.255")throw new Exception("Broadcast");
+            if(await Task.Run(()=>CheckAddress(address))!="code")throw new Exception("Direct discovery");
+            var detected=await Task.Run(()=>Probe(IPAddress.Loopback,IPAddress.Loopback));
+            if(!detected.ContainsKey("127.0.0.1:"+port.Value))throw new Exception("UDP discovery");
             var original=token;
             var pid=child.Id;
             language.SelectedIndex=1;

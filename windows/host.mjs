@@ -13,7 +13,7 @@ async function shutdown(){
 }
 try{
   await app.start();
-  stopDiscovery=announce(app.server.address().port,easy);
+  stopDiscovery=announce(app.server.address().port,easy,()=>console.log('udp-error'));
   console.log('ready '+app.secrets.control+' '+app.secrets.overlay);
   function update(){console.log('lan '+app.refreshAddresses().join(','))}
   update();
