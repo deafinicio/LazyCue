@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'public/**'
+      - 'brand/banner.png'
       - 'lib/state.mjs'
       - 'scripts/**'
       - 'docs/**'

@@ -1,6 +1,6 @@
-# Overlazy · Local buttons / Локальні кнопки
+# LazyCue · Local buttons / Локальні кнопки
 
-**Stream Deck** → System → Hotkey. Match a Quick Control shortcut and focus Overlazy. MIDI Note On and nonzero CC trigger on the rising edge. Release with Note Off or CC 0. Web MIDI needs a compatible browser on localhost or HTTPS.
+**Stream Deck** → System → Hotkey. Match a Quick Control shortcut and focus LazyCue. MIDI Note On and nonzero CC trigger on the rising edge. Release with Note Off or CC 0. Web MIDI needs a compatible browser on localhost or HTTPS.
 
 Для Stream Deck задайте ту саму комбінацію в Hotkey, що й у Quick Control. Вікно студії має бути активним. MIDI спрацьовує при натисканні. Відпустіть кнопку перед повтором. Для фонового керування з цього ж ПК можна надіслати запит із Companion або іншого клієнта.
 

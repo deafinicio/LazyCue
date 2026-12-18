@@ -80,17 +80,38 @@ test('Slate owns its deadline, validates media and preserves the corner timer',(
   assert.equal(s.live.timer.visible,true);
 });
 
-test('Overlazy upgrades previous defaults without replacing custom names or captions',()=>{
+test('LazyCue upgrades previous defaults without replacing custom names or captions',()=>{
   const state=initialState();
-  assert.equal(state.brand.name,'Overlazy');
+  assert.equal(state.brand.name,'LazyCue');
   delete state.brandingVersion;
   state.brand.name='CueWeft';
   state.scenes=[{brand:{name:'Overlay Studio'}},{brand:{name:'My podcast'}}];
   state.live.slate.title='CueWeft';
   upgradeBranding(state);
-  assert.equal(state.brand.name,'Overlazy');
-  assert.deepEqual(state.scenes.map(s=>s.brand.name),['Overlazy','My podcast']);
+  assert.equal(state.brand.name,'LazyCue');
+  assert.deepEqual(state.scenes.map(s=>s.brand.name),['LazyCue','My podcast']);
   assert.equal(state.live.slate.title,'CueWeft');
   state.brand.name='CueWeft';
   assert.equal(upgradeBranding(state).brand.name,'CueWeft');
+});
+
+test('LazyCue upgrades Overlazy projects, scenes and default pads once',()=>{
+  const state=initialState();
+  state.brandingVersion=1;
+  state.brand.name='Overlazy';
+  state.projects=[{id:'main',name:'Overlazy'},{id:'other',name:'My show'}];
+  state.archive={other:{brandingVersion:1,brand:{name:'My show'},scenes:[{brand:{name:'Overlazy'}}]}};
+  state.pads=[{type:'slate.set',data:{title:'Overlazy'}},{type:'ticker.set',data:{text:'My text'}},{type:'ticker.set',data:{text:'Overlazy'}}];
+  state.live.slate.title='Overlazy';
+  upgradeBranding(state);
+  assert.equal(state.brand.name,'LazyCue');
+  assert.deepEqual(state.projects.map(p=>p.name),['LazyCue','My show']);
+  assert.equal(state.archive.other.brand.name,'My show');
+  assert.equal(state.archive.other.scenes[0].brand.name,'LazyCue');
+  assert.equal(state.pads[0].data.title,'LazyCue');
+  assert.equal(state.pads[1].data.text,'My text');
+  assert.equal(state.pads[2].data.text,'LazyCue');
+  assert.equal(state.live.slate.title,'Overlazy');
+  state.brand.name='Overlazy';
+  assert.equal(upgradeBranding(state).brand.name,'Overlazy');
 });

@@ -9,11 +9,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyProduct("Overlazy")]
-[assembly: System.Reflection.AssemblyTitle("Overlazy")]
-[assembly: System.Reflection.AssemblyDescription("Live overlay controls for OBS Studio")]
-[assembly: System.Reflection.AssemblyVersion("1.5.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.1.0")]
+[assembly: System.Reflection.AssemblyProduct("LazyCue")]
+[assembly: System.Reflection.AssemblyTitle("LazyCue")]
+[assembly: System.Reflection.AssemblyDescription("LazyCue live graphics for OBS Studio and ATEM control")]
+[assembly: System.Reflection.AssemblyVersion("1.5.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.2.0")]
 
 class Studio : Form {
     readonly string root=AppDomain.CurrentDomain.BaseDirectory;
@@ -52,7 +52,7 @@ class Studio : Form {
     }
     void RoleLabels(){
         heading.Text=mode==1?L("Сервер","Server"):mode==2?L("Клієнт","Client"):L("Оберіть режим","Choose a mode");
-        Text="Overlazy  |  "+heading.Text;
+        Text="LazyCue  |  "+heading.Text;
         serverChoice.Text=L("Сервер   ·   ПК з OBS","Server   ·   OBS PC");
         clientChoice.Text=L("Клієнт   ·   пульт оператора","Client   ·   Operator");
         back.Text=L("‹  Змінити режим","‹  Change mode");
@@ -101,17 +101,21 @@ class Studio : Form {
         try{
             using(var udp=new System.Net.Sockets.UdpClient(new IPEndPoint(local,0))){
                 udp.EnableBroadcast=true;udp.Client.ReceiveTimeout=150;
-                byte[] msg=System.Text.Encoding.ASCII.GetBytes("OVERLAZY_FIND "+nonce);
+                byte[] msg=System.Text.Encoding.ASCII.GetBytes("LAZYCUE_FIND "+nonce);
+                byte[] legacy=System.Text.Encoding.ASCII.GetBytes("OVERLAZY_FIND "+nonce);
                 var clock=Stopwatch.StartNew();int next=0;
                 while(clock.ElapsedMilliseconds<2400){
                     if(clock.ElapsedMilliseconds>=next){
-                        udp.Send(msg,msg.Length,new IPEndPoint(target,DiscoveryPort));next+=750;
+                        var dest=new IPEndPoint(target,DiscoveryPort);
+                        udp.Send(msg,msg.Length,dest);
+                        if(next>0)udp.Send(legacy,legacy.Length,dest);
+                        next+=750;
                     }
                     var peer=new IPEndPoint(IPAddress.Any,0);
                     try{
                         var parts=System.Text.Encoding.ASCII.GetString(udp.Receive(ref peer)).Split(' ');
                         int n;
-                        if(peer.Port==DiscoveryPort&&parts.Length==4&&parts[0]=="OVERLAZY"&&parts[1]==nonce
+                        if(peer.Port==DiscoveryPort&&parts.Length==4&&(parts[0]=="LAZYCUE"||parts[0]=="OVERLAZY")&&parts[1]==nonce
                            &&int.TryParse(parts[2],out n)&&n>0&&n<=65535&&(parts[3]=="open"||parts[3]=="code"))
                             list[peer.Address+":"+n]=parts[3];
                     }catch(System.Net.Sockets.SocketException){ }
@@ -122,15 +126,15 @@ class Studio : Form {
     }
     static string CheckAddress(string host){
         try{
-            string url="http://"+ParseEndpoint(host)+"/api/access";
+            string url="http://"+ParseEndpoint(host)+"/api/access?client=lazycue";
             var request=(HttpWebRequest)WebRequest.Create(url);
             request.Proxy=null;request.AllowAutoRedirect=false;request.Timeout=1800;request.ReadWriteTimeout=1800;
             using(var response=request.GetResponse())
             using(var stream=new StreamReader(response.GetResponseStream())){
                 char[] buf=new char[256];int size=stream.ReadBlock(buf,0,buf.Length);
                 var s=new string(buf,0,size);
-                if(s=="{\"app\":\"Overlazy\",\"easy\":true}")return "open";
-                if(s=="{\"app\":\"Overlazy\",\"easy\":false}")return "code";
+                if(s=="{\"app\":\"LazyCue\",\"easy\":true}"||s=="{\"app\":\"Overlazy\",\"easy\":true}")return "open";
+                if(s=="{\"app\":\"LazyCue\",\"easy\":false}"||s=="{\"app\":\"Overlazy\",\"easy\":false}")return "code";
             }
         }catch(Exception){}
         return null;
@@ -181,7 +185,7 @@ class Studio : Form {
         if(access!=null&&!smoke)try{File.WriteAllText(RecentFile,host);}catch{}
     }
     void ApplyLanguage(){
-        Text="Overlazy  |  "+L("Налаштування сервера","Server settings");
+        Text="LazyCue  |  "+L("Налаштування сервера","Server settings");
         network.Text=L("Діагностика LAN","LAN diagnostics");
         firewall.Text=L("Дозволити у приватній мережі","Allow on private network");
         heading.Text=L("Налаштування сервера","Server settings");
@@ -210,7 +214,7 @@ class Studio : Form {
 
     [STAThread] static int Main(string[] args){
         bool first;using(var gate=new Mutex(true,@"Local\OverlayStudioManager",out first)){
-            if(!first){MessageBox.Show("Overlazy is already open.\nВікно Overlazy уже відкрите.");return 1;}
+            if(!first){MessageBox.Show("LazyCue is already open.\nВікно LazyCue уже відкрите.");return 1;}
             Application.EnableVisualStyles();
             var app=new Studio(args.Contains("--smoke"));
             Application.Run(app);
@@ -254,7 +258,7 @@ class Studio : Form {
         FormBorderStyle=FormBorderStyle.FixedSingle; MaximizeBox=false;
         BackColor=Color.FromArgb(19,24,31);ForeColor=ink;
         ActionButton(back,"",28,8,210,()=>Role(0));
-        var logo=new Label();Caption(logo,"OVERLAZY    /    WINDOWS",22,10,false);
+        var logo=new Label();Caption(logo,"LAZYCUE    /    WINDOWS",22,10,false);
         Caption(heading,"",49,20,true);
         Caption(status,"",102,12,true);
         Caption(portCaption,"",140,10,false);
@@ -324,7 +328,7 @@ class Studio : Form {
         FormClosing+=(s,e)=>{
             if(quitting)return;
             if(busy){e.Cancel=true;return;}
-            if(child!=null&&!smoke&&MessageBox.Show(L("Закриття вікна зупинить сервер. Продовжити?","Closing this window stops the server. Continue?"),"Overlazy",MessageBoxButtons.YesNo)!=DialogResult.Yes){e.Cancel=true;return;}
+            if(child!=null&&!smoke&&MessageBox.Show(L("Закриття вікна зупинить сервер. Продовжити?","Closing this window stops the server. Continue?"),"LazyCue",MessageBoxButtons.YesNo)!=DialogResult.Yes){e.Cancel=true;return;}
             quitting=true;refresh.Stop();Halt();
         };
     }
@@ -359,16 +363,16 @@ class Studio : Form {
         IPAddress ip;
         if(!IPAddress.TryParse(host,out ip)||ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)return;
         string p=port.Value.ToString("0",System.Globalization.CultureInfo.InvariantCulture);
-        if(allow && MessageBox.Show(L("Дозволити Overlazy у приватній мережі для локальної підмережі? Порт ","Allow Overlazy for the local subnet on private networks? Port ")+p+" TCP + 49315 UDP · "+ip,"Overlazy",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
-        string rule="Overlazy-LAN-"+ip+"-"+p;
+        if(allow && MessageBox.Show(L("Дозволити LazyCue у приватній мережі для локальної підмережі? Порт ","Allow LazyCue for the local subnet on private networks? Port ")+p+" TCP + 49315 UDP · "+ip,"LazyCue",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+        string rule="LazyCue-LAN-"+ip+"-"+p;
         string exe=Path.Combine(root,"runtime","node.exe").Replace("'","''");
         string script="$ErrorActionPreference='Stop';try {";
         if(allow){
             script+="if(Get-NetFirewallRule -Name '"+rule+"' -ErrorAction SilentlyContinue){Enable-NetFirewallRule -Name '"+rule+"'} else {New-NetFirewallRule -Name '"+rule+"' -DisplayName '"+rule+"' -Direction Inbound -Action Allow -Protocol TCP -LocalPort "+p+" -Program '"+exe+"' -LocalAddress "+ip+" -RemoteAddress LocalSubnet -Profile Private};";
-            string discovery="Overlazy-Discovery-"+ip;
+            string discovery="LazyCue-Discovery-"+ip;
             script+="if(Get-NetFirewallRule -Name '"+discovery+"' -ErrorAction SilentlyContinue){Enable-NetFirewallRule -Name '"+discovery+"'}else{New-NetFirewallRule -Name '"+discovery+"' -DisplayName '"+discovery+"' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 49315 -Program '"+exe+"' -RemoteAddress LocalSubnet -Profile Private};";
         }else{
-            script+="Get-NetIPAddress -IPAddress "+ip+" | ForEach-Object { Get-NetConnectionProfile -InterfaceIndex $_.InterfaceIndex | Select-Object NetworkCategory }; Get-NetTCPConnection -LocalPort "+p+" -State Listen | Select-Object LocalAddress,LocalPort,OwningProcess | Format-List; $r=Get-NetFirewallRule -Name '"+rule+"' -ErrorAction SilentlyContinue; if($r){$r|Format-List DisplayName,Enabled,Profile,Action}else{'Overlazy LAN rule: -'}; 'UDP 49315'; Get-NetUDPEndpoint -LocalPort 49315 -ErrorAction SilentlyContinue | Format-List LocalAddress,LocalPort,OwningProcess;Get-NetFirewallRule -Name 'Overlazy-Discovery-"+ip+"' -ErrorAction SilentlyContinue | Format-List DisplayName,Enabled,Profile,Action;";
+            script+="Get-NetIPAddress -IPAddress "+ip+" | ForEach-Object { Get-NetConnectionProfile -InterfaceIndex $_.InterfaceIndex | Select-Object NetworkCategory }; Get-NetTCPConnection -LocalPort "+p+" -State Listen | Select-Object LocalAddress,LocalPort,OwningProcess | Format-List; $r=Get-NetFirewallRule -Name '"+rule+"' -ErrorAction SilentlyContinue; if($r){$r|Format-List DisplayName,Enabled,Profile,Action}else{'LazyCue LAN rule: -'}; 'UDP 49315'; Get-NetUDPEndpoint -LocalPort 49315 -ErrorAction SilentlyContinue | Format-List LocalAddress,LocalPort,OwningProcess;Get-NetFirewallRule -Name 'LazyCue-Discovery-"+ip+"' -ErrorAction SilentlyContinue | Format-List DisplayName,Enabled,Profile,Action;";
         }
         script+="exit 0}catch{exit 1}";
         try{
@@ -379,14 +383,14 @@ class Studio : Form {
                 string output=allow?"":await process.StandardOutput.ReadToEndAsync();
                 await Task.Run(()=>process.WaitForExit());
                 if(process.ExitCode!=0)throw new Exception();
-                MessageBox.Show(allow?L("Правило створено для профілю Private. ","Private profile rule enabled. ")+rule:ip+" · "+p+Environment.NewLine+output,"Overlazy");
+                MessageBox.Show(allow?L("Правило створено для профілю Private. ","Private profile rule enabled. ")+rule:ip+" · "+p+Environment.NewLine+output,"LazyCue");
             }
-        }catch{MessageBox.Show(L("Дію скасовано або бракує прав Windows.","Operation cancelled or Windows permissions missing."),"Overlazy");}
+        }catch{MessageBox.Show(L("Дію скасовано або бракує прав Windows.","Operation cancelled or Windows permissions missing."),"LazyCue");}
     }
 
     async void Run(string command){
         if(busy)return;
-        if(command!="stop"&&simple.Checked&&!smoke&&MessageBox.Show(L("Усі в локальній підмережі зможуть керувати ефіром, включно з підключеним ATEM. Використовувати лише в довіреній мережі. Продовжити?","Anyone on your subnet can control output, including connected ATEM. Use trusted networks only. Continue?"),"Overlazy",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(command!="stop"&&simple.Checked&&!smoke&&MessageBox.Show(L("Усі в локальній підмережі зможуть керувати ефіром, включно з підключеним ATEM. Використовувати лише в довіреній мережі. Продовжити?","Anyone on your subnet can control output, including connected ATEM. Use trusted networks only. Continue?"),"LazyCue",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         busy=true;UpdateControls();status.Text=L("Зачекайте…","Please wait…");
         try{
             Halt();

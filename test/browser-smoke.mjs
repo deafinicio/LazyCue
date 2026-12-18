@@ -15,8 +15,8 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`${base}/control#token=${app.secrets.control}`);
   await page.locator('#app').waitFor({state:'visible'});
-  assert.match(await page.title(),/Overlazy/);
-  assert.match(await page.locator('.brand').textContent(),/Overlazy/);
+  assert.match(await page.title(),/LazyCue/);
+  assert.match(await page.locator('.brand').textContent(),/LazyCue/);
   const proof=page.frameLocator('#proof-frame');
   await proof.locator('.slate-time').waitFor({timeout:8000});
   await page.locator('[data-tab=question]').click();

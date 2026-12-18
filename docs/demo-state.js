@@ -1,4 +1,4 @@
-import { transitions, initialPads, expireLayers, sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=950bfcf89b3e';
+import { transitions, initialPads, expireLayers, sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=90beba66a282';
 const randomUUID = () => crypto.randomUUID();
 
 export class InputError extends Error {}
@@ -18,8 +18,8 @@ const bool = v => { if (typeof v !== 'boolean') throw new InputError('Очіку
 export const emptyTimer = () => ({ visible: false, defaultLabel:true, label: 'Час на відповідь', durationMs: 60000, remainingMs: 60000, endsAt: null, status: 'ready' });
 export function initialState() {
   return {
-    version: 1, brandingVersion: 1, revision: 0, output:'1920x1080',
-    brand: { name: 'Overlazy', accent: '#a9ef69', theme: 'midnight', motion: 'wipe', design: 'prism', second: '#68b9ff', pace: 640, anchor: 'left', typeface: 'sans', backdrop: 'waves', reducedMotion: false, scale: 1, margin: 72 },
+    version: 1, brandingVersion: 2, revision: 0, output:'1920x1080',
+    brand: { name: 'LazyCue', accent: '#a9ef69', theme: 'midnight', motion: 'wipe', design: 'prism', second: '#68b9ff', pace: 640, anchor: 'left', typeface: 'sans', backdrop: 'waves', reducedMotion: false, scale: 1, margin: 72 },
     tickers: [], queue: [], speakers: [], scenes: [], polls: [], activePollId: null,
     live: { images: [], question: null, title: null, timer: emptyTimer(), ticker: { visible: false, defaultText:true, text: 'Свої запитання залишайте в чаті', speed: 80 }, logo: { visible: false, asset: '', position: 'top-right', width: 150 }, pollVisible: false, effect: { kind: 'none', id: '', at: 0 }, slate: { visible: false, title: 'Невдовзі розпочинаємо', subtitle: 'Дякуємо, що ви з нами', countdown: false } },
     history: []
@@ -27,11 +27,20 @@ export function initialState() {
 }
 // Only replace former factory names once. Never rewrite captions or user-chosen project names.
 export function upgradeBranding(state) {
-  if (state.brandingVersion) return state;
-  for (const item of [state, ...(state.scenes || [])]) {
-    if (['CueWeft', 'Overlay Studio'].includes(item.brand?.name)) item.brand.name = 'Overlazy';
+  for (const project of [state, ...Object.values(state.archive || {})]) {
+    if (project.brandingVersion >= 2) continue;
+    const defaults = project.brandingVersion ? ['Overlazy'] : ['Overlazy', 'CueWeft', 'Overlay Studio'];
+    for (const item of [project, ...(project.scenes || [])]) {
+      if (defaults.includes(item.brand?.name)) item.brand.name = 'LazyCue';
+    }
+    const main = project.projects?.find(p => p.id === 'main');
+    if (main?.name === 'Overlazy' && !project.projects.some(p => p.name === 'LazyCue')) main.name = 'LazyCue';
+    for (const pad of project.pads || []) {
+      if (pad.type === 'slate.set' && pad.data?.title === 'Overlazy') pad.data.title = 'LazyCue';
+      if (pad.type === 'ticker.set' && pad.data?.text === 'Overlazy') pad.data.text = 'LazyCue';
+    }
+    project.brandingVersion = 2;
   }
-  state.brandingVersion = 1;
   return state;
 }
 
@@ -87,7 +96,7 @@ export function applyAction(current, action, now = Date.now()) {
     case 'project.load':
     case 'project.delete': {
       const id=state.projectId||'main';
-      state.projects??=[{id,name:'Overlazy',at:now}];
+      state.projects??=[{id,name:'LazyCue',at:now}];
       const active=mustFind(state.projects,id);
       const name=text(data.name??'',70);
       if(['project.new','project.copy','project.rename'].includes(action.type)&&(!name||state.projects.some(x=>x.name===name&&x.id!==(action.type==='project.rename'?data.id:''))))throw new InputError('Назва зайнята або порожня / Choose a unique name');

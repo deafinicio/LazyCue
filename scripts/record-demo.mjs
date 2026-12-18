@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createOverlayServer } from '../server.mjs';
 const { chromium }=createRequire(import.meta.url)('playwright');
-const dataDir=mkdtempSync(path.join(tmpdir(),'overlazy-demo-'));
+const dataDir=mkdtempSync(path.join(tmpdir(),'lazycue-demo-'));
 const app=createOverlayServer({dataDir,port:0,host:'127.0.0.1'});
 const base='http://127.0.0.1:'+(await app.start()).port;
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true, executablePath:process.env.BROWSER_PATH||undefined});
 try{
   const page=await browser.newPage({viewport:{width:800,height:450}});
   const api=page.request;
@@ -20,7 +20,7 @@ try{
     #stage .show-name{pointer-events:none;position:absolute;top:49%;width:100%;text-align:center;font-size:86px;letter-spacing:-5px;font-weight:800;color:#f2f7fa}
   `});
   await page.evaluate(()=>{
-    const title=document.createElement('div');title.textContent='Overlazy';title.className='show-name';
+    const title=document.createElement('div');title.textContent='LazyCue';title.className='show-name';
     document.querySelector('#stage').prepend(title);
   });
   const act=async(type,data={})=>{
@@ -59,7 +59,7 @@ try{
     for(let k=0;k<n;k++)await act('poll.adjust',{optionId,delta:1});
   }
   await act('poll.visible',{visible:true});await act('poll.reveal',{reveal:true});
-  await act('title.take',{name:'Overlazy',role:'Live polls  /  OBS Studio'});
+  await act('title.take',{name:'LazyCue',role:'Live polls  /  OBS Studio'});
   await record(9);
   await act('effect.fire',{kind:'confetti'});
   await record(16);

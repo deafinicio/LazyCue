@@ -1,7 +1,7 @@
-import { expireLayers } from './formats.js?v=950bfcf89b3e';
-import { tr } from './locale.js?v=950bfcf89b3e';
+import { expireLayers } from './formats.js?v=90beba66a282';
+import { tr } from './locale.js?v=90beba66a282';
 // Browser-only transport for the GitHub Pages preview. Never connects to OBS or /api.
-import { upgradeBranding, initialState, applyAction, liveState } from './demo-state.js?v=950bfcf89b3e';
+import { upgradeBranding, initialState, applyAction, liveState } from './demo-state.js?v=90beba66a282';
 
 const base = new URL('./', import.meta.url);
 const storageKey = `obs-overlay-demo-v1:${base.pathname}`;
@@ -20,8 +20,11 @@ function read() {
   try {
     let raw=localStorage.getItem(storageKey);
     // A renamed Pages project has a new URL but shares the same browser origin.
-    if (!raw && /^\/overlazy\/(docs\/)?$/i.test(base.pathname)) {
-      raw=localStorage.getItem(storageKey.replace(/^obs-overlay-demo-v1:\/overlazy\//i,'obs-overlay-demo-v1:/Obs-weboverlay/'));
+    if (!raw && /^\/lazycue\/(docs\/)?$/i.test(base.pathname)) {
+      for (const previous of ['Overlazy','overlazy','Obs-weboverlay']) {
+        raw=localStorage.getItem(storageKey.replace(/:\/lazycue\//i,':/'+previous+'/'));
+        if (raw) break;
+      }
     }
     if(raw){
       const saved=JSON.parse(raw);
@@ -57,7 +60,7 @@ export class DemoEvents extends EventTarget {
   emit(){if(streams.has(this))this.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(view(read(),this.kind))}));}
   close(){streams.delete(this);clearInterval(this.timer);}
 }
-function meta(data){return {demo:true,base:base.href,lan:[],overlayUrl:new URL('overlay.html?key=demo&v=950bfcf89b3e',base).href,audienceUrl:new URL('vote.html?key=demo&v=950bfcf89b3e',base).href,audiencePublic:false,operatorCode:'',obs:{connected:false,error:''},assetList:Object.keys(data.assets)};}
+function meta(data){return {demo:true,base:base.href,lan:[],overlayUrl:new URL('overlay.html?key=demo&v=90beba66a282',base).href,audienceUrl:new URL('vote.html?key=demo&v=90beba66a282',base).href,audiencePublic:false,operatorCode:'',obs:{connected:false,error:''},assetList:Object.keys(data.assets)};}
 function pollForAudience(state){
   const p=state.polls.find(p=>p.id===state.activePollId);if(!p)return null;
   return {...p,options:p.options.map(o=>({id:o.id,label:o.label,...(p.reveal?{votes:o.votes}:{})})),total:p.options.reduce((n,o)=>n+o.votes,0)};

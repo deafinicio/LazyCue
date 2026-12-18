@@ -1,6 +1,6 @@
 {
-  "name": "overlazy",
-  "version": "1.5.1",
+  "name": "lazycue",
+  "version": "1.5.2",
   "private": true,
   "dependencies": {
     "atem-connection": "3.11.1",
@@ -9,7 +9,7 @@
     "ws": "^8.18.3"
   },
   "license": "GPL-3.0-only",
-  "description": "Overlazy — live overlays, countdowns, lower thirds, Q&A and polls for OBS Studio",
+  "description": "LazyCue — local live graphics for OBS Studio, ATEM control, MIDI shortcuts, countdowns, lower thirds and live polls",
   "type": "module",
   "engines": {
     "node": ">=22"

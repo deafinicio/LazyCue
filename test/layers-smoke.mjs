@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 const {chromium}=createRequire(import.meta.url)('playwright');
-const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'overlazy-'));
+const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'lazycue-'));
 const app=createOverlayServer({dataDir,host:'127.0.0.1',port:0});
 const base='http://127.0.0.1:'+(await app.start()).port;
 const browser=await chromium.launch({executablePath:process.env.BROWSER_PATH||undefined,headless:true});

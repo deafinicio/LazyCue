@@ -22,10 +22,12 @@ for(const easy of [false,true])test('Windows host ready includes UDP discovery, 
  try{
    const line=String((await once(child.stdout,'data'))[0]);assert(line.startsWith('ready '));
    const reply=once(client,'message',{signal:AbortSignal.timeout(2500)});
-   client.send('OVERLAZY_FIND '+'f'.repeat(32),49315,'127.0.0.1');
-   assert.equal(String((await reply)[0]),'OVERLAZY '+'f'.repeat(32)+' '+port+' '+(easy?'open':'code'));
-   const r=await fetch('http://127.0.0.1:'+port+'/api/access');
-   assert.equal(await r.text(),JSON.stringify({app:'Overlazy',easy}));
+   client.send('LAZYCUE_FIND '+'f'.repeat(32),49315,'127.0.0.1');
+   assert.equal(String((await reply)[0]),'LAZYCUE '+'f'.repeat(32)+' '+port+' '+(easy?'open':'code'));
+   const r=await fetch('http://127.0.0.1:'+port+'/api/access?client=lazycue');
+   assert.equal(await r.text(),JSON.stringify({app:'LazyCue',easy}));
+   const legacy=await fetch('http://127.0.0.1:'+port+'/api/access');
+   assert.equal(await legacy.text(),JSON.stringify({app:'Overlazy',easy}));
  }finally{
    client.close();
    if(child.exitCode===null){const stopped=once(child,'exit');child.stdin.end('stop\n');await stopped}
@@ -40,8 +42,8 @@ test('Occupied discovery port keeps manual access available',{timeout:10000},asy
  const child=spawn(process.execPath,['windows/host.mjs',dir,String(port)]);
  try{
    const line=String((await once(child.stdout,'data'))[0]);assert(line.startsWith('ready '));
-   const r=await fetch('http://127.0.0.1:'+port+'/api/access');
-   assert.deepEqual(await r.json(),{app:'Overlazy',easy:false});
+   const r=await fetch('http://127.0.0.1:'+port+'/api/access?client=lazycue');
+   assert.deepEqual(await r.json(),{app:'LazyCue',easy:false});
  }finally{
    if(child.exitCode===null){const stopped=once(child,'exit');child.stdin.end('stop\n');await stopped}
    fs.rmSync(dir,{recursive:true,force:true});

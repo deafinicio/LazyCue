@@ -190,8 +190,9 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
       if(route==='/api/deck'&&req.method==='POST'&&local(req)&&!req.headers.origin&&equal(req.headers.authorization,'Bearer '+deckKey))
         return json(res,200,await trigger((await body(req,512)).pad));
       const unlocked=easy&&!publicUrl&&nearby(req.socket.remoteAddress.replace(/^::ffff:/,''));
-      if(route==='/api/access')return json(res,200,{app:'Overlazy',easy:unlocked});
-      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.5.1' });
+      // 1.5.x Windows clients compare the original, unversioned response byte for byte.
+      if(route==='/api/access')return json(res,200,{app:url.searchParams.get('client')==='lazycue'?'LazyCue':'Overlazy',easy:unlocked});
+      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.5.2' });
       if (route === '/api/auth' && req.method === 'POST') {
         limit(`login:${req.socket.remoteAddress}`, 12, 60000);
         const input = await body(req);
@@ -300,7 +301,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           const width=Number(url.searchParams.get('width'));
           return json(res,200,await snapshot(text(url.searchParams.get('source'),200),[480,640,960,1280].includes(width)?width:640));
         }
-        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.5.1',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
+        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.5.2',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
         if(route==='/api/monitor/levels')return json(res,200,{inputs:obs.levels()});
         if(route==='/api/monitor/stats'){
           const stats=obs.connected?await obs.request('GetStats'):{};
@@ -389,7 +390,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const address = await app.start();
     const local = `http://127.0.0.1:${address.port}`;
-    console.log(`\n  Overlazy / OBS Studio\n\n  Панель: ${local}/control\n  Код оператора: ${app.secrets.control}\n  OBS Browser Source: ${local}/overlay?key=${app.secrets.overlay}\n\n  Оператор у мережі:\n${app.addresses.map(ip => `  http://${ip}:${address.port}/control`).join('\n')}\n\n  Не закривайте це вікно під час ефіру. Зупинка: Ctrl+C\n`);
+    console.log(`\n  LazyCue / OBS Studio\n\n  Панель: ${local}/control\n  Код оператора: ${app.secrets.control}\n  OBS Browser Source: ${local}/overlay?key=${app.secrets.overlay}\n\n  Оператор у мережі:\n${app.addresses.map(ip => `  http://${ip}:${address.port}/control`).join('\n')}\n\n  Не закривайте це вікно під час ефіру. Зупинка: Ctrl+C\n`);
     if (process.argv.includes('--open')) {
       const url = `${local}/control#token=${app.secrets.control}`;
       const launch = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];

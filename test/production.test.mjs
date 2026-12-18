@@ -15,9 +15,11 @@ test('Discovery returns only nonce, port and mode',async t=>{
  const close=announce(3789,true),client=dgram.createSocket('udp4');
  t.after(()=>{close();client.close()});
  const nonce='a'.repeat(32);
- const answer=once(client,'message',{signal:AbortSignal.timeout(3000)});
- client.send('OVERLAZY_FIND '+nonce,49315,'127.0.0.1');
- assert.equal(String((await answer)[0]),'OVERLAZY '+nonce+' 3789 open');
+ for(const prefix of ['LAZYCUE','OVERLAZY']){
+   const answer=once(client,'message',{signal:AbortSignal.timeout(3000)});
+   client.send(prefix+'_FIND '+nonce,49315,'127.0.0.1');
+   assert.equal(String((await answer)[0]),prefix+' '+nonce+' 3789 open');
+ }
 });
 test('ATEM M/E 1 tracks feedback, routes commands and rejects invalid inputs',async()=>{
  const calls=[],d=new EventEmitter();

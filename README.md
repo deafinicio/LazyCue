@@ -1,22 +1,22 @@
-![Overlazy](brand/banner.png)
+![LazyCue](brand/banner.png)
 
-# Overlazy · Live stream overlays for OBS Studio
+# LazyCue · Live graphics for OBS Studio and ATEM control
 
 *Less work. More show.*
 
 **English** · [Українська](README.uk.md)
 
-[Try the interactive demo](https://deafinicio.github.io/Overlazy/?lang=en) · [Download for Windows x64](https://github.com/deafinicio/Overlazy/releases/latest) · [Report a problem](https://github.com/deafinicio/Overlazy/issues)
+[Try the interactive demo](https://deafinicio.github.io/LazyCue/?lang=en) · [Download for Windows x64](https://github.com/deafinicio/LazyCue/releases/latest) · [Report a problem](https://github.com/deafinicio/LazyCue/issues)
 
-Overlazy is a free, local control panel for **OBS Studio overlays**. Start a countdown, introduce a speaker with a lower third, bring a viewer’s question on screen and reveal live poll results through one transparent OBS Browser Source. Run the show yourself or let a second operator control the graphics from another browser on your network.
+LazyCue is a free, open-source control panel for **OBS Studio overlays and Blackmagic ATEM switchers**. Launch countdowns, lower thirds, questions and polls from one desk. Switch cameras and trigger graphics with Quick Control, keyboard shortcuts or MIDI. The overlay reaches OBS through a single transparent Browser Source. Run everything locally or invite a second operator on your network.
 
 Designed for live streams, webinars, video podcasts, interviews and online events. No account or subscription required. The interface is available in English and Ukrainian.
 
-![Overlazy countdown, lower third, viewer question, ticker and live results](brand/overlazy.gif)
+![LazyCue countdown, lower third, viewer question, ticker and live results](brand/lazycue.gif)
 
 ## Try a countdown in your browser
 
-1. [Open the demo](https://deafinicio.github.io/Overlazy/?lang=en). Under **Starting screen**, choose a background, type a title and set the time.
+1. [Open the demo](https://deafinicio.github.io/LazyCue/?lang=en). Under **Starting screen**, choose a background, type a title and set the time.
 2. Check **Preview**. Only the operator sees this rehearsal. Select **Show · Start countdown** to send the screen to **Overlay output**.
 3. Select **Open output** to see the graphics in a separate tab. For an automatic exit, select **Remove from output at zero** before starting. Otherwise the screen stays visible until you choose **Remove screen**.
 
@@ -42,12 +42,12 @@ The interactive demo runs entirely in your browser. Try the editor, transitions,
 
 ## Connect to OBS Studio
 
-1. Download the **Overlazy Windows x64 installer** from [Releases](https://github.com/deafinicio/Overlazy/releases/latest). Node.js is included. The installer is unsigned. Compare its SHA-256 hash with the published `SHA256SUMS.txt` before running it.
-2. Open **Overlazy**. Select **English**, choose **Server** on the OBS PC, click **Start**, then **Open studio in browser**. Keep the window open while streaming.
+1. Download the **LazyCue Windows x64 installer** from [Releases](https://github.com/deafinicio/LazyCue/releases/latest). Node.js is included. The installer is unsigned. Compare its SHA-256 hash with the published `SHA256SUMS.txt` before running it.
+2. Open **LazyCue**. Select **English**, choose **Server** on the OBS PC, click **Start**, then **Open studio in browser**. Keep the window open while streaming.
 3. Select **Copy OBS URL**. In OBS, choose **Sources → + → Browser**, paste the URL and place the source above your video.
-4. Match the source width and height to **Output format** in Overlazy. The default is **1920 × 1080**. Check the result in OBS before going live.
+4. Match the source width and height to **Output format** in LazyCue. The default is **1920 × 1080**. Check the result in OBS before going live.
 
-The overlay output shows what Overlazy sends to OBS. Starting or stopping the stream and mixing audio remain separate tasks in OBS. For video calls, select OBS Virtual Camera and configure your microphone separately.
+The overlay output shows what LazyCue sends to OBS. Starting or stopping the stream and mixing audio remain separate tasks in OBS. For video calls, select OBS Virtual Camera and configure your microphone separately.
 
 ## Language, network and privacy
 
@@ -55,7 +55,7 @@ The overlay output shows what Overlazy sends to OBS. Starting or stopping the st
 - The overlay URL includes the language for system labels. To change those labels in an existing OBS source, copy its updated URL from **Connections**. Saved captions stay in their original language.
 - For a second operator, share the LAN address and operator code privately. Use a trusted private network. Give viewers **only the voting link**. Votes are limited per browser, not by verified identity.
 - To change the default port `3000`, stop the server, choose a free port from 1024 to 65535 and start it again. Update the OBS source and any shared links. Restarting clears the output but keeps your saved content in `%LOCALAPPDATA%\OverlayStudio\Data`.
-- Optional **OBS / LUT** controls use local OBS WebSocket 5. Enable authentication in OBS and add an **Apply LUT** filter to your source first. The usual WebSocket port is `4455`, separate from Overlazy’s web port.
+- Optional **OBS / LUT** controls use local OBS WebSocket 5. Enable authentication in OBS and add an **Apply LUT** filter to your source first. The usual WebSocket port is `4455`, separate from LazyCue’s web port.
 
 ## Run from source
 
@@ -70,24 +70,24 @@ On Windows you can also use `Start-Windows.cmd`. The source version keeps state,
 
 ## Troubleshooting and development
 
-- If a background stalls on mobile, [open recovery mode](https://deafinicio.github.io/Overlazy/?lang=en&safe=1) or use `/control?safe=1` locally. Remove the screen, then open the lightweight panel. If disconnected during a stream, hide the source directly in OBS.
+- If a background stalls on mobile, [open recovery mode](https://deafinicio.github.io/LazyCue/?lang=en&safe=1) or use `/control?safe=1` locally. Remove the screen, then open the lightweight panel. If disconnected during a stream, hide the source directly in OBS.
 - YouTube controls playback availability and quality. For countdown digits directly over a moving background, use a direct MP4 or WebM URL. Check playback in OBS before the event.
 - If effects are missing, check **Reduce motion** in Design and your operating system.
 - Run `npm run check` and `npm test` for local checks. Regenerate the static demo with `npm run build:demo`. GitHub Actions also runs Chromium tests for the server and demo.
 
 ## License and artwork
 
-Official Overlazy releases are free of charge. [GNU GPL version 3](LICENSE) (GPL-3.0-only) permits use, modification and sale of copies. If you distribute a derivative program, keep it under GPLv3 and provide corresponding source as required by the license. The bundled Node.js runtime includes its own license in `runtime/LICENSE.txt`.
+Official LazyCue releases are free of charge. [GNU GPL version 3](LICENSE) (GPL-3.0-only) permits use, modification and sale of copies. If you distribute a derivative program, keep it under GPLv3 and provide corresponding source as required by the license. The bundled Node.js runtime includes its own license in `runtime/LICENSE.txt`.
 
-[Logo](public/icon.svg) · [Mascot](brand/mascot.svg) · [Banner](brand/banner.png) · [Windows icon](windows/overlazy.ico) · [Windows signing setup](windows/SIGNING.md)
+[Logo](public/icon.svg) · [Mascot](brand/mascot.svg) · [Banner](brand/banner.png) · [Windows icon](windows/lazycue.ico) · [Windows signing setup](windows/SIGNING.md)
 
-[OBS Browser Source guide](https://obsproject.com/kb/browser-source) · [Ukrainian guide](README.uk.md) · [All releases](https://github.com/deafinicio/Overlazy/releases)
+[OBS Browser Source guide](https://obsproject.com/kb/browser-source) · [Ukrainian guide](README.uk.md) · [All releases](https://github.com/deafinicio/LazyCue/releases)
 
 ## Studio 1.5
 
 **Join another PC.** Choose Client → Find in LAN, select the verified address or type a private IPv4 address with its port. Enter the operator code here or in the browser. Discovery on Windows uses UDP 49315. Manual entry only needs the server TCP port. The optional Private firewall action now adds a discovery rule too. Use a trusted LAN. The optional no-code mode grants every reachable device on the private subnet operator access, including connected switcher controls. Keep the code enabled on shared networks. Do not publish the control server. Paste the full server URL or enter IPv4:port and press **Connect** or Enter. The studio opens in the browser. Discovery also checks the last confirmed address over HTTP if UDP is blocked.
 
-**Projects.** Create, rename, copy or delete inactive projects. Switching saves project data and clears live graphics for all operators. Copies reset poll counts. Projects share the local media library. Use Save draft to share the local Designer draft and Restore saved draft on another device. Before upgrading, stop Overlazy and back up `%LOCALAPPDATA%\OverlayStudio\Data`.
+**Projects.** Create, rename, copy or delete inactive projects. Switching saves project data and clears live graphics for all operators. Copies reset poll counts. Projects share the local media library. Use Save draft to share the local Designer draft and Restore saved draft on another device. Before upgrading, stop LazyCue and back up `%LOCALAPPDATA%\OverlayStudio\Data`.
 
 **ATEM (experimental).** On the server PC open the local studio at 127.0.0.1, choose ATEM and enter the switcher's private Ethernet IPv4. Check Preview before live operation. Program, CUT and AUTO affect M/E 1 on the physical switcher. USB video alone is insufficient. Confirm actual routing on a multiview monitor. Tested with simulated hardware only.
 
@@ -104,7 +104,7 @@ The local editor also accepts SVG, silent WebM playback, vector Lottie JSON with
 
 1. Enable OBS WebSocket and connect under **OBS / LUT**. In **Video return**, load inputs, select a clean source without overlays for Preview and select OBS Program for Program. Apply. OBS Preview requires Studio Mode.
 2. Scene snapshots refresh up to four times per second. The time in ms measures request duration. Use WebRTC to see transitions. OBS meters show OBS input levels. Check any separate conferencing microphone in your meeting app.
-3. On the OBS PC, start the OBS virtual camera in Program mode. Open Overlazy from the Windows launcher on 127.0.0.1. Choose **Video return → Find cameras**, grant permission, select **OBS Virtual Camera** and click **Send video**. Keep the tab open. Authorized operators can receive the feed.
+3. On the OBS PC, start the OBS virtual camera in Program mode. Open LazyCue from the Windows launcher on 127.0.0.1. Choose **Video return → Find cameras**, grant permission, select **OBS Virtual Camera** and click **Send video**. Keep the tab open. Authorized operators can receive the feed.
 4. On another computer select **Video return → Program → WebRTC · LAN → Apply**. This is a direct local video connection without audio. If the camera is busy or peer connectivity fails, use snapshots. Stop sending on the first PC when finished. This view precedes conferencing platform processing.
 
 **Control surfaces.** Assign a shortcut in Quick Control and use the same Stream Deck Hotkey with the studio focused. On localhost or HTTPS, grant MIDI access, select MIDI Learn and press the desired control. Enable MIDI on one panel after reloading. See the [local API](HARDWARE.md) for background commands.

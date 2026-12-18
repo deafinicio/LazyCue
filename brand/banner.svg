@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-labelledby="title">
+  <title id="title">LazyCue — Live graphics and control for OBS Studio and ATEM</title>
+  <defs>
+    <radialGradient id="light">
+      <stop stop-color="#a9ef69" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#a9ef69" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.6" fill="#a9ef69" opacity=".28"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="640" fill="#10161c"/>
+  <ellipse cx="980" cy="310" rx="360" ry="358" fill="url(#light)"/>
+  <rect x="668" width="612" height="640" fill="url(#grid)"/>
+  <g transform="translate(955 305) rotate(-26)" stroke="#a9ef69" stroke-opacity=".23" fill="none">
+    <ellipse rx="390" ry="197"/><ellipse rx="370" ry="182"/><ellipse rx="350" ry="167"/>
+  </g>
+  <image x="710" y="67" width="524" height="502" xlink:href="mascot.svg"/>
+  <circle cx="96" cy="118" r="8" fill="#a9ef69"/>
+  <g font-family="Montserrat, sans-serif" font-weight="700" fill="#f6f9f8">
+    <text x="118" y="125" font-size="20" letter-spacing="3.6" fill="#a9ef69">LIVE GRAPHICS &amp; CONTROL</text>
+    <text x="75" y="288" font-size="134" letter-spacing="-5"><tspan fill="#a9ef69">Lazy</tspan>Cue</text>
+    <text x="86" y="382" font-size="43" letter-spacing="-2">Less work. More show.</text>
+    <path d="M88 449H592" stroke="#3a4749" stroke-width="2"/>
+    <text x="87" y="514" font-size="23" fill="#c4cdd1">OBS Studio · ATEM · MIDI · Stream Deck</text>
+  </g>
+</svg>

@@ -31,23 +31,23 @@ jobs:
           Copy-Item (Get-Command node.exe).Source bundle/runtime/
           $version = node --version
           Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$version/LICENSE" -OutFile bundle/runtime/LICENSE.txt
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /win32icon:.\windows\overlazy.ico /out:.\bundle\Overlazy.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll .\windows\Studio.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /win32icon:.\windows\lazycue.ico /out:.\bundle\LazyCue.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll .\windows\Studio.cs
           if ($LASTEXITCODE) { throw "Compilation failed" }
       - name: Log in for optional Microsoft Artifact Signing
-        if: github.ref == 'refs/heads/main' && vars.OVERLAZY_SIGN == 'true'
+        if: github.ref == 'refs/heads/main' && (vars.LAZYCUE_SIGN == 'true' || (vars.LAZYCUE_SIGN == '' && vars.OVERLAZY_SIGN == 'true'))
         uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Sign Windows manager
-        if: github.ref == 'refs/heads/main' && vars.OVERLAZY_SIGN == 'true'
+        if: github.ref == 'refs/heads/main' && (vars.LAZYCUE_SIGN == 'true' || (vars.LAZYCUE_SIGN == '' && vars.OVERLAZY_SIGN == 'true'))
         uses: azure/artifact-signing-action@v2
         with:
           endpoint: ${{ vars.SIGN_ENDPOINT }}
           signing-account-name: ${{ vars.SIGN_ACCOUNT }}
           certificate-profile-name: ${{ vars.SIGN_PROFILE }}
-          files: ${{ github.workspace }}\bundle\Overlazy.exe
+          files: ${{ github.workspace }}\bundle\LazyCue.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -59,21 +59,21 @@ jobs:
           & $compiler /Qp .\windows\setup.iss
           if ($LASTEXITCODE) { throw "Installer build failed" }
       - name: Sign installer
-        if: github.ref == 'refs/heads/main' && vars.OVERLAZY_SIGN == 'true'
+        if: github.ref == 'refs/heads/main' && (vars.LAZYCUE_SIGN == 'true' || (vars.LAZYCUE_SIGN == '' && vars.OVERLAZY_SIGN == 'true'))
         uses: azure/artifact-signing-action@v2
         with:
           endpoint: ${{ vars.SIGN_ENDPOINT }}
           signing-account-name: ${{ vars.SIGN_ACCOUNT }}
           certificate-profile-name: ${{ vars.SIGN_PROFILE }}
-          files: ${{ github.workspace }}\dist\Overlazy-Setup-1.5.1-x64.exe
+          files: ${{ github.workspace }}\dist\LazyCue-Setup-1.5.2-x64.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
       - name: Verify both signatures and timestamps
-        if: github.ref == 'refs/heads/main' && vars.OVERLAZY_SIGN == 'true'
+        if: github.ref == 'refs/heads/main' && (vars.LAZYCUE_SIGN == 'true' || (vars.LAZYCUE_SIGN == '' && vars.OVERLAZY_SIGN == 'true'))
         shell: pwsh
         run: |
-          foreach ($file in @('bundle/Overlazy.exe','dist/Overlazy-Setup-1.5.1-x64.exe')) {
+          foreach ($file in @('bundle/LazyCue.exe','dist/LazyCue-Setup-1.5.2-x64.exe')) {
             $signature = Get-AuthenticodeSignature $file
             if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { throw "Invalid signature on $file" }
           }
@@ -81,7 +81,7 @@ jobs:
         shell: pwsh
         run: |
           $installer = (Get-ChildItem dist/*.exe).FullName
-          $installDir = "$env:LOCALAPPDATA\Programs\Overlazy"
+          $installDir = "$env:LOCALAPPDATA\Programs\LazyCue"
           function Run-Checked($file, $options) {
             $proc = Start-Process -FilePath $file -ArgumentList $options -PassThru
             if (!$proc.WaitForExit(60000)) { throw "$file timed out" }
@@ -92,9 +92,9 @@ jobs:
           }
           Run-Checked $installer '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
           if (!(Test-Path "$installDir\LICENSE")) { throw "Missing GPL license" }
-          Run-Checked "$installDir\Overlazy.exe" '--smoke'
+          Run-Checked "$installDir\LazyCue.exe" '--smoke'
           Run-Checked "$installDir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
-          if (Test-Path "$installDir\Overlazy.exe") { throw "Uninstall failed" }
+          if (Test-Path "$installDir\LazyCue.exe") { throw "Uninstall failed" }
           $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
           "$hash  $(Split-Path $installer -Leaf)" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
@@ -121,4 +121,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create v1.5.1 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Overlazy 1.5.1 · LAN discovery and direct connection · Windows x64" --notes-file windows/release-1.5.1.md --latest
+          gh release create v1.5.2 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "LazyCue 1.5.2 · Live graphics for OBS Studio and ATEM control · Windows x64" --notes-file windows/release-1.5.2.md --latest

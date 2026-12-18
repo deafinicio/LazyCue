@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-<title>Overlazy</title>
+<title>LazyCue</title>
 <rect width="128" height="128" rx="33" fill="#a9ef69"/>
 <g fill="#151b21">
 <path fill-rule="evenodd" d="M64 16C29 16 9 42 9 72c0 28 24 41 55 41s55-13 55-41c0-30-20-56-55-56zm0 29C45 28 19 43 19 72c0 18 20 30 45 30s45-12 45-30c0-29-26-44-45-27z"/>

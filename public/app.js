@@ -421,7 +421,7 @@ studio.pin(layers=>{
 });
 const initialToken=new URLSearchParams(location.hash.slice(1)).get('token');
 if(initialToken){history.replaceState(null,'',location.pathname+location.search);try{await request('/api/auth',{token:initialToken});await boot();}catch(error){$('#login-error').textContent=error.message;}}
-else{try{await boot();}catch{try{if((await request('/api/access')).easy){await request('/api/auth',{local:true});await boot()}}catch{}}}
+else{try{await boot();}catch{try{if((await request('/api/access?client=lazycue')).easy){await request('/api/auth',{local:true});await boot()}}catch{}}}
 setInterval(()=>{$('#clock').textContent=new Date().toLocaleTimeString(language==='en'?'en-GB':'uk-UA');if(state&&$('#live-clock'))$('#live-clock').textContent=format(state.live.slate.endsAt?Math.max(0,state.live.slate.endsAt-Date.now()-offset):remaining());if(state&&$('#timer-big'))$('#timer-big').textContent=format(remaining());},200);
 
 

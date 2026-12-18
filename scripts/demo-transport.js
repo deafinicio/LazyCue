@@ -20,8 +20,11 @@ function read() {
   try {
     let raw=localStorage.getItem(storageKey);
     // A renamed Pages project has a new URL but shares the same browser origin.
-    if (!raw && /^\/overlazy\/(docs\/)?$/i.test(base.pathname)) {
-      raw=localStorage.getItem(storageKey.replace(/^obs-overlay-demo-v1:\/overlazy\//i,'obs-overlay-demo-v1:/Obs-weboverlay/'));
+    if (!raw && /^\/lazycue\/(docs\/)?$/i.test(base.pathname)) {
+      for (const previous of ['Overlazy','overlazy','Obs-weboverlay']) {
+        raw=localStorage.getItem(storageKey.replace(/:\/lazycue\//i,':/'+previous+'/'));
+        if (raw) break;
+      }
     }
     if(raw){
       const saved=JSON.parse(raw);

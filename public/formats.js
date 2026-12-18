@@ -63,7 +63,7 @@ export const transitions=['slide','fade','lift','wipe','pop','blur','iris','elas
 export function initialPads(){
  return ['slate.set','slate.hide','timer.take','timer.visible','ticker.set','ticker.hide','title.hide','question.hide','effect.fire','poll.visible','design.hide','live.clear'].map((type,i)=>({
   type,label:'',color:['#a9ef69','#6adbc9','#78b5ff','#fa9e81'][Math.floor(i/4)+(i===11?1:0)],key:'',midi:'',data:
-   i===0?{title:'Overlazy',seconds:300,visible:true,countdown:true,autoHide:true}:i===2?{seconds:60,autoHide:true}:i===4?{text:'Overlazy',visible:true,speed:80}:i===8?{kind:'confetti'}:i===9?{visible:true}:{visible:false}
+   i===0?{title:'LazyCue',seconds:300,visible:true,countdown:true,autoHide:true}:i===2?{seconds:60,autoHide:true}:i===4?{text:'LazyCue',visible:true,speed:80}:i===8?{kind:'confetti'}:i===9?{visible:true}:{visible:false}
  }));
 }
 

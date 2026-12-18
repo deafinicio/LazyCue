@@ -1,4 +1,4 @@
-import { tr } from './locale.js?v=950bfcf89b3e';
+import { tr } from './locale.js?v=90beba66a282';
 export const sizes=['1280x720','1920x1080','2560x1440','3840x2160','1080x1920','720x1280','1080x1080'];
 export const backgrounds={
   aurora:tr("Полярне сяйво"),waves:tr("Шовкові хвилі"),orbit:tr("Орбіти"),eclipse:tr("Затемнення"),mesh:tr("Світлова сітка"),
@@ -63,7 +63,7 @@ export const transitions=['slide','fade','lift','wipe','pop','blur','iris','elas
 export function initialPads(){
  return ['slate.set','slate.hide','timer.take','timer.visible','ticker.set','ticker.hide','title.hide','question.hide','effect.fire','poll.visible','design.hide','live.clear'].map((type,i)=>({
   type,label:'',color:['#a9ef69','#6adbc9','#78b5ff','#fa9e81'][Math.floor(i/4)+(i===11?1:0)],key:'',midi:'',data:
-   i===0?{title:'Overlazy',seconds:300,visible:true,countdown:true,autoHide:true}:i===2?{seconds:60,autoHide:true}:i===4?{text:'Overlazy',visible:true,speed:80}:i===8?{kind:'confetti'}:i===9?{visible:true}:{visible:false}
+   i===0?{title:'LazyCue',seconds:300,visible:true,countdown:true,autoHide:true}:i===2?{seconds:60,autoHide:true}:i===4?{text:'LazyCue',visible:true,speed:80}:i===8?{kind:'confetti'}:i===9?{visible:true}:{visible:false}
  }));
 }
 

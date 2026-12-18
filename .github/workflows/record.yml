@@ -23,9 +23,9 @@ jobs:
           from PIL import Image
           from pathlib import Path
           frames=[Image.open(src).convert('RGB') for src in sorted(Path('frames').glob('*.png'))]
-          frames[0].save('overlazy.gif',save_all=True,append_images=frames[1:],duration=125,loop=0,optimize=True)
+          frames[0].save('lazycue.gif',save_all=True,append_images=frames[1:],duration=125,loop=0,optimize=True)
           PY
       - uses: actions/upload-artifact@v4
         with:
           name: readme-demo
-          path: overlazy.gif
+          path: lazycue.gif

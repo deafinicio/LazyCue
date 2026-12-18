@@ -1,4 +1,4 @@
-[Windows x64](https://github.com/deafinicio/Overlazy/releases/download/v1.5.1/Overlazy-Setup-1.5.1-x64.exe) · [SHA-256](https://github.com/deafinicio/Overlazy/releases/download/v1.5.1/SHA256SUMS.txt) · [Demo](https://deafinicio.github.io/Overlazy/?lang=en)
+[Windows x64](https://github.com/deafinicio/LazyCue/releases/download/v1.5.1/Overlazy-Setup-1.5.1-x64.exe) · [SHA-256](https://github.com/deafinicio/LazyCue/releases/download/v1.5.1/SHA256SUMS.txt) · [Demo](https://deafinicio.github.io/LazyCue/?lang=en)
 
 ## Windows client · LAN connection
 

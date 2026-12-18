@@ -438,7 +438,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   $('#diagnostic-file').onclick=()=>safe(async()=>{
     const report=await request('/api/diagnostics');
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
-    a.download='overlazy-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+    a.download='lazycue-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
   });
   $('#diagnose').onclick=()=>safe(async()=>{
    const {port,memory,stats,clients,obs}=await request('/api/monitor/stats');
@@ -510,7 +510,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   try{if(localStorage[key])layers=JSON.parse(localStorage[key])}catch{}
  }
  function projects(){
-  const s=read().state,id=s.projectId||'main',list=s.projects||[{id,name:'Overlazy'}];
+  const s=read().state,id=s.projectId||'main',list=s.projects||[{id,name:'LazyCue'}];
   return `<p class="hint">${t('Зміни зберігаються автоматично. Збережіть чернетку редактора, щоб передати її на сервер. Медіатека спільна.','Changes save automatically. Save the Designer draft to share it on the server. Media library is shared.')}</p>
   <div class="studio-tools">${btn('project-new','＋ '+t('Новий','New'),'primary')}${btn('project-copy',t('Копія активного','Copy active'))}${btn('project-save',t('Зберегти макет','Save draft'))}${btn('project-restore',t('Взяти макет із сервера','Restore saved draft'))}</div>
   <div id="project-list">${list.map(p=>`<div class="project-row" data-id="${p.id}"><strong>${id===p.id?'● ':''}${esc(p.name)}</strong><small>${p.id===id?t('Активний','Active'):''}</small><div class="studio-tools">${id!==p.id?`<button data-op="load">${t('Відкрити','Open')}</button>`:''}<button data-op="rename">${t('Перейменувати','Rename')}</button>${id!==p.id?`<button class="danger" data-op="delete">${t('Видалити','Delete')}</button>`:''}</div></div>`).join('')}</div>`;
