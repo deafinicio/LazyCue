@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomInt, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { upgradeBranding, initialState, applyAction, liveState, timerRemaining, InputError, text } from './lib/state.mjs';
 import { expireLayers } from './public/formats.js';
@@ -279,6 +279,13 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
     if (!item || item.until < now) { rate.set(key, { until: now + windowMs, count: 1 }); return; }
     if (++item.count > max) throw Object.assign(new Error('Забагато спроб. Зачекайте хвилину.'), { status: 429 });
   }
+  let invitation;
+  function redeem(value){
+    if(!invitation||invitation.expires<=Date.now())return false;
+    if(!equal(value,invitation.key)&&!equal(value,invitation.pin))return false;
+    invitation=null;
+    return true;
+  }
   const sessionId = req => req.headers.cookie?.split(';').map(x => x.trim()).find(x => x.startsWith('studio_session='))?.slice(15);
   function session(req) {
     const id = sessionId(req);
@@ -298,7 +305,7 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
     const p = server.address()?.port || port;
     const base = `http://${req.headers.host}`;
     const audienceBase = publicUrl?.origin || (addresses[0] ? `http://${addresses[0]}:${p}` : base);
-    return { desktop:!!desktopFrames,embedded:!!desktopId&&sessionId(req)===desktopId,passwordStorage:local(req)&&credentials.available,passwordSaved:local(req)&&credentials.saved,connections:local(req)?prefs:undefined,library:library.list(), base, lan: addresses.map(ip => `http://${ip}:${p}`), overlayUrl: `${base}/overlay?key=${secrets.overlay}`, audienceUrl: `${audienceBase}/vote?key=${secrets.audience}`, audiencePublic: !!publicUrl, mediaList:fs.readdirSync(path.join(dataDir,'assets')).filter(n=>/^[a-f0-9-]+\.(webm|mp4|woff2|json|svg)$/.test(n)).map(n=>'/assets/'+n),operatorCode: easy?'—':secrets.control, obs: obs.status(), assetList: fs.readdirSync(path.join(dataDir, 'assets')).filter(n => /^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(n)).map(n => `/assets/${n}`) };
+    return { desktop:!!desktopFrames,embedded:!!desktopId&&sessionId(req)===desktopId,passwordStorage:local(req)&&credentials.available,passwordSaved:local(req)&&credentials.saved,connections:local(req)?prefs:undefined,library:library.list(), base, lan: addresses.map(ip => `http://${ip}:${p}`), overlayUrl: `${base}/overlay?key=${secrets.overlay}`, audienceUrl: `${audienceBase}/vote?key=${secrets.audience}`, audiencePublic: !!publicUrl, mediaList:fs.readdirSync(path.join(dataDir,'assets')).filter(n=>/^[a-f0-9-]+\.(webm|mp4|woff2|json|svg)$/.test(n)).map(n=>'/assets/'+n),operatorCode: desktopFrames?undefined:easy?'—':secrets.control, obs: obs.status(), assetList: fs.readdirSync(path.join(dataDir, 'assets')).filter(n => /^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(n)).map(n => `/assets/${n}`) };
   }
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -321,7 +328,7 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
       if (route === '/api/auth' && req.method === 'POST') {
         limit(`login:${req.socket.remoteAddress}`, 12, 60000);
         const input = await body(req);
-        if (!(unlocked&&input.local===true)&&!equal(input.token, secrets.control)) return json(res, 401, { error: 'Неправильний код оператора' });
+        if (!(unlocked&&input.local===true)&&!equal(input.token, secrets.control)&&!redeem(input.token)) return json(res, 401, { error: 'Неправильний код оператора' });
         const id = token(); sessions.set(id, Date.now() + 12 * 3600000);
         res.setHeader('Set-Cookie', `studio_session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`);
         return json(res, 200, { ok: true });
@@ -574,7 +581,15 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
       }
       return 'studio_session='+desktopId;
     },
+    // The trusted desktop creates one invitation at a time. Never put
+    // permanent operator credentials in the QR or remote session metadata.
+    invite(){
+      if(!desktopId||!server.listening)throw Error('LAN offline');
+      invitation={key:token(),pin:String(randomInt(10000000,100000000)),expires:Date.now()+120000};
+      return {...invitation};
+    },
     async stopRemote() {
+      invitation=null;
       if(!server.listening)return;
       const stopped = new Promise(resolve=>server.close(resolve));
       hardware?.clients.forEach(ws=>ws.terminate());

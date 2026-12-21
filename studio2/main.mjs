@@ -126,6 +126,13 @@ async function main(){
         }else recorder.stop();
         return;
       case 'state': return {camera:output.active,recording:!!recorder.file,streaming:!!recorder.stream,network:networkInfo()};
+      case 'invite': {
+        const qr=(await import('qrcode')).default;
+        if(!networkInfo()?.urls.includes(arg))throw Error('LAN offline');
+        const {key,pin,expires}=studio.invite();
+        const link=arg+'?panel=quick&remote=1#token='+key;
+        return {pin,expires,png:await qr.toDataURL(link,{width:280})};
+      }
       case 'network':
         if(arg)await studio.start();
         else await studio.stopRemote();

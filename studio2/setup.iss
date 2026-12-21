@@ -1,7 +1,7 @@
 [Setup]
 AppId=LazyCue.Studio2
 AppName=LazyCue Studio 2
-AppVersion=2.0.2
+AppVersion=2.0.3
 AppPublisher=LazyCue
 AppPublisherURL=https://github.com/deafinicio/LazyCue
 DefaultDirName={autopf}\LazyCue Studio 2
@@ -11,7 +11,7 @@ RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=LazyCue-Studio-2.0.2-x64
+OutputBaseFilename=LazyCue-Studio-2.0.3-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
@@ -30,3 +30,44 @@ Name: "{autodesktop}\LazyCue Studio 2"; Filename: "{app}\LazyCue.exe"
 [Messages]
 uk.FinishedLabel=Встановлення завершено. Відкрийте LazyCue Studio 2 через меню «Пуск» або ярлик на робочому столі.
 en.FinishedLabel=Setup is complete. Open LazyCue Studio 2 from the Start menu or the desktop shortcut.
+[CustomMessages]
+uk.LanAccess=Дозволити LazyCue доступ із локальної підмережі у приватних мережах Windows (TCP 3000)
+en.LanAccess=Allow LazyCue from the local subnet on Windows Private networks (TCP 3000)
+uk.LanError=Не вдалося налаштувати правило LAN. Перевірте брандмауер Windows.
+en.LanError=Could not configure LAN access. Check Windows Firewall.
+[Tasks]
+Name: lan; Description: "{cm:LanAccess}"
+
+[Code]
+const
+  RuleName = 'LazyCue Studio 2 - Private LAN TCP 3000';
+
+function Firewall(const Arguments: String): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall ' + Arguments,
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
+procedure RemoveLanRule;
+begin
+  Firewall('delete rule name="' + RuleName + '" program="' + ExpandConstant('{app}\LazyCue.exe') + '"');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then begin
+    RemoveLanRule;
+    if WizardIsTaskSelected('lan') then begin
+      if not Firewall('add rule name="' + RuleName + '" dir=in action=allow program="' +
+        ExpandConstant('{app}\LazyCue.exe') + '" protocol=TCP localport=3000 remoteip=LocalSubnet profile=private enable=yes') then
+        SuppressibleMsgBox(CustomMessage('LanError'), mbError, MB_OK, IDOK);
+    end;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then RemoveLanRule;
+end;

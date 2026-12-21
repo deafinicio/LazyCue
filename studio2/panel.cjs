@@ -21,12 +21,12 @@ window.addEventListener('DOMContentLoaded',()=>{
     '#lc-options label{display:flex;align-items:center;gap:5px;margin:0}#lc-options output{overflow-wrap:anywhere}',
     '#lc-strip #lc-record[aria-pressed=true]{background:#fa5950;color:white}#lc-strip #lc-record{color:#ff776e}',
     '#lc-strip small{overflow:hidden;max-width:160px}#lc-net{background:#87909c15;padding:12px;border-radius:8px}',
-    'body:has(#lc-strip[data-lan=off]) #editor .studio-tools:has(#qr-ip),body:has(#lc-strip[data-lan=off]) #lan-qr{display:none}',
+    '#lc-net button{margin-right:8px}#lc-net code{user-select:all}#lc-net strong{letter-spacing:2px;font-size:22px}#lc-net img{display:block;margin:8px 0}',
     '#lc-input{min-width:145px;max-width:240px}#lc-strip b{font-family:inherit}'
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 2.0.2';
+  $('about').textContent='LazyCue Studio 2 · 2.0.3';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<b>STUDIO 2</b><select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-more">•••</button><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -170,14 +170,40 @@ window.addEventListener('DOMContentLoaded',()=>{
     lan.textContent=network?t('■ Вимкнути LAN','■ Stop LAN'):t('Оператор / телефон','Operator / phone');
     if(network){
       const line=text=>{const div=document.createElement('div');div.textContent=text;net.append(div)};
+      const invites=document.createElement('div');
+      let generation=0;
       for(const url of network.urls){
+        const row=document.createElement('div');
+        const pair=document.createElement('button');
+        pair.textContent=t('QR + PIN для телефона','Phone QR + PIN');
+        pair.onclick=()=>handle(async()=>{
+          const rev=++generation;
+          const {png,pin,expires}=await call('invite',url);
+          if(!row.isConnected||rev!==generation)return;
+          const image=document.createElement('img');
+          image.src=png;
+          image.alt='Quick Control';
+          image.width=208;
+          const digits=document.createElement('strong');
+          digits.textContent='PIN '+pin;
+          invites.replaceChildren(digits,document.createElement('br'),
+            t('Вхід один раз протягом 2 хв. Для другого телефона створи новий QR. Повний доступ оператора.',
+              'One use within 2 min. Generate a new QR for each phone. Full operator access.'),image);
+          row.after(invites);
+          setTimeout(()=>{if(rev===generation)invites.replaceChildren()},Math.max(0,expires-Date.now()));
+        });
+        row.append(pair,'Quick Control  '+url+'?panel=quick&remote=1');
+        net.append(row);
         line(t('Оператор  ','Operator  ')+url);
-        line('Quick Control  '+url+'?panel=quick&remote=1');
+        line(t('Перевірка з телефона  ','Phone connection test  ')+new URL(url).origin+'/api/health');
       }
       if(!network.urls.length)line(t('Немає адреси LAN','No LAN address'));
+      else line(t('Якщо сторінка не відкривається, перевір IP Wi-Fi, приватний профіль Windows та ізоляцію клієнтів роутера.',
+                  'If unreachable, check Wi-Fi IP, Windows Private profile and access point isolation.'));
       const reveal=document.createElement('details');
       const label=document.createElement('summary');
-      label.textContent=t('Показати код оператора','Show operator code');
+      label.style.cssText='font-weight:700;cursor:pointer;font-size:14px';
+      label.textContent=t('Показати постійний код оператора','Show permanent operator code');
       const code=document.createElement('code');
       code.textContent=network.code;
       reveal.append(label,code);

@@ -84,3 +84,31 @@ test('installer leaves launching Studio to the user even outside silent mode',()
   assert.match(script,/^RestartApplications=no$/mi);
   assert.match(script,/^Name: "\{autoprograms\}\\LazyCue Studio 2"; Filename: "\{app\}\\LazyCue\.exe"/mi);
 });
+
+test('LAN QR and PIN are alternatives, single use and invalidated on stop',async t=>{
+  const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'lc-pair-'));
+  const studio=createOverlayServer({dataDir,desktopFrames:{},host:'127.0.0.1',port:0});
+  const local=localTransport(studio);
+  t.after(async()=>{local.close();await studio.close();fs.rmSync(dataDir,{recursive:true,force:true})});
+  assert.throws(()=>studio.invite());
+  let base=origin+':'+(await studio.start()).port;
+  const login=token=>fetch(base+'/api/auth',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})});
+  const a=studio.invite();
+  assert.match(a.pin,/^\d{8}$/);
+  const result=await login(a.key);
+  assert.equal(result.status,200);
+  assert.equal((await login(a.pin)).status,401);
+  const headers={cookie:result.headers.get('set-cookie').split(';')[0]};
+  const state=await (await fetch(base+'/api/state',{headers})).json();
+  assert.equal(state.meta.operatorCode,undefined);
+  const b=studio.invite();
+  assert.equal((await login(b.pin)).status,200);
+  assert.equal((await login(b.key)).status,401);
+  const stale=studio.invite();
+  const fresh=studio.invite();
+  assert.equal((await login(stale.key)).status,401);
+  await studio.stopRemote();
+  base=origin+':'+(await studio.start()).port;
+  assert.equal((await login(fresh.pin)).status,401);
+  assert.equal((await fetch(base+'/api/state',{headers})).status,401);
+});

@@ -8,6 +8,13 @@ if (Test-Path $key) { throw 'Unexpected existing class' }
 $setup = Start-Process $installer -ArgumentList "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /DIR=""$dir""" -Wait -PassThru
 if ($setup.ExitCode) { throw "Setup exit $($setup.ExitCode)" }
 try {
+    $name = 'LazyCue Studio 2 - Private LAN TCP 3000'
+    $rule = Get-NetFirewallRule -DisplayName $name -ErrorAction Stop
+    $portFilter = $rule | Get-NetFirewallPortFilter
+    if ($rule.Profile -ne 'Private' -or $rule.Direction -ne 'Inbound' -or $rule.Action -ne 'Allow' -or
+        $portFilter.LocalPort -ne '3000' -or $portFilter.Protocol -ne 'TCP' -or
+        ($rule | Get-NetFirewallAddressFilter).RemoteAddress -notcontains 'LocalSubnet' -or
+        ($rule | Get-NetFirewallApplicationFilter).Program -ne "$dir\LazyCue.exe") {throw 'Wrong LAN firewall scope'}
     $dll = (Get-Item $key).GetValue('')
     if ($dll -ne "$dir\camera\LazyCueCamera.dll" -or !(Test-Path $dll)) { throw 'Wrong COM server' }
     $app = Start-Process "$dir\LazyCue.exe" -ArgumentList '--studio-test' -PassThru
@@ -19,5 +26,6 @@ try {
     if ($app.ExitCode -or !(Select-String -Path "$dir\smoke.log" -Pattern '^PASS$')) {throw 'Installed app failed'}
 } finally {
     $remove = Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES' -Wait -PassThru
+    if (Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue) {throw 'LAN rule still present'}
     if ($remove.ExitCode -or (Test-Path $key)) { throw 'Camera was not removed' }
 }

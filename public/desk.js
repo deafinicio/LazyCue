@@ -102,7 +102,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
     for(const id of ['atem','rode'])$('#'+id+'-stop').onclick=()=>send(id,{action:'disconnect'});
    }
    if(read().meta.desktop)$('#obs-link').closest('article').hidden=true;
-   const lan=read().meta.lan;
+   const lan=read().meta.desktop?[]:read().meta.lan;
    if(lan.length){
      $('.connections').insertAdjacentHTML('afterend',`<div class="studio-tools"><b>Quick Control · LAN</b><select id="qr-ip">${choices(lan.map(url=>[new URL(url).hostname,url]))}</select>${btn('qr-open','QR · '+t('Пульт','Remote'))}<a id="remote-url" target="_blank" rel="noopener"></a></div><img id="lan-qr" hidden alt="QR" width="220">`);
      const url=()=>{const a=$('#remote-url');a.href=lan[$('#qr-ip').selectedIndex]+'/control?panel=quick&remote=1&lang='+document.documentElement.lang;a.textContent=a.href;$('#lan-qr').hidden=true};
