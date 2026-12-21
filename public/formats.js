@@ -116,7 +116,7 @@ export function cuePlan(actions,live,now=Date.now()){
     const offset=elapsed;
     let ms=0;
     if(type==='delay'||(['rode','obs.audio'].includes(type)&&data.action==='level'))ms=data.ms||0;
-    if(type==='slate.set')end=data.countdown&&data.visible&&elapsed!=null?elapsed+(data.seconds??300)*1000+(data.after?.duration||0):null;
+    if(type==='slate.set')end=data.countdown&&data.visible&&data.layout!=='full'&&elapsed!=null?elapsed+(data.seconds??300)*1000+(data.after?.duration||0):null;
     if(type==='clip.take')end=elapsed==null?null:elapsed+data.duration;
     if(['slate.hide','live.clear','scene.take'].includes(type))end=null;
     if(type==='wait.slate'){

@@ -14,7 +14,18 @@ Designed for live streams, webinars, video podcasts, interviews and online event
 
 ![LazyCue countdown, lower third, viewer question, ticker and live results](brand/lazycue.gif)
 
-## LazyCue 1.7.0 · Shared production desk
+## LazyCue 1.8.0 · Unity
+
+This version combines the planned 1.7.1 stability work and the 1.8.0 studio controls. The download link above always goes to the latest published release. A branch build does not replace that release.
+
+- **Connections** saves startup and retry separately per device. Start the server with the ATEM off. If a driver fails, check **Show Details** in the Windows manager. With the server stopped, **Reset connection settings** backs up connection preferences and removes the optional saved OBS password. It keeps projects, media, presets and keys.
+- **Quick Control** remembers the monitor layout, panel order, split and visibility on this browser. The status row remains visible with the panels folded. OBS still supplies video for placing arrows and outlines over slides. HDMI Multiview remains independent.
+- **Multi Action** checks device availability and referenced clip files before starting. Expand **Timeline** for step status and approximate durations. A new volume command overrides a running fade on that destination. Previous commands remain in effect after Stop.
+- **ATEM** adds the T-Bar, capability-aware transitions, recording and streaming controls. **RØDECaster USB** adds Custom send presets, fades and explicit routing changes. Main faders are read-only. Test each physical function off air.
+
+[Operator guide](UNITY.md) · [Hardware and shortcuts](HARDWARE.md) · [Changes](windows/release-1.8.0.md) · [Engineering review in Ukrainian](AUDIT.uk.md)
+
+### Shared production desk
 
 - Connect OBS, ATEM and RØDE under **Connections**. Scan the Remote QR on a trusted LAN for the same deck without monitors. Anyone with operator access can control the show.
 - Choose **Configure** to drag pads. Change pad size, columns and desk split per screen. **Presets / Update** replaces the action of an existing pad while preserving shortcuts. Linked presets update across the project.
@@ -24,7 +35,7 @@ Designed for live streams, webinars, video podcasts, interviews and online event
 
 Close LazyCue and back up %LOCALAPPDATA%\OverlayStudio\Data before upgrading. The default installer is unsigned. Verify SHA-256.
 
-## Workspace and media library · 1.6
+## Workspace and media library
 
 The top-left button cycles through full navigation, icons and hidden navigation. Use ↔ for the panel split and ↕ for monitor height. The browser remembers your choices. On desktop the controls and live layers scroll independently below the monitors.
 
@@ -84,7 +95,7 @@ The overlay output shows what LazyCue sends to OBS. Starting or stopping the str
 Install [Node.js](https://nodejs.org/) 22 or later. From the repository directory, run
 
 ```sh
-npm install --omit=dev
+npm ci --omit=dev
 npm start
 ```
 
@@ -105,7 +116,7 @@ Official LazyCue releases are free of charge. [GNU GPL version 3](LICENSE) (GPL-
 
 [OBS Browser Source guide](https://obsproject.com/kb/browser-source) · [Ukrainian guide](README.uk.md) · [All releases](https://github.com/deafinicio/LazyCue/releases)
 
-## Studio 1.5
+## Studio reference
 
 **Join another PC.** Choose Client → Find in LAN, select the verified address or type a private IPv4 address with its port. Enter the operator code here or in the browser. Discovery on Windows uses UDP 49315. Manual entry only needs the server TCP port. The optional Private firewall action now adds a discovery rule too. Use a trusted LAN. The optional no-code mode grants every reachable device on the private subnet operator access, including connected switcher controls. Keep the code enabled on shared networks. Do not publish the control server. Paste the full server URL or enter IPv4:port and press **Connect** or Enter. The studio opens in the browser. Discovery also checks the last confirmed address over HTTP if UDP is blocked.
 

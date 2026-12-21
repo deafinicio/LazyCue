@@ -1,4 +1,4 @@
-import { transitions, initialPads, expireLayers, sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=c617d78f5ce1';
+import { transitions, initialPads, expireLayers, sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=2ea6072dde1e';
 const randomUUID = () => crypto.randomUUID();
 
 export class InputError extends Error {}
@@ -79,21 +79,53 @@ function design(layers){
    loop:choice(l.loop,['none','float','shine','pulse','wave']),group:text(l.group||'',50)};
  });
 }
+// A copy owns new ballots, but buttons and linked actions must still select its polls.
+function resetCopiedPolls(project) {
+  const ids = new Map();
+  for (const poll of project.polls) {
+    const id = randomUUID();
+    ids.set(poll.id, id);
+    Object.assign(poll, {id, status:'draft', reveal:false});
+    for (const option of poll.options) option.votes = 0;
+  }
+  project.activePollId = ids.get(project.activePollId) ?? null;
+  function rebind(action) {
+    if (action.type === 'multi') action.data.steps.forEach(rebind);
+    if (action.type === 'poll.select' && ids.has(action.data.id)) {
+      action.data.id = ids.get(action.data.id);
+    }
+  }
+  project.pads?.forEach(rebind);
+  project.presets?.forEach(rebind);
+}
+
 function localClip(data){
   const source=mediaSource('video',text(data.source,160));
   if(!source.startsWith('/assets/'))throw new InputError('MP4 / WebM');
   return {source,duration:num(data.duration,1,86400000),audio:bool(data.audio??false)};
 }
-const padTypes=['preset','multi','rode','clip.take','poll.select','atem','image.hide','timer.reset','poll.open','poll.close','slate.set','slate.hide','timer.take','timer.visible','timer.pause','timer.start','ticker.set','ticker.take','ticker.hide','question.take','question.hide','title.take','title.hide','effect.fire','poll.visible','poll.reveal','scene.take','design.take','design.hide','live.clear','image.take'];
+const padTypes=['obs.audio','preset','multi','rode','clip.take','poll.select','atem','image.hide','timer.reset','poll.open','poll.close','slate.set','slate.hide','timer.take','timer.visible','timer.pause','timer.start','ticker.set','ticker.take','ticker.hide','question.take','question.hide','title.take','title.hide','effect.fire','poll.visible','poll.reveal','scene.take','design.take','design.hide','live.clear','image.take'];
 
 function padData(state,type,payload,step=false){
   if(!payload||typeof payload!=='object'||Array.isArray(payload)||JSON.stringify(payload).length>180000)throw new InputError('Pad');
   if(step&&type==='delay'){num(payload.ms,50,3600000);return}
   if(step&&type==='wait.slate')return;
+  if(type==='clip.take')localClip(payload);
+  if(type==='slate.set'&&payload.after&&payload.countdown)localClip(payload.after);
+  if(type==='rode'&&payload.action==='level'){
+    if(!Number.isInteger(payload.ms??0))throw new InputError('RØDE · ms');
+    num(payload.ms??0,0,30000);num(payload.value,0,1);
+  }
   choice(type,padTypes);
   if(type==='preset')mustFind(state.presets||[],payload.id);
-  if(type==='atem')choice(payload.action,['preview','program','cut','auto','usk','dsk','macro','ftb','still','pip','transition','audio']);
-  if(type==='rode')choice(payload.action,['mute','cue','monitor','level','bank','pad','record','monitorMute','marker']);
+  if(type==='obs.audio'){
+    if(!text(payload.inputName,200))throw new InputError('OBS · input');
+    choice(payload.action,['restart','stop','mute','level']);
+    if(payload.action==='mute')bool(payload.value);
+    if(payload.action==='level'){num(payload.ms,0,30000);num(payload.value,0,1)}
+  }
+  if(type==='atem')choice(payload.action,['preview','program','cut','auto','usk','dsk','macro','ftb','still','pip','transition','audio','tbar','recording','streaming']);
+  if(type==='rode')choice(payload.action,['mute','cue','monitor','level','bank','pad','record','monitorMute','marker','sendMute','restore']);
   if(type==='design.take')payload.layers=design(payload.layers);
   if(type==='multi'){
     if(step||!Array.isArray(payload.steps)||!payload.steps.length||payload.steps.length>32)throw new InputError('Multi Action · 1–32');
@@ -141,15 +173,12 @@ export function applyAction(current, action, now = Date.now()) {
         if(projects.length>=25)throw new InputError('25 projects maximum');
         state.projectId=randomUUID();projects.push({id:state.projectId,name,at:now});
         next=action.type==='project.copy'?structuredClone(snapshot):initialState();
-        if(action.type==='project.copy')for(const poll of next.polls){
-          const fresh=randomUUID();if(poll.id===next.activePollId)next.activePollId=fresh;
-          poll.id=fresh;poll.status='draft';poll.reveal=false;poll.options.forEach(o=>o.votes=0);
-        }
+        if(action.type==='project.copy') resetCopiedPolls(next);
       }
       const clean=applyAction({...next,revision:0,history:[]},{type:'live.clear'},now);
       clean.live.timer=emptyTimer();clean.live.slate.endsAt=null;
       clean.polls.forEach(p=>{if(p.status==='open')p.status='closed'});
-      return {...clean,history:[],revision:revision+1,projects,archive:store,projectId:state.projectId};
+      return {...clean,deckVersion:randomUUID(),history:[],revision:revision+1,projects,archive:store,projectId:state.projectId};
     }
     case 'desk.save': {
       if(JSON.stringify(data).length>12000||!Array.isArray(data.inputs)||!Array.isArray(data.channels))throw new InputError('Desk');
@@ -169,7 +198,7 @@ export function applyAction(current, action, now = Date.now()) {
       state.presets??=[];
       const label=text(data.label,50);
       const item={id:data.id||randomUUID(),label,type:data.type,data:structuredClone(data.data)};
-      if(!label||['atem','rode','multi','preset'].includes(item.type)||state.presets.some(p=>p.label===label&&item.id!==p.id))throw new InputError('Preset · name / type');
+      if(!label||['obs.audio','atem','rode','multi','preset'].includes(item.type)||state.presets.some(p=>p.label===label&&item.id!==p.id))throw new InputError('Preset · name / type');
       padData(state,item.type,item.data);
       if(data.id)Object.assign(mustFind(state.presets,data.id),item);
       else if(state.presets.length<100)state.presets.push(item);
@@ -386,6 +415,9 @@ export function applyAction(current, action, now = Date.now()) {
       state.live.slate.visible = false; state.live.effect = { kind: 'none', id: randomUUID(), at: now }; break;
     }
     default: throw new InputError('Невідома команда');
+  }
+  if (['deck.save','deck.remove','deck.move','preset.save','preset.delete','desk.save'].includes(action.type)) {
+    state.deckVersion = randomUUID();
   }
   state.revision += 1;
   if (action.type !== 'poll.vote') state.history = [{ id: randomUUID(), action: action.type, at: now }, ...state.history].slice(0, 60);

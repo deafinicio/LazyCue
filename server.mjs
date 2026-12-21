@@ -15,6 +15,7 @@ import { expireLayers } from './public/formats.js';
 import { ObsBridge } from './lib/obs.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+const {version} = JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
 const token = () => randomBytes(24).toString('base64url');
 const equal = (a, b) => {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
@@ -25,20 +26,34 @@ import {mediaLibrary,sendMovie} from './lib/library.mjs';
 const mime = { '.mp4':'video/mp4', '.webm':'video/webm','.woff2':'font/woff2','.json':'application/json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
 export function createOverlayServer({ easy=false, dataDir = path.join(root, 'data'), port = Number(process.env.PORT || 3000), host = '0.0.0.0' } = {}) {
   fs.mkdirSync(path.join(dataDir, 'assets'), { recursive: true });
+  const log=diagnostics(dataDir);
   const secretsPath = path.join(dataDir, 'secrets.json'), statePath = path.join(dataDir, 'state.json');
   const secrets = fs.existsSync(secretsPath) ? JSON.parse(fs.readFileSync(secretsPath, 'utf8')) : { control: token(), overlay: token(), audience: token() };
   if (!fs.existsSync(secretsPath)) fs.writeFileSync(secretsPath, JSON.stringify(secrets), { mode: 0o600 });
   let state = initialState();
   if (fs.existsSync(statePath)) {
-    let saved;
-    try{saved=JSON.parse(fs.readFileSync(statePath,'utf8'))}
-    catch(error){
-      if(!fs.existsSync(statePath+'.bak'))throw error;
-      saved=JSON.parse(fs.readFileSync(statePath+'.bak','utf8'));
-      fs.copyFileSync(statePath,statePath+'.unreadable');
-      fs.copyFileSync(statePath+'.bak',statePath);
+    function loadProject(file) {
+      const saved = JSON.parse(fs.readFileSync(file,'utf8'));
+      // Never replace a project written by a newer version with an older backup.
+      if (saved?.version != null && saved.version !== 1) {
+        throw Object.assign(new Error('Unsupported state.json version'), {code:'STATE_VERSION'});
+      }
+      if (!saved?.live?.timer || !saved.live.slate || !Array.isArray(saved.queue) ||
+          !Array.isArray(saved.polls) || !Array.isArray(saved.history) || !Number.isInteger(saved.revision)) {
+        throw new Error('Incomplete state.json');
+      }
+      return saved;
     }
-    if (saved.version !== 1 || !saved.live || !Array.isArray(saved.queue)) throw new Error('Непідтримуваний формат data/state.json');
+    let saved;
+    try{saved=loadProject(statePath)}
+    catch(error){
+      if(error.code==='STATE_VERSION'||!fs.existsSync(statePath+'.bak'))throw error;
+      saved=loadProject(statePath+'.bak');
+      fs.copyFileSync(statePath,statePath+'.'+Date.now()+'.unreadable',fs.constants.COPYFILE_EXCL);
+      fs.copyFileSync(statePath+'.bak',statePath+'.tmp');
+      fs.renameSync(statePath+'.tmp',statePath);
+      log('state','restored backup after invalid state.json');
+    }
     state = upgradeBranding(saved);
     // Restart is always safe: keep drafts/presets, but require an explicit take to air.
     state = applyAction(state, { type: 'live.clear' });
@@ -48,16 +63,29 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   }
   let ballots = {};
   const ballotsPath = path.join(dataDir, 'ballots.json');
-  if (fs.existsSync(ballotsPath)) ballots = JSON.parse(fs.readFileSync(ballotsPath, 'utf8'));
+  if (fs.existsSync(ballotsPath)) {
+    try {
+      ballots = JSON.parse(fs.readFileSync(ballotsPath, 'utf8'));
+      if (!ballots || Array.isArray(ballots) || typeof ballots !== 'object' ||
+          Object.values(ballots).some(row => !Array.isArray(row))) throw new SyntaxError();
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      // Never reset voter identities silently or overwrite the operator's file.
+      ballots = null;
+      log('ballots','invalid ballots.json · voting suspended');
+    }
+  }
   const sessions = new Map(), clients = new Set(), rate = new Map(), obs = new ObsBridge();
   const library=mediaLibrary(dataDir,()=>{
     for(const client of clients)if(client.kind==='control'&&!client.res.destroyed&&client.sessionExpiry>Date.now())
       client.res.write('event: library\ndata: refresh\n\n');
-  });
+  },log);
   const frames=new Map();
+  obs.onDisconnect = () => frames.clear();
   async function snapshot(source,width){
     const key=JSON.stringify([source,width]);
-    if(frames.get(key)?.until>Date.now())return frames.get(key).promise;
+    const cached = frames.get(key);
+    if (cached?.until > Date.now()) return cached.promise;
     if(frames.size>30)frames.clear();
     const promise=(async()=>{
       let name=source;
@@ -80,14 +108,23 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
         }catch{throw new InputError(source==='@preview'?'Preview · перевірте Studio Mode / check Studio Mode':'OBS · немає кадру / frame unavailable')}
       }
     })();
-    frames.set(key,{promise,until:Date.now()+200});
-    return promise;
+    // Coalesce even slow captures. A rejected request must never poison the cache.
+    const entry = {promise, until:Infinity};
+    frames.set(key, entry);
+    try {
+      const frame = await promise;
+      entry.until = Date.now() + 150;
+      return frame;
+    } catch (error) {
+      if (frames.get(key) === entry) frames.delete(key);
+      throw error;
+    }
   }
   const local=req=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
   const keyPath=path.join(dataDir,'deck.key');
   const deckKey=fs.existsSync(keyPath)?fs.readFileSync(keyPath,'utf8'):token();
   if(!fs.existsSync(keyPath))fs.writeFileSync(keyPath,deckKey,{mode:0o600});
-  const log=diagnostics(dataDir),credentials=obsPassword(dataDir);
+  const credentials=obsPassword(dataDir);
   const {prefs,save}=preferences(dataDir,log);
   const atem=new DeviceLink('atem',log),mixer=new DeviceLink('rode',log);
   const devices={atem,rode:mixer,obs};
@@ -112,19 +149,40 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
       else devices[key].connect(prefs[key]);
     }
   }
-  const sequence=new Sequence(()=>state,execute);
+  function checkCue(action) {
+    const {type, data} = action;
+    if (type === 'obs.audio' && !obs.connected) throw new InputError('OBS offline');
+    if (type === 'atem' && atem.read().status !== 'ready') throw new InputError('ATEM offline');
+    if (type === 'rode') {
+      const status = mixer.read();
+      if (status.status !== 'ready' || status.locked) throw new InputError('RØDE · locked / offline');
+      if (data.mix != null && data.mix !== status.mix) throw new InputError('RØDE · Custom mix');
+    }
+    if (type === 'clip.take' || type === 'slate.set') {
+      for (const asset of [data.source, data.after?.source]) {
+        if (typeof asset === 'string' && asset.startsWith('/assets/') && !library.has(asset)) throw new InputError('Немає файлу / Missing file');
+      }
+    }
+  }
+  const sequence=new Sequence(()=>state,execute,checkCue);
   async function execute(action,signal){
     if(action?.type==='obs.audio')return playAudio(obs,action.data,signal);
-    if(action?.type==='atem')return atem.run(action.data);
+    if(action?.type==='atem')return atem.run(action.data,signal);
     if(action?.type==='rode')return mixer.run(action.data,signal);
     dispatch(action);
   }
   async function runAction(action){
     const pad=action?.type==='deck.fire'&&Number.isInteger(action.data?.index)&&state.pads?.[action.data.index];
-    if(pad?.type==='multi')return sequence.start(pad);
-    if(['live.clear','project.load','project.new','project.copy'].includes(pad?.type||action?.type))sequence.cancel();
+    if (action?.type === 'deck.fire' && action.data && Object.hasOwn(action.data,'deckVersion')
+        && action.data.deckVersion !== (state.deckVersion ?? null)) {
+      throw new InputError('Пульт змінився. Перевірте кнопку / Deck changed. Check the button');
+    }
+    if(pad?.type==='multi')return sequence.start(pad,action.data.index);
+    const target = pad?.type === 'preset' ? state.presets?.find(p => p.id === pad.data.id) : pad;
+    const cancel = ['live.clear','project.load','project.new','project.copy'].includes(target?.type || action?.type);
     if(pad&&['obs.audio','atem','rode'].includes(pad.type))return execute(pad);
     dispatch(action);
+    if (cancel) sequence.cancel();
   }
   async function trigger(index){
     if(!Number.isInteger(index)||index<1||index>32)throw new InputError('Pad');
@@ -187,7 +245,9 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
     deadline=setTimeout(()=>{
       if(expireLayers(state.live,Date.now())){
         state.revision++;
-        persist();broadcast();
+        // A disk failure must not freeze output, crash the host or stop the next timer.
+        try { persist(); } catch (error) { log('expiry',error.code || 'write failed'); }
+        broadcast();
       }
       scheduleExpiry();
     },Math.max(1,next-Date.now()));
@@ -196,6 +256,9 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   function dispatch(action) {
     const previous=state;
     const next=applyAction(state,action);
+    if (!ballots && next.polls.some(p=>p.status==='open')) {
+      throw new InputError('Відновіть ballots.json і перезапустіть сервер / Restore ballots.json and restart');
+    }
     const slate=next.live.slate;
     if(slate.visible&&[slate.source,slate.after?.source].some(a=>a?.startsWith('/assets/')&&!library.has(a)))
       throw new InputError('Немає файлу / Missing file');
@@ -211,8 +274,9 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
     if (!item || item.until < now) { rate.set(key, { until: now + windowMs, count: 1 }); return; }
     if (++item.count > max) throw Object.assign(new Error('Забагато спроб. Зачекайте хвилину.'), { status: 429 });
   }
+  const sessionId = req => req.headers.cookie?.split(';').map(x => x.trim()).find(x => x.startsWith('studio_session='))?.slice(15);
   function session(req) {
-    const id = req.headers.cookie?.split(';').map(x => x.trim()).find(x => x.startsWith('studio_session='))?.slice(15);
+    const id = sessionId(req);
     return id && (sessions.get(id) || 0) > Date.now();
   }
   async function body(req, max = 100000) {
@@ -248,7 +312,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
       const unlocked=easy&&!publicUrl&&nearby(req.socket.remoteAddress.replace(/^::ffff:/,''));
       // 1.5.x Windows clients compare the original, unversioned response byte for byte.
       if(route==='/api/access')return json(res,200,{app:url.searchParams.get('client')==='lazycue'?'LazyCue':'Overlazy',easy:unlocked});
-      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.7.0' });
+      if (route === '/api/health') return json(res, 200, { ok: true, version });
       if (route === '/api/auth' && req.method === 'POST') {
         limit(`login:${req.socket.remoteAddress}`, 12, 60000);
         const input = await body(req);
@@ -258,8 +322,16 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
         return json(res, 200, { ok: true });
       }
       if (route === '/api/logout' && req.method === 'POST') {
-        const id = req.headers.cookie?.split(';').map(x => x.trim()).find(x => x.startsWith('studio_session='))?.slice(15);
-        if (id) sessions.delete(id);
+        const id = sessionId(req);
+        if (id) {
+          sessions.delete(id);
+          for (const client of clients) {
+            if (client.sessionId === id) {
+              clients.delete(client);
+              client.res.end();
+            }
+          }
+        }
         res.setHeader('Set-Cookie', 'studio_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
         return json(res, 200, { ok: true });
       }
@@ -268,7 +340,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
         if (isOverlay ? !equal(url.searchParams.get('key'), secrets.overlay) : !session(req)) return json(res, 401, { error: 'Потрібен доступ' });
         if (clients.size >= 100) return json(res, 503, { error: 'Забагато панелей та оверлеїв' });
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
-        const client = { local:local(req),sessionExpiry:sessions.get(req.headers.cookie?.match(/studio_session=([^;]+)/)?.[1]), kind: isOverlay ? 'overlay' : 'control', res };
+        const client = { local:local(req),sessionId:isOverlay?null:sessionId(req),sessionExpiry:sessions.get(sessionId(req)), kind: isOverlay ? 'overlay' : 'control', res };
         clients.add(client); res.write(`event: state\ndata: ${JSON.stringify(payload(client.kind))}\n\n`);
         req.on('close', () => clients.delete(client)); return;
       }
@@ -284,6 +356,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           if (!/^[a-f0-9-]{36}$/i.test(input.voterId || '')) throw new InputError('Неправильний ідентифікатор браузера');
           const poll = state.polls.find(p => p.id === input.pollId);
           if (!poll || poll.status !== 'open' || poll.id !== state.activePollId) throw new InputError('Голосування закрите');
+          if (!ballots) throw new InputError('Голосування недоступне / Voting unavailable');
           if (ballots[input.pollId]?.includes(input.voterId)) return json(res, 409, { error: 'Цей браузер уже проголосував' });
           dispatch({ type: 'poll.vote', data: { pollId: input.pollId, optionId: input.optionId } });
           ballots[input.pollId] ||= []; ballots[input.pollId].push(input.voterId);
@@ -388,7 +461,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           const width=Number(url.searchParams.get('width'));
           return json(res,200,await snapshot(text(url.searchParams.get('source'),200),[480,640,960,1280].includes(width)?width:640));
         }
-        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.7.0',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
+        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version,clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
         if(route==='/api/monitor/levels')return json(res,200,{inputs:obs.levels()});
         if(route==='/api/monitor/stats'){
           const stats=obs.connected?await obs.request('GetStats'):{};
@@ -406,13 +479,14 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
         if (route === '/api/obs/connect' && req.method === 'POST') {
           manual.add('obs');
           const input=await body(req,4096);
+          if(input.password!=null&&typeof input.password!=='string')throw new InputError('OBS · password');
           const settings=local(req)?save('obs',input):input;
           const attempt=++obsAttempt;
-          if(input.password!=null&&typeof input.password!=='string')throw new InputError('OBS · password');
           const remember=local(req)&&credentials.available&&input.rememberPassword===true;
           const password=input.password||(remember?await credentials.read(settings.port):'');
           if(attempt!==obsAttempt)throw new InputError('OBS · cancelled');
           const status=await obs.connect({...settings,password});
+          if (attempt !== obsAttempt) throw new InputError('OBS · cancelled');
           if(remember&&input.password&&attempt===obsAttempt)await credentials.save(settings.port,password);
           return json(res,200,{...status,passwordSaved:local(req)&&credentials.saved});
         }
@@ -447,17 +521,24 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
       if(route.startsWith('/assets/'))res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; sandbox");
       if(/\.(webm|mp4)$/.test(route))return sendMovie(req,res,file,mime[path.extname(file)]);
       res.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-      if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res);
+      if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
     } catch (error) {
       recentErrors.unshift({time:new Date().toISOString(),method:req.method,status:error.status|| (error instanceof InputError?400:500),kind:error.name});
       recentErrors.length=Math.min(100,recentErrors.length);
       if (!res.headersSent) json(res, error.status || (error instanceof InputError ? 400 : 500), { error: error instanceof InputError || error.status ? error.message : 'Помилка сервера або OBS. Перевірте підключення.' });
       else res.end();
-      if (!(error instanceof InputError) && !error.status) console.error(error.message);
+      if (!(error instanceof InputError) && !error.status) log('http',error.code || error.name);
     }
   });
   const heartbeat = setInterval(() => {
-    for (const c of clients) c.res.write(`event: clock\ndata: ${Date.now()}\n\n`);
+    for (const c of clients) {
+      if (c.kind === 'control' && c.sessionExpiry <= Date.now()) {
+        clients.delete(c);
+        c.res.end();
+        continue;
+      }
+      c.res.write(`event: clock\ndata: ${Date.now()}\n\n`);
+    }
     for (const [key, value] of rate) if (value.until < Date.now()) rate.delete(key);
     for (const [key, until] of sessions) if (until < Date.now()) sessions.delete(key);
   }, 5000); heartbeat.unref();

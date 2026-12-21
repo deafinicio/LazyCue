@@ -1,6 +1,6 @@
 {
   "name": "lazycue",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "private": true,
   "dependencies": {
     "@julusian/midi": "3.9.0",
@@ -20,7 +20,7 @@
     "start": "node server.mjs --open",
     "test:unity": "node test/unity-smoke.mjs",
     "test": "node --test test/*.test.mjs",
-    "check": "node --check server.mjs && node --check windows/host.mjs && node --check lib/device-host.mjs && node --check lib/connections.mjs && node --check lib/obs.mjs && node --check lib/obs-password.mjs && node --check lib/obs-audio.mjs && node --check lib/atem.mjs && node --check public/app.js && node --check public/desk.js && node --check public/studio.js && node --check lib/mixer.mjs && node --check lib/sequence.mjs && node --check public/overlay.js && node --check public/vote.js",
+    "check": "node scripts/check.mjs",
     "build:demo": "node scripts/build-demo.mjs"
   }
 }

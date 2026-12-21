@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import {initialState} from '../lib/state.mjs';
 import {DeviceLink,preferences} from '../lib/connections.mjs';
 import {createOverlayServer} from '../server.mjs';
 import fs from 'node:fs';
@@ -51,4 +52,20 @@ test('Malformed connections leave the control server and saved files intact',asy
   assert.equal(fs.readFileSync(file,'utf8'),'{');
   assert.match(fs.readFileSync(path.join(dir,'diagnostics.log'),'utf8'),/invalid/);
   assert.equal((await fetch(url+'/api/connections',{method:'POST'})).status,401);
+});
+
+test('A structurally invalid state recovers from backup while newer versions stay untouched',t=>{
+  const {dir}=fixture(t);
+  const file=path.join(dir,'state.json');
+  const backup=initialState();
+  backup.queue.push({id:'one',text:'saved'});
+  fs.writeFileSync(file+'.bak',JSON.stringify(backup));
+  fs.writeFileSync(file,'{}');
+  const restored=createOverlayServer({dataDir:dir});
+  t.after(()=>restored.close());
+  assert.equal(restored.getState().queue[0].text,'saved');
+  assert.ok(fs.readdirSync(dir).some(x=>x.endsWith('.unreadable')));
+  fs.writeFileSync(file,'{"version":2}');
+  assert.throws(()=>createOverlayServer({dataDir:dir}),/Unsupported/);
+  assert.equal(fs.readFileSync(file,'utf8'),'{"version":2}');
 });

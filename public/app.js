@@ -367,9 +367,28 @@ function bindForms() {
   onForm('poll-form',async(d,f)=>{await act('poll.create',{question:d.question,options:d.options.split('\n').map(s=>s.trim()).filter(Boolean)});f.reset();f.closest('details').open=false;toast(tr("Голосування створено без показу в ефірі"));});
   onForm('scene-form',async(d,f)=>{await act('scene.save',d);f.reset();toast(tr("Композицію збережено"));});
   onForm('slate-form',async(d,f)=>{const data=slateData(f);await act('slate.set',data);if(data.background==='youtube'&&f.isConnected)rehearse();toast(tr("Заставка на виході"));});
-  onForm('obs-form',async(d,f)=>{$('#obs-state').textContent=tr("Підключення до OBS…");let r;try{r=await request('/api/obs/connect',{port:Number(d.port),password:d.password,rememberPassword:!!d.rememberPassword,reconnect:!!d.reconnect});}catch(error){$('#obs-state').textContent=error.message;throw error;}f.elements.password.value='';meta.obs=r;meta.passwordSaved=r.passwordSaved;$('#obs-state').textContent=tr("OBS підключено");if($('#obs-source'))await loadObs();toast(tr("OBS підключено"));});
+  onForm('obs-form',async(d,f)=>{
+    const output=$('#obs-state');
+    output.textContent=tr("Підключення до OBS…");
+    try{
+      await f.pendingChanges?.();
+      if(!f.isConnected)return;
+      const result=await request('/api/obs/connect',{
+        port:Number(d.port),password:d.password,rememberPassword:!!d.rememberPassword,reconnect:!!d.reconnect
+      });
+      f.elements.password.value='';
+      meta.obs=result;
+      meta.passwordSaved=result.passwordSaved;
+      output.textContent=tr("OBS підключено");
+      if($('#obs-source'))await loadObs();
+      toast(tr("OBS підключено"));
+    }catch(error){
+      output.textContent=error.message;
+      throw error;
+    }
+  });
   if($('#load-obs')) $('#load-obs').onclick=()=>safe(loadObs);
-  if($('#disconnect-obs')) $('#disconnect-obs').onclick=()=>safe(async()=>{await request('/api/obs/disconnect',{});$('#obs-state').textContent=tr("OBS відключено");meta.obs.connected=false;$('#obs-filters')?.replaceChildren();});
+  if($('#disconnect-obs')) $('#disconnect-obs').onclick=()=>safe(async()=>{const output=$('#obs-state');await request('/api/obs/disconnect',{});output.textContent=tr("OBS відключено");meta.obs.connected=false;$('#obs-filters')?.replaceChildren();});
   if($('#obs-source')) $('#obs-source').onchange=()=>safe(loadFilters);
 }
 async function loadObs(){const data=await request('/api/obs/inputs');$('#obs-source').innerHTML=`<option value="">${tr("Оберіть джерело")}</option>`+data.inputs.map(i=>`<option value="${escape(i.inputName)}">${escape(i.inputName)}</option>`).join('');}

@@ -1,8 +1,8 @@
 # LazyCue-Unity · перевірка гілки / branch review
 
-Це гілка для перевірки пакета стабільності 1.7.1 і студійного керування 1.8.0. Номер опублікованої версії залишено без змін. Перед роботою з обладнанням зробіть копію проєкту й налаштувань пульта та перевірте команди поза ефіром.
+Збірка 1.8.0 об’єднує виправлення 1.7.1 і керування студією. Номер збірки не свідчить про її публікацію. Перед роботою з обладнанням зробіть копію проєкту й налаштувань пульта та перевірте команди поза ефіром.
 
-This branch combines the 1.7.1 stability and 1.8.0 studio work. Published version identifiers are unchanged. Back up your show and console settings before rehearsing with real hardware.
+This branch combines the 1.7.1 stability and 1.8.0 studio work. The build version is 1.8.0. Check Releases for the published version. Back up your show and console settings before rehearsing with real hardware.
 
 ## Запуск і відновлення / Startup and recovery
 
@@ -19,6 +19,16 @@ This branch combines the 1.7.1 stability and 1.8.0 studio work. Published versio
 - Adding a countdown or local clip inserts an editable wait step. Existing sequences keep their original timing. Place music restart and fades before the wait to overlap the countdown. Use the exact name of an existing OBS media input. Place switching, mic and graphic cues after the wait. Delays are relative. The wait uses server deadlines and clip metadata. Estimates omit network and device latency. Decoder completion is not acknowledged. Stop cancels future steps and interruptible fades. Already issued commands remain in effect.
 - Select an available hardware action when configuring a pad, then assign a key or use MIDI Learn. Hardware state determines which actions appear. OBS continues to supply the operator video. ATEM Preview is a switcher bus. No Multiview routing command is sent.
 
+## Репетиція запуску / Rehearsal
+
+1. У **Моніторингу** виберіть повернення OBS для обох вікон. Для OBS Preview увімкніть Studio Mode. На слайді виберіть контрольну точку, розмістіть стрілку, потім перевірте її на тестовому виході. Згортання моніторів не змінює джерела.
+2. У **Quick Control** додайте заставку з відліком і роликом. Розташуйте запуск музики та плавне зменшення перед кроком очікування, якщо вони мають відбутися під час відліку. Для плавного зменшення наприкінці спершу додайте відповідну паузу. Наприклад, для відліку 30 с і зменшення 2 с пауза становить 28 000 мс.
+3. Після очікування додайте PVW потрібної камери, AUTO, увімкнення мікрофона, паузу й титр. Перевірте тривалість переходу на ATEM. Часова шкала враховує паузи й ролик за метаданими. Вона не підтверджує останній декодований кадр і завершення апаратного переходу.
+4. Перевірте повідомлення про відсутній пристрій, зупинку, повторний запуск і заміну заставки. Якщо змінити гучність під час плавного переходу на тому самому каналі, нове значення матиме пріоритет. Перерваний сценарій зупиниться.
+5. Якщо файл проєкту пошкоджений, перевірте журнал і резервну копію state.json.bak. Після відновлення пошкоджений оригінал має суфікс .unreadable. Якщо пошкоджено library.json, звірте назви та тривалість роликів. Якщо пошкоджено ballots.json, зупиніть сервер і відновіть файл з узгодженої копії, щоб відновити голосування.
+
+Use a marked slide to verify Preview and Program before going live. For a 30-second countdown, put music restart, a 28,000 ms delay and a 2,000 ms fade **before** the wait. Place camera Preview, AUTO, microphone and title commands after it. The timeline uses media metadata and does not acknowledge the last decoded frame or a completed hardware transition. A superseding level change stops the interrupted cue. After index recovery, check clip names and durations. A broken ballots.json disables opening votes until restored from a matching backup.
+
 ## Фізична перевірка / Physical checks pending
 
 1. **RØDECaster Pro II, USB 1, firmware 1.7.7.** Виберіть вихід Custom на пульті, перевірте канал і зніміть блокування в LazyCue. Покази Main доступні лише для читання. M діє на весь канал, L вмикає прослуховування. Окреме вимкнення й рівень Custom стосуються лише відв’язаного каналу вибраного виходу. Перевірте на слух і за показами пульта. Після зміни призначення або зв’язку пульт знову блокується.
@@ -28,6 +38,6 @@ This branch combines the 1.7.1 stability and 1.8.0 studio work. Published versio
 
 ## Automated checks
 
-Use Node.js 22 or later. Run `npm install --ignore-scripts --no-package-lock`, `npm run check` and `npm test`. Install the project's CI version of Playwright and Chromium to run `npm run test:unity`. The test starts windows/host.mjs with temporary data and mock devices. Windows CI also compiles and runs LazyCue.exe with `--smoke` in a temporary directory. No installer or release is published by these checks.
+Use Node.js 22 or later. Run `npm ci --ignore-scripts`, `npm run check` and `npm test`. Run `npm install --no-save --package-lock=false playwright@1.58.2` and `npx playwright install chromium` before `npm run test:unity`. The test starts windows/host.mjs with temporary data and mock devices. Windows CI also compiles and runs LazyCue.exe with `--smoke` in a temporary directory. Run `npm run build:demo` before committing UI changes. The separate Windows installer workflow uploads the branch artifact for seven days. Only main can publish a release.
 
 Protocol references include the [RØDE routing guide](https://rode.com/en-si/user-guides/rodecaster-pro-ii/setting-up-the-mixer-and-assigning-channels), the [vendored USB protocol](lib/rodecaster/protocol/commands.js), [ATEM Mini Pro ISO specifications](https://www.blackmagicdesign.com/products/atemmini/techspecs/W-APS-15) and [OBS WebSocket protocol](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md).

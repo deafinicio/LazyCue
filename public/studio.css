@@ -311,3 +311,19 @@ body.remote main{padding-bottom:44px}
 #hardware .bus{flex-wrap:wrap}
 #hardware .bus button{min-width:42px}
 #hardware .bus select{min-width:64px}
+
+#device-health {
+ display:block;
+ font-size:12px;
+ line-height:1.4;
+ padding:3px 6px;
+ color:var(--muted);
+ font-variant-numeric:tabular-nums;
+}
+#device-health.warning,#running.failed>span {color:#ffac85}
+#running>span {flex:1; min-width:0; overflow-wrap:anywhere}
+#running details {min-width:0}
+#running ol {scrollbar-gutter:stable}
+#running li.cancelled {color:#ffc572}
+#running #cue-stop {min-width:44px;min-height:40px}
+#hardware button:focus-visible,#pad-grid button:focus-visible {outline:2px solid var(--accent);outline-offset:-3px}

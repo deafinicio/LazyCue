@@ -1,4 +1,4 @@
-import { tr } from './locale.js?v=c617d78f5ce1';
+import { tr } from './locale.js?v=2ea6072dde1e';
 export const sizes=['1280x720','1920x1080','2560x1440','3840x2160','1080x1920','720x1280','1080x1080'];
 export const backgrounds={
   aurora:tr("Полярне сяйво"),waves:tr("Шовкові хвилі"),orbit:tr("Орбіти"),eclipse:tr("Затемнення"),mesh:tr("Світлова сітка"),
@@ -106,4 +106,25 @@ export function mountAssets(board,layers){
    observer.observe(node);cleanup.observe(document.body,{childList:true,subtree:true});
   }).catch(()=>node.textContent='⚠ Lottie');
  }
+}
+
+// Planned time on the server's cue clock. Commands are sent at the indicated
+// offset. Device latency is unknown, as is a wait for an external countdown.
+export function cuePlan(actions,live,now=Date.now()){
+  let elapsed=0,end=live?.visible&&(live.clip||live.countdown)?Math.max(0,live.endsAt-now+(live.after?.duration||0)):null;
+  const timeline=actions.map(({type,data={},label})=>{
+    const offset=elapsed;
+    let ms=0;
+    if(type==='delay'||(['rode','obs.audio'].includes(type)&&data.action==='level'))ms=data.ms||0;
+    if(type==='slate.set')end=data.countdown&&data.visible&&data.layout!=='full'&&elapsed!=null?elapsed+(data.seconds??300)*1000+(data.after?.duration||0):null;
+    if(type==='clip.take')end=elapsed==null?null:elapsed+data.duration;
+    if(['slate.hide','live.clear','scene.take'].includes(type))end=null;
+    if(type==='wait.slate'){
+      ms=end==null||elapsed==null?null:Math.max(0,end-elapsed);
+      end=null;
+    }
+    elapsed=ms==null||elapsed==null?null:elapsed+ms;
+    return {type,label:typeof label==='string'?label.slice(0,80):'',offset,ms,status:'pending'};
+  });
+  return {timeline,estimateMs:elapsed};
 }

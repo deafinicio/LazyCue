@@ -18,6 +18,15 @@ const send=async(type,data)=>{const res=await p.request.post(base+'/api/action',
 const quick=base+'/control?panel=quick';
 try{
  await p.goto(quick+'&lang=uk');await p.click('#nav-mode');
+ // Unrelated events must not replace the focused pad. Synchronize on the
+ // final SSE title instead of relying on machine speed or a fixed sleep.
+ const first=p.locator('[data-pad="0"]');
+ await first.focus();
+ for(let i=0;i<5;i++)await send('question.save',{text:'Queue '+i});
+ await send('title.take',{name:'Focus check'});
+ await p.frameLocator('#preview').getByText('Focus check').waitFor();
+ assert.ok(await first.evaluate(node=>node===document.activeElement));
+ await send('title.hide',{});
  const status={atem:{status:'ready',inputs:[1,2,3,4].map(id=>({id,name:'Cam '+id})),program:1,preview:2},rode:{status:'ready',mode:'hid',mix:4,strips:[0,1,2,3].map(index=>({index,name:'Mic '+(index+1),writable:true,level:0.65}))},sequence:{}};
  await p.route('**/api/desk',r=>r.fulfill({json:status}));
  await p.click('[data-tab=connect]');await p.locator('#atem-ip').waitFor();await p.locator('#obs-form').waitFor();

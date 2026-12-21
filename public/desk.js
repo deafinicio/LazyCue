@@ -4,6 +4,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
  const seconds=ms=>ms==null?'—':+(ms/1000).toFixed(2)+t(' с',' s');
  const cfg=()=>read().state?.desk||{inputs:[],channels:[]};
  const presets=()=>read().state.presets||[];
+ let saving=Promise.resolve();
  let hw={atem:{inputs:[]},rode:{strips:[]},sequence:{}},timer,generation=0,signature='',dragging=false;
  const q=key=>cfg().inputs.find(x=>x.id===key);
  const camera=i=>q(i.id)?.name||i.name;
@@ -35,7 +36,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
     <p class="hint">${t('HID · рівень лише для незв’язаних каналів Custom. Mute діє на весь канал. MIDI · команди без зворотного зв’язку.','HID · levels only for unlinked Custom sends. Mute affects the whole channel. MIDI · commands without feedback.')}</p></article></div>
     <div class="studio-tools">${btn('midi-enable','MIDI · '+t('Клавіатура','Controller'))}</div>`);
    for(const id of ['obs-form','disconnect-obs','obs-state'])if($('#'+id))$('#obs-slot').append($('#'+id));
-   if(isHost){
+   if(isHost&&read().meta.connections){
     const prefs=read().meta.connections;
     const mode=$('#rode-mode'),mix=$('#rode-mix'),ip=$('#atem-ip'),obs=$('#obs-form').elements;
     mode.value=prefs.rode.mode;mix.value=prefs.rode.mix;
@@ -56,7 +57,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
       atem:()=>({ip:ip.value.trim()}),
       rode:()=>({mode:mode.value,mix:+mix.value})
     };
-    let saving=Promise.resolve();
+    $('#obs-form').pendingChanges=()=>saving;
     for(const key of Object.keys(fields)){
       const panel=$('#'+key+(key==='obs'?'-slot':'-status')).closest('article');
       const check=(name,label)=>`<label><input type="checkbox" id="${key}-${name}" ${prefs[key][name]?'checked':''}> ${label}</label>`;
@@ -69,20 +70,33 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
         if(event.target.type==='password'||event.target.name==='rememberPassword')return;
         mix.disabled=mode.value==='midi';
         const patch=settings();
+        const controls=[...panel.querySelectorAll('input[type=checkbox],select,#atem-ip,[name=port]')];
         saving=saving.then(()=>safe(async()=>{
           try{
             const result=await request('/api/connections',{key,patch});
             Object.assign(prefs,result);
-          }catch(error){
-            for(const name of ['auto','reconnect']){
-              const el=$('#'+key+'-'+name)||(name==='reconnect'&&obs.reconnect);
-              if(el)el.checked=prefs[key][name];
+            if (!panel.isConnected && $('#'+key+'-auto')) {
+              $('#'+key+'-auto').checked = result[key].auto;
+              const retry = key==='obs' ? $('#obs-form [name=reconnect]') : $('#'+key+'-reconnect');
+              if (retry) retry.checked=result[key].reconnect;
             }
+          }catch(error){
+            // Roll back only fields still showing the failed request.
+            for(const el of controls){
+              const name=el.name||el.id.split('-').at(-1);
+              if(!Object.hasOwn(patch,name))continue;
+              const field=el.type==='checkbox'?'checked':'value';
+              if(String(el[field])===String(patch[name]))el[field]=prefs[key][name];
+            }
+            mix.disabled=mode.value==='midi';
             throw error;
           }
         }));
       });
-      if(key!=='obs')$('#'+key+'-start').onclick=()=>send(key,{action:'connect',...settings()});
+      if(key!=='obs')$('#'+key+'-start').onclick=async()=>{
+        await saving;
+        if(panel.isConnected)send(key,{action:'connect',...settings()});
+      };
     }
     $('#rode-lock').onclick=()=>send('rode',{action:'lock',value:!hw.rode.locked});
     for(const id of ['atem','rode'])$('#'+id+'-stop').onclick=()=>send(id,{action:'disconnect'});
@@ -152,7 +166,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    $('#save-desk').onclick=()=>safe(async()=>{
      const inputs=list.map((i,j)=>({id:i.id,key:keys[j].dataset.key,name:$('#cam'+j).value.trim()||i.name}));
      const audio=channels.map((i,j)=>({id:i.index,name:$('#ch'+j).value.trim()||i.name,hidden:!$('#show'+j).checked}));
-     await act('desk.save',{inputs:[...inputs,...cfg().inputs.filter(x=>!inputs.some(i=>i.id===x.id))],channels:audio.length?audio:cfg().channels});
+     await act('desk.save',{inputs:[...inputs,...cfg().inputs.filter(x=>!inputs.some(i=>i.id===x.id))],channels:[...audio,...cfg().channels.filter(x=>!audio.some(i=>i.id===x.id))]});
      box.close();paint();
    });
  }
@@ -240,7 +254,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
        if(e.target.id==='cue-add'&&steps.length<32){
          const a=choicesList[$('#cue-action').value];
          const cue=resolve(a);
-         const wait=cue.type==='clip.take'||(cue.type==='slate.set'&&cue.data.countdown);
+         const wait=cue.type==='clip.take'||(cue.type==='slate.set'&&cue.data.visible&&cue.data.layout!=='full'&&cue.data.countdown);
          if(wait&&steps.length===31)return toast('Multi Action · 32',true);
          steps.push(structuredClone({type:a.type,data:a.data,label:caption(a)}));
          if(wait)steps.push(structuredClone(choicesList[1]));
@@ -250,7 +264,12 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    }
    draw();return ()=>o.type==='multi'?{steps}:steps[0].data;
  }
- const danger=p=>p.type==='multi'&&p.data.steps.some(x=>['scene.take','live.clear'].includes(x.type)||['ftb','program','record','macro','pip','restore','recording','streaming','tbar'].includes(x.data.action))||['ftb','record','macro','pip','restore','recording','streaming','tbar'].includes(p.data.action);
+ function danger(pad) {
+   if (pad.type==='multi') return pad.data.steps.some(step=>danger(step));
+   const action=resolve(pad);
+   return ['scene.take','live.clear'].includes(action.type) ||
+     ['ftb','program','record','macro','pip','restore','recording','streaming','tbar'].includes(action.data.action);
+ }
  function drag(editing){
    const grid=$('#pad-grid');let start,suppress=false;
    const clear=()=>{grid.querySelectorAll('.target,.moving').forEach(b=>b.classList.remove('target','moving'));start=null};
@@ -353,7 +372,14 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
      if($('#rode-lock')){$('#rode-lock').disabled=r.status!=='ready';$('#rode-lock').textContent=r.locked?'🔒 '+t('Розблокувати','Unlock'):'🔓 '+t('Заблокувати','Lock')}
    }
    if(!root)return;
-   for(const b of root.querySelectorAll('[data-bus]'))b.disabled=a.status!=='ready';
+   const health=$('#device-health');
+   if(health){
+     const status=x=>x.retrying?t('повтор…','retrying…'):x.status==='error'?t('немає зв’язку','offline'):
+       x.status==='ready'?'✓':x.status==='connecting'?'…':'—';
+     health.textContent=['OBS '+(hw.obs?'✓':hw.obsError?'!':'—'),'ATEM '+status(a),
+       'RØDE '+status(r)+(r.status==='ready'&&r.locked?' 🔒':'')].join('   ·   ');
+     health.classList.toggle('warning',!!hw.obsError||[a,r].some(x=>x.status==='error'));
+   }
    const seq=$('#running');
    seq.hidden=!s.timeline&&!s.running&&!s.error;
    const row=s.timeline?.[s.step-1];
@@ -363,10 +389,16 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
      seq.firstElementChild.textContent=[s.label,s.step+'/'+s.total,current,remain,s.error||(s.running?'▶':'✓')].filter(Boolean).join(' · ');
      const details=seq.querySelector('details');
      details.querySelector('summary').textContent=t('Шкала часу','Timeline')+' · ≈ '+seconds(s.estimateMs);
-     details.querySelector('ol').innerHTML=s.timeline.map(x=>`<li class="${x.status}"><time>+${seconds(x.offset)}</time> ${({running:'▶',pending:'○',done:'✓',cancelled:'■',failed:'!',skipped:'—'})[x.status]} ${esc(x.label||x.type)} ${esc(x.error||'')}</li>`).join('');
+     const sequenceKey = [s.startedAt,s.step,s.endedAt,s.error,row.ms].join('/');
+     if (details.dataset.sequence !== sequenceKey) {
+       details.dataset.sequence=sequenceKey;
+       details.querySelector('ol').innerHTML=s.timeline.map(x=>`<li class="${x.status}"><time>+${seconds(x.offset)}</time> ${({running:'▶',pending:'○',done:'✓',cancelled:'■',failed:'!',skipped:'—'})[x.status]} ${esc(x.label||x.type)} ${esc(x.error||'')}</li>`).join('');
+     }
    }else
    seq.firstElementChild.textContent=[s.label,s.step?s.step+'/'+s.total:'',s.error].filter(Boolean).join(' · ');
-   $('#cue-stop').textContent=s.running?'■ Stop':'×';
+   seq.classList.toggle('failed',!!s.error);
+   $('#cue-stop').textContent=s.running?t('■ Стоп','■ Stop'):'×';
+   $('#cue-stop').setAttribute('aria-label',s.running?t('Зупинити сценарій','Stop sequence'):t('Закрити','Dismiss'));
    const showA=a.status==='ready'&&(remote||localStorage.qa!=='0'),showR=r.status==='ready'&&(remote||localStorage.qr!=='0');
    const sig=JSON.stringify([showA,showR,cfg(),a.inputs,a.styles,a.pip,a.macros,a.stillCount,[a.ftb,a.usk,a.dsk,a.recording,a.streaming,a.tbar].map(x=>x!=null),a.audio?.map(x=>[x.source,x.index,x.name,x.options]),r.mode,r.mix,r.locked,r.assignments,r.strips.map(x=>[x.name,x.writable,x.source,x.linked,x.canLink])]);
    if(sig!==signature){
@@ -382,13 +414,19 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
        };
        select.onchange();
      }
-     if($('#trans'))$('#trans').onchange=e=>$('#rate').value=hw.atem.rates[+e.target.value]||25;
+     if($('#trans')){
+       $('#trans').onchange=e=>{
+         e.target.dataset.editing='1';
+         $('#rate').value=hw.atem.rates[+e.target.value]||25;
+       };
+       $('#rate').oninput=()=>$('#trans').dataset.editing='1';
+     }
    }
    for(const b of root.querySelectorAll('[data-bus]')){
      const k=b.dataset.bus;
      if(k==='recording'||k==='streaming'){
        const rec=k==='recording',idle=a[k]===(rec?0:1),live=a[k]===(rec?1:4);
-       b.disabled=!(idle||live||!rec&&a[k]===2);
+       b.disabled=!(idle||live||!rec&&a[k]===2)||(rec&&idle&&a.recordError!==2);
        b.classList.toggle('lit',live);
        b.dataset.start=idle?'1':'0';
        b.textContent=(idle?'▶ ':b.disabled?'… ':'■ ')+(rec?'REC':'STREAM');
@@ -396,6 +434,14 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
      }
      b.classList.toggle('tally',!!a.tally?.[k]?.includes(+b.dataset.input));
      b.classList.toggle('lit',b.dataset.input!=null?a[k]===+b.dataset.input:a[k]===true);
+   }
+   const style=$('#trans'), rate=$('#rate');
+   if(style && a.styles.includes(a.style) && document.activeElement!==rate && document.activeElement!==style){
+     if (+style.value===a.style && +rate.value===a.rates[a.style]) delete style.dataset.editing;
+     if (!style.dataset.editing) {
+       style.value=a.style;
+       rate.value=a.rates[a.style];
+     }
    }
    if($('#tbar')&&dragging!==$('#tbar')){
      $('#tbar').value=a.tbar;$('#tbar-value').textContent=Math.round(a.tbar/100)+'%';
@@ -437,7 +483,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
        const x=strip(p.data.input),key={mute:'muted',cue:'cued',sendMute:'sendMuted'}[p.data.action];
        b.classList.toggle('active',!!(key&&x&&x.source===p.data.source&&x[key]===p.data.value&&(key!=='sendMuted'||r.mix===p.data.mix)));
      }
-     if(p?.type==='multi')b.classList.toggle('active',s.running&&s.label===p.label);
+     if(p?.type==='multi')b.classList.toggle('active',s.running&&s.index===+b.dataset.pad&&s.deckVersion===read().state.deckVersion);
    }
  }
  let busy=false;
@@ -454,7 +500,15 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
          hw=data;paint();
        }
      }
-   }catch{if($('#hardware'))$('#hardware').classList.add('offline')}
+   }catch{
+     if(gen===generation&&$('#hardware')){
+       $('#hardware').classList.add('offline');
+       if($('#device-health')){
+         $('#device-health').textContent=t('Сервер не відповідає. Перевірте мережу.','Server unavailable. Check network.');
+         $('#device-health').classList.add('warning');
+       }
+     }
+   }
    finally{busy=false;if($('#hardware')||$('#atem-status'))timer=setTimeout(poll,document.hidden?2000:450)}
  }
  let onAdd;
@@ -467,6 +521,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
      $('.deck-panels').style.setProperty('display','none','important');
    }
    const panel=$('.desk>section:last-child');
+   if(!read().meta.demo)$('#pad-grid').before(Object.assign(document.createElement('output'),{id:'device-health'}));
    panel.insertAdjacentHTML('afterbegin','<div id="hardware" hidden></div>');
    const root=$('#hardware');
    $('#pad-grid').before(Object.assign(document.createElement('div'),{id:'running',hidden:true,innerHTML:'<span></span>'+btn('cue-stop','■ Stop')+'<details><summary></summary><ol></ol></details>'}));
@@ -476,8 +531,14 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    size.onchange=()=>document.body.dataset.padsize=localStorage.padSize=size.value;size.onchange();
    $('#desk-settings').onclick=settings;
    for(const [id,key] of [['toggle-a','qa'],['toggle-r','qr']]){
-     const b=$('#'+id);b.classList.toggle('primary',localStorage[key]!=='0');
-     b.onclick=()=>{localStorage[key]=localStorage[key]==='0'?'1':'0';b.classList.toggle('primary',localStorage[key]!=='0');paint()};
+     const b=$('#'+id);
+     const sync=()=>{
+       const visible=localStorage[key]!=='0';
+       b.classList.toggle('primary',visible);
+       b.setAttribute('aria-pressed',String(visible));
+     };
+     sync();
+     b.onclick=()=>{localStorage[key]=localStorage[key]==='0'?'1':'0';sync();paint()};
    }
    for(const [id,key,title] of [['desk-place','hardwareLeft',t('Пульт ліворуч','Hardware on left')],['desk-stack','hardwareStack',t('Панелі одна під одною','Stack hardware panels')]]){
      const button=$('#'+id);
@@ -494,7 +555,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    split.value=+localStorage.deckSplit||58;
    split.oninput=()=>{localStorage.deckSplit=split.value;document.body.style.setProperty('--deck-split',split.value+'%')};split.oninput();
    root.onclick=handle;
-   let last=0;
+   const last=new Map();
    const pending=new Map();
    async function flush(id,data){
      const active=pending.has(id);pending.set(id,data);
@@ -508,18 +569,20 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
      if(f.id==='tbar'){
        dragging=commit?false:f;
        $('#tbar-value').textContent=Math.round(+f.value/100)+'%';
-       if(!commit&&Date.now()-last<70)return;
-       last=Date.now();
+       if(!commit&&Date.now()-last.get('tbar')<70)return;
+       last.set('tbar',Date.now());
        return safe(()=>flush('tbar',{action:'tbar',value:+f.value}));
      }
      if(!id)return;
      dragging=commit?false:f;f.nextElementSibling.textContent=f.value+'%';
-     if(!commit&&Date.now()-last<90)return;
-     last=Date.now();
+     if(!commit&&Date.now()-last.get(id)<90)return;
+     last.set(id,Date.now());
      const data={action:id==='monitor'?'monitor':'level',input:+id,value:f.value/100,mix:hw.rode.mix,source:strip(+id)?.source};
      safe(()=>flush(id,data));
    };
    root.oninput=e=>move(e,false);root.onchange=e=>move(e,true);
+   root.onpointercancel=()=>{dragging=false};
+   root.onfocusout=e=>{if(e.target===dragging)dragging=false};
    root.ondblclick=e=>{if(!e.target.disabled&&e.target.dataset.level&&e.target.dataset.level!=='monitor'){e.target.value=71;move(e,true)}};
    if(remote){
      $('#remote-full').onclick=()=>expand(document.documentElement);

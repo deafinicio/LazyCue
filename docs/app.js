@@ -1,8 +1,8 @@
-import {demoRequest,DemoEvents} from './demo-transport.js?v=c617d78f5ce1';
-import {createLibrary} from './library.js?v=c617d78f5ce1';
-import {createStudio} from './studio.js?v=c617d78f5ce1';
-import { tr, language } from './locale.js?v=c617d78f5ce1';
-import { expireLayers, presetBox, sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=c617d78f5ce1';
+import {demoRequest,DemoEvents} from './demo-transport.js?v=2ea6072dde1e';
+import {createLibrary} from './library.js?v=2ea6072dde1e';
+import {createStudio} from './studio.js?v=2ea6072dde1e';
+import { tr, language } from './locale.js?v=2ea6072dde1e';
+import { expireLayers, presetBox, sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=2ea6072dde1e';
 const $ = s => document.querySelector(s);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
 const paths = { question:'M5 5h14v10H9l-4 4V5zm4 4h6m-6 3h4', speakers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m10-13a3 3 0 1 1-6 0 3 3 0 0 1 6 0m4 6a4 4 0 0 1 4 4v3', timer:'M12 8v5l3 2M9 2h6m3 3 2 2M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0', graphics:'M3 4h18v16H3V4zm0 11 5-5 5 5 4-3 4 4M15 8h.01', polls:'M4 20V11h4v9m3 0V4h4v16m3 0v-6h4v6', scenes:'M3 4h18v12H3zM7 20h10m-5-4v4', effects:'m12 2 2.8 6.2L22 11l-7.2 2.8L12 21l-2.8-7.2L2 11l7.2-2.8L12 2z', obs:'M4 4h16v12H4zM8 20h8m-4-4v4m-4-9 3 3 5-6', connect:'M8 8 4 12l4 4m8-8 4 4-4 4m-3-11-2 22' };
@@ -197,6 +197,14 @@ function nav(tab) {
     const input=$('#editor form').elements.namedItem(key);
     if(input)if(input.type==='checkbox')input.checked=v;else input.value=v;
   }
+  // Persist draft switches per project without taking the draft to air.
+  if(['timer','slate'].includes(tab)){
+    for(const field of document.querySelectorAll('#editor form input[type=checkbox][name]')){
+      const key='lazycue.switch/'+draftKey+'/'+field.name;
+      if(!drafts.has(draftKey)&&localStorage[key]!=null)field.checked=localStorage[key]==='1';
+      field.addEventListener('change',()=>localStorage[key]=+field.checked);
+    }
+  }
   if(drafts.has(draftKey))$('#editor form').dispatchEvent(new Event('change',{bubbles:true}));
   rehearse();
   const active=$('#nav .active');
@@ -355,9 +363,28 @@ function bindForms() {
   onForm('poll-form',async(d,f)=>{await act('poll.create',{question:d.question,options:d.options.split('\n').map(s=>s.trim()).filter(Boolean)});f.reset();f.closest('details').open=false;toast(tr("Голосування створено без показу в ефірі"));});
   onForm('scene-form',async(d,f)=>{await act('scene.save',d);f.reset();toast(tr("Композицію збережено"));});
   onForm('slate-form',async(d,f)=>{const data=slateData(f);await act('slate.set',data);if(data.background==='youtube'&&f.isConnected)rehearse();toast(tr("Заставка на виході"));});
-  onForm('obs-form',async(d,f)=>{$('#obs-state').textContent=tr("Підключення до OBS…");let r;try{r=await request('/api/obs/connect',{port:Number(d.port),password:d.password,reconnect:!!d.reconnect});}catch(error){$('#obs-state').textContent=error.message;throw error;}f.elements.password.value='';localStorage.obsPort=d.port;meta.obs=r;$('#obs-state').textContent=tr("OBS підключено");if($('#obs-source'))await loadObs();toast(tr("OBS підключено"));});
+  onForm('obs-form',async(d,f)=>{
+    const output=$('#obs-state');
+    output.textContent=tr("Підключення до OBS…");
+    try{
+      await f.pendingChanges?.();
+      if(!f.isConnected)return;
+      const result=await request('/api/obs/connect',{
+        port:Number(d.port),password:d.password,rememberPassword:!!d.rememberPassword,reconnect:!!d.reconnect
+      });
+      f.elements.password.value='';
+      meta.obs=result;
+      meta.passwordSaved=result.passwordSaved;
+      output.textContent=tr("OBS підключено");
+      if($('#obs-source'))await loadObs();
+      toast(tr("OBS підключено"));
+    }catch(error){
+      output.textContent=error.message;
+      throw error;
+    }
+  });
   if($('#load-obs')) $('#load-obs').onclick=()=>safe(loadObs);
-  if($('#disconnect-obs')) $('#disconnect-obs').onclick=()=>safe(async()=>{await request('/api/obs/disconnect',{});$('#obs-state').textContent=tr("OBS відключено");meta.obs.connected=false;$('#obs-filters')?.replaceChildren();});
+  if($('#disconnect-obs')) $('#disconnect-obs').onclick=()=>safe(async()=>{const output=$('#obs-state');await request('/api/obs/disconnect',{});output.textContent=tr("OBS відключено");meta.obs.connected=false;$('#obs-filters')?.replaceChildren();});
   if($('#obs-source')) $('#obs-source').onchange=()=>safe(loadFilters);
 }
 async function loadObs(){const data=await request('/api/obs/inputs');$('#obs-source').innerHTML=`<option value="">${tr("Оберіть джерело")}</option>`+data.inputs.map(i=>`<option value="${escape(i.inputName)}">${escape(i.inputName)}</option>`).join('');}

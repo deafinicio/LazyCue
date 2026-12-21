@@ -16,3 +16,21 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:3000/api/deck' -Method Post -Headers @{
 ```
 
 For Companion HTTP actions use POST, the same header and the JSON body above. For a WebSocket client use `ws://127.0.0.1:3000/api/deck` with the Authorization header on upgrade and send `{"pad":3}`. Browser Origin requests are excluded from hardware access. The Windows package includes ws. Install the dependencies when running from source.
+
+## Unity 1.8.0 · Перевірка обладнання / Hardware checks
+
+| З’єднання / Link | Призначення / Role | Перевірка / Check |
+| --- | --- | --- |
+| ATEM Mini Pro ISO · Ethernet | Команди, PGM і PVW, tally / commands and feedback | Змініть Preview на пульті й у браузері / switch Preview from both sides |
+| ATEM USB-C → OBS | Поточний відеосигнал / current program feed | Перевірте кадр у OBS / verify framing in OBS |
+| ATEM HDMI OUT | Фізичний Multiview / external Multiview | Залиште на моніторі / leave the monitor connected |
+| OBS WebSocket | Кадри сцен і команди медіа / snapshots and audio commands | Порівняйте слайд і стрілку / align a marker on a slide |
+| RØDECaster Pro II · USB 1 | HID Custom або MIDI / HID Custom or MIDI | Звірте вихід і канал до розблокування / check output and channel before unlocking |
+
+**Рівень звуку.** У режимі HID головні фейдери доступні для читання. Кнопка M вимикає весь канал. Окреме вимкнення Custom діє лише на вибраний вихід. Щоб зберегти аудіопресет, розгорніть маршрутизацію і натисніть **Зберегти підмікс як кнопку**. Пресет містить рівень і стан вимкнення видимих доступних каналів Custom. Після зміни джерела або прив’язки повторно перевірте канал. Після збою посеред відновлення перевірте кожен канал окремо.
+
+**Audio.** HID main levels are read-only. M mutes the entire strip, while send mute only affects the selected Custom output. Use **Save submix as pad** to snapshot visible writable sends. A recall does not change physical faders, routing, links or channel mutes. Inspect every send after a partial failure.
+
+**Доступ.** QR-код відкриває операторський пульт у LAN. Використовуйте код оператора у спільній мережі. Перевіряйте команди запису та стримінгу на окремому тестовому призначенні. Перед записом ATEM перевірте фізичний носій. Якщо порт USB-C зайнятий відеосигналом на ПК, підключення диска потребує зміни схеми.
+
+**Access.** The remote QR grants no credentials. Anyone signed in as operator can run shared pads. Test record and stream actions only with storage and a private destination you have verified. The branch does not reroute HDMI or require another capture card. See [Unity](UNITY.md) for the rehearsal sequence.

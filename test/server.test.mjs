@@ -83,3 +83,102 @@ test('Passwordless access is opt-in and does not disclose the operator code',asy
  const data=await (await fetch(base+'/api/state',{headers:{cookie}})).json();
  assert.equal(data.meta.operatorCode,'—');
 });
+
+const button = (type, data, index=0) => ({
+  type, data, index, label:'Test', key:'', midi:'', color:'#a9ef69'
+});
+
+test('Stale remote presses are rejected after reordering, but unrelated events keep the deck valid',async t=>{
+  const {req,act,app}=await fixture(t);
+  const {deckVersion}=await act('deck.save',button('title.take',{name:'Old title'}));
+  await act('question.save',{text:'Unrelated'});
+  await act('deck.fire',{index:0,deckVersion});
+  await act('deck.save',button('title.take',{name:'New title'}));
+  const stale=await req('/api/action',{type:'deck.fire',data:{index:0,deckVersion}});
+  assert.equal(stale.status,400);
+  assert.equal(app.getState().live.title.name,'Old title');
+});
+
+test('Offline hardware or missing media in a later step cannot leave a partial live show',async t=>{
+  const {req,act,app}=await fixture(t);
+  const first={type:'title.take',data:{name:'Not yet'}};
+  for(const last of [
+    {type:'atem',data:{action:'cut'}},
+    {type:'obs.audio',data:{action:'restart',inputName:'Music'}},
+    {type:'rode',data:{action:'cue',input:0,value:true}},
+    {type:'clip.take',data:{source:'/assets/abc.mp4',duration:3000}}
+  ]){
+    await act('deck.save',button('multi',{steps:[first,last]}));
+    const res=await req('/api/action',{type:'deck.fire',data:{index:0}});
+    assert.equal(res.status,400);
+    assert.match((await res.json()).error,/step 2/);
+    assert.equal(app.getState().live.title,null);
+  }
+});
+
+test('Failed project load does not stop a show, a linked clear button does',async t=>{
+  const {req,act}=await fixture(t);
+  const selected=await act('preset.save',{type:'live.clear',label:'Clear',data:{}});
+  await act('deck.save',button('preset',{id:selected.presets[0].id},1));
+  await act('deck.save',button('multi',{steps:[{type:'delay',data:{ms:2000}}]}));
+  await act('deck.fire',{index:0});
+  const status=async()=> (await (await req('/api/desk')).json()).sequence;
+  assert.equal((await req('/api/action',{type:'project.load',data:{id:'missing'}})).status,400);
+  assert.equal((await status()).running,true);
+  await act('deck.fire',{index:1});
+  assert.equal((await status()).timeline[0].status,'cancelled');
+});
+
+test('Logout ends the existing operator stream and keeps the independent overlay alive',async t=>{
+  const {app,req}=await fixture(t);
+  const events=await req('/api/events');
+  const reader=events.body.getReader();
+  await reader.read();
+  const overlay=await req('/api/overlay/events?key='+app.secrets.overlay,undefined,false);
+  const output=overlay.body.getReader();
+  await output.read();
+  await req('/api/logout',{});
+  assert.ok((await reader.read()).done);
+  assert.equal((await req('/api/state')).status,401);
+  assert.equal(app.getState().live.title,null);
+  const login=await req('/api/auth',{token:app.secrets.control},false);
+  const cookie=login.headers.get('set-cookie').split(';')[0];
+  await req('/api/action',{type:'title.take',data:{name:'Next'}},false,{cookie});
+  assert.match(new TextDecoder().decode((await output.read()).value),/Next/);
+  await output.cancel();
+});
+
+test('Expiry survives a failed disk write and still broadcasts the hidden state',{timeout:5000},async t=>{
+  const {req,act,dir}=await fixture(t);
+  const events=await req('/api/events');
+  const reader=events.body.getReader();
+  await reader.read();
+  await act('timer.take',{seconds:1,label:'Time',autoHide:true});
+  await reader.read();
+  fs.mkdirSync(path.join(dir,'state.json.tmp'));
+  const next=new TextDecoder().decode((await reader.read()).value);
+  assert.match(next,/"timer":\{"visible":false/);
+  assert.match(fs.readFileSync(path.join(dir,'diagnostics.log'),'utf8'),/expiry/);
+  assert.ok((await req('/api/health')).ok);
+  await reader.cancel();
+});
+
+test('Damaged library and voting metadata keep the studio available without resetting ballots',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lazycue-recovery-'));
+  fs.mkdirSync(path.join(dir,'assets'));
+  fs.writeFileSync(path.join(dir,'assets','abc.png'),'sample');
+  for(const name of ['library.json','ballots.json'])fs.writeFileSync(path.join(dir,name),'{');
+  const app=createOverlayServer({dataDir:dir,host:'127.0.0.1',port:0});
+  t.after(async()=>{await app.close();fs.rmSync(dir,{recursive:true,force:true})});
+  const url='http://127.0.0.1:'+(await app.start()).port;
+  const headers={'Content-Type':'application/json'};
+  const post=(route,data)=>fetch(url+route,{method:'POST',headers,body:JSON.stringify(data)});
+  const login=await post('/api/auth',{token:app.secrets.control});
+  headers.cookie=login.headers.get('set-cookie').split(';')[0];
+  const state=await (await fetch(url+'/api/state',{headers})).json();
+  assert.equal(state.meta.library[0].asset,'/assets/abc.png');
+  assert.equal((await post('/api/action',{type:'poll.create',data:{question:'?',options:['A','B']}})).status,200);
+  assert.equal((await post('/api/action',{type:'poll.open'})).status,400);
+  assert.equal((await post('/api/action',{type:'title.take',data:{name:'Live'}})).status,200);
+  assert.equal(fs.readFileSync(path.join(dir,'ballots.json'),'utf8'),'{');
+});

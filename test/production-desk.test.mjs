@@ -58,3 +58,21 @@ test('RODE MIDI CC and ATEM M/E 1 use correct channels and settings',async()=>{
  const a=new Switcher();a.status='ready';a.device={state:{video:{mixEffects:[{transitionSettings:{mix:{rate:20}}}]}},setMixTransitionSettings:x=>calls.push(x),setTransitionStyle:x=>calls.push(x)};
  await a.run({action:'transition',style:0,rate:12});assert.deepEqual(calls.slice(-2),[{rate:12},{nextStyle:0}]);
 });
+
+test('Project copies remap poll buttons, presets and steps without mutating originals',()=>{
+  let s=initialState();
+  const act=(type,data)=>s=applyAction(s,{type,data});
+  act('poll.create',{question:'Ready?',options:['Yes','No']});
+  const original=s.activePollId;
+  const pick={type:'poll.select',label:'Ready',data:{id:original}};
+  act('preset.save',pick);
+  act('deck.save',{...button,...pick});
+  act('deck.save',{...button,index:1,key:'',midi:'',type:'multi',data:{steps:[pick]}});
+  act('project.copy',{name:'Second show'});
+  assert.notEqual(s.activePollId,original);
+  assert.equal(s.archive.main.pads[0].data.id,original);
+  assert.equal(s.pads[0].data.id,s.activePollId);
+  assert.equal(s.presets[0].data.id,s.activePollId);
+  assert.equal(s.pads[1].data.steps[0].data.id,s.activePollId);
+  act('deck.fire',{index:0});
+});

@@ -48,3 +48,11 @@ test('ATEM refuses unsupported styles, sources, slots, record without disk and i
     await assert.rejects(a.run(data));
   assert.equal(calls.length,0);
 });
+
+test('Stop between PiP subcommands prevents key activation',async()=>{
+  const {a,calls}=fixture();
+  const stop=new AbortController();
+  a.device.setUpstreamKeyerFillSource=()=>stop.abort();
+  await assert.rejects(a.run({action:'pip',input:1,corner:1},stop.signal),{name:'AbortError'});
+  assert.deepEqual(calls.map(call=>call[0]),['setUpstreamKeyerType']);
+});

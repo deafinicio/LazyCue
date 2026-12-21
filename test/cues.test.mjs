@@ -38,3 +38,16 @@ test('OBS music commands only target the named input, fade respects cancellation
   assert.equal(calls.length,4);
   assert.throws(()=>applyAction(initialState(),{type:'deck.save',data:{type:'obs.audio',index:0,data:{...data,action:'SetCurrentProgramScene'}}}));
 });
+
+test('A new level on the same OBS input supersedes a pending fade without touching other inputs',async()=>{
+  const changes=[];
+  const obs={request:async(type,data)=>{
+    if(type==='GetInputVolume')return {inputVolumeMul:1};
+    changes.push([data.inputName,data.inputVolumeMul]);
+  }};
+  const level=(inputName,value,ms)=>playAudio(obs,{action:'level',inputName,value,ms});
+  const old=level('Music',0,1000);
+  const interrupted=assert.rejects(old,/overridden/);
+  await Promise.all([level('Speech',.8,0),level('Music',.55,0),interrupted]);
+  assert.deepEqual(changes,[['Speech',.8],['Music',.55]]);
+});

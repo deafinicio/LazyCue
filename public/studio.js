@@ -38,9 +38,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
  const fire=i=>safe(async()=>{
   const pad=pads()[i];if(!pad||$('#app').hidden)return;
   if(desk.danger(pad)&&!confirm(t('Запустити дію зі зміною ефіру?','Run this on-air action?')))return;
-  if(pad.type==='atem'&&pad.data.action==='program'&&!confirm(t('Перемкнути ATEM Program?','Switch ATEM Program?')))return;
-  if(['live.clear','scene.take'].includes(pad.type)&&!confirm(t('Замінити весь вихід?','Replace the entire output?')))return;
-  await act('deck.fire',{index:i});
+  await act('deck.fire',{index:i,deckVersion:read().state.deckVersion??null});
   if(remote)navigator.vibrate?.(20);else toast('✓ '+(pad.label||caption(pad)));if(pad.type==='multi')desk.poll();
  });
  const split=document.createElement('input');
@@ -67,7 +65,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
  }
  setMenu(localStorage.lcMenu||'full');
  toggle.onclick=()=>setMenu(localStorage.lcMenu=layouts[(layouts.indexOf(document.body.dataset.menu)+1)%3]);
- $('#about').title='LazyCue 1.7.0 · '+t('Автор','Developed by')+' @deafinicio';
+ $('#about').title='LazyCue 1.8.0 · '+t('Автор','Developed by')+' @deafinicio';
  const caption=p=>p.label||(p.type==='preset'?desk.resolve(p).label:null)||(p.type==='effect.fire'?effects[p.data.kind]?.[0]:null)||labels[p.type];
  function deck(){
   return `<div class="studio-tools deck-tools">${btn('configure','⚙ '+t('Налаштувати','Configure'))}${btn('keys','⌨ '+t('Гарячі клавіші','Hotkeys'))}${btn('more-pad','＋ '+t('Кнопка','Button'))}${btn('pad-window','↗ '+t('Окреме вікно','Pop out'))}${btn('pad-full','⛶')}${btn('new-multi','＋ Multi')}${btn('desk-settings','⚙ ATEM / RØDE')}<select id="pad-size" aria-label="Size"><option>S</option><option>M</option><option>L</option></select><select id="columns" aria-label="Columns">${choices([2,3,4,5,6].map(n=>[n,n+' ×']),localStorage.cols||4)}</select></div><div id="key-list" hidden></div><div id="pad-grid"></div><div id="pad-settings"></div>`;
@@ -79,11 +77,17 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
   if(!list.hidden)list.innerHTML=`<p class="hint">${t('Працюють у активній вкладці поза полями вводу. Esc знімає всю графіку. Оберіть кнопку, щоб змінити прив’язку.','Focus the studio outside text fields. Esc clears graphics. Select any button to change its binding.')}</p>`+pads().map((p,i)=>`<button data-assign="${i}"><span>${i+1} · ${esc(caption(p))}</span><kbd>${esc(p.key||t('Призначити','Assign'))}</kbd><small>${esc(p.midi||'')}</small></button>`).join('');
   const l=read().state.live;
   $('#pad-grid').style.setProperty('--cols',+localStorage.cols||4);
-  $('#pad-grid').innerHTML=pads().map((button,i)=>{
+  const markup=pads().map((button,i)=>{
    const p=desk.resolve(button);
-   const active=({'clip.take':l.slate.visible&&l.slate.clip&&l.slate.source===p.data.source,'timer.take':l.timer.visible&&l.timer.durationMs===p.data.seconds*1000,'slate.set':l.slate.visible&&l.slate.title===p.data.title&&l.slate.seconds===p.data.seconds&&l.slate.after?.source===p.data.after?.source,'poll.select':read().state.activePollId===p.data.id,'ticker.take':l.ticker.visible&&read().state.tickers.some(x=>x.id===p.data.id&&x.text===l.ticker.text),'title.take':l.title&&l.title.name===p.data.name,'ticker.set':l.ticker.visible&&l.ticker.text===p.data.text,'question.take':l.question?.id===p.data.id&&!!l.question,'poll.visible':l.pollVisible&&p.data.visible,'design.take':l.design?.length&&JSON.stringify(l.design)===JSON.stringify(p.data.layers)})[p.type];
+   const active=({'clip.take':l.slate.visible&&l.slate.clip&&l.slate.source===p.data.source,'timer.take':l.timer.visible&&l.timer.durationMs===p.data.seconds*1000,'slate.set':l.slate.visible&&l.slate.title===p.data.title&&l.slate.seconds===p.data.seconds&&l.slate.after?.source===p.data.after?.source,'poll.select':read().state.activePollId===p.data.id,'ticker.take':l.ticker.visible&&read().state.tickers.some(x=>x.id===p.data.id&&x.text===l.ticker.text),'title.take':l.title&&l.title.name===p.data.name,'ticker.set':l.ticker.visible&&l.ticker.text===p.data.text,'question.take':l.question?.id===p.data.id&&!!l.question,'poll.visible':l.pollVisible&&p.data.visible,'design.take':p.type==='design.take'&&l.design?.length&&JSON.stringify(l.design)===JSON.stringify(p.data.layers)})[p.type];
    return `<button data-pad="${i}" style="--key:${button.color}" class="${button.wide?'wide':''} ${active?'active':''}"><small>${editing?'✎ ':''}${String(i+1).padStart(2,'0')} ${active?'●':''}</small><b>${esc(caption(button))}</b><small>${esc([button.key,button.midi].filter(Boolean).join(' · '))}</small></button>`
   }).join('');
+  // Keep focus and physical switcher feedback across unrelated state updates.
+  const grid = $('#pad-grid');
+  if (grid.lastMarkup !== markup) {
+    grid.innerHTML = markup;
+    grid.lastMarkup = markup;
+  }
  }
  function editPad(index,custom){
   selection=index;binding=learn=false;
@@ -192,7 +196,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
    if(learn&&$('#pad-midi')){learn=false;$('#pad-midi').textContent=$('#pad-midi').dataset.key=id;return}
    const i=find('midi',id);if(i>=0&&selection<0&&!editing&&!$('dialog[open]'))fire(i);
   }};
-  midi.onstatechange=connect;connect();if($('#midi-enable'))$('#midi-enable').textContent='MIDI ✓';
+  midi.onstatechange=event=>{if(event.port?.state==='disconnected')held.clear();connect()};connect();if($('#midi-enable'))$('#midi-enable').textContent='MIDI ✓';
  }
 
 
