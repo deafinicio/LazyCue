@@ -42,7 +42,8 @@ function write(data) {
 }
 function view(data,kind) {
   const state=kind==='overlay'?structuredClone(liveState(data.state)):structuredClone(data.state);
-  if(kind==='overlay'&&state.live.slate.background==='image')state.live.slate.source=data.assets[state.live.slate.source]||'';
+  if(kind==='overlay'&&state.live.slate.after)state.live.slate.after.source=data.assets[state.live.slate.after.source]||'';
+  if(kind==='overlay'&&(state.live.slate.background==='image'||state.live.slate.clip))state.live.slate.source=data.assets[state.live.slate.source]||'';
   if(kind==='overlay'&&state.live.logo.asset)state.live.logo.asset=data.assets[state.live.logo.asset]||'';
   if(kind==='overlay')for(const image of state.live.images||[])image.asset=data.assets[image.asset]||'';
   if(kind==='overlay')for(const l of state.live.design||[])if(l.asset)l.asset=data.assets[l.asset]||'';
@@ -60,7 +61,10 @@ export class DemoEvents extends EventTarget {
   emit(){if(streams.has(this))this.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(view(read(),this.kind))}));}
   close(){streams.delete(this);clearInterval(this.timer);}
 }
-function meta(data){return {demo:true,base:base.href,lan:[],overlayUrl:new URL('overlay.html?key=demo',base).href,audienceUrl:new URL('vote.html?key=demo',base).href,audiencePublic:false,operatorCode:'',obs:{connected:false,error:''},assetList:Object.keys(data.assets)};}
+function library(data){
+  return Object.keys(data.assets).reverse().map(asset=>data.names?.[asset]||{asset,name:asset.split('/').pop().split('.')[0],ext:asset.split('.').pop()});
+}
+function meta(data){return {demo:true,library:library(data),base:base.href,lan:[],overlayUrl:new URL('overlay.html?key=demo',base).href,audienceUrl:new URL('vote.html?key=demo',base).href,audiencePublic:false,operatorCode:'',obs:{connected:false,error:''},assetList:Object.keys(data.assets)};}
 function pollForAudience(state){
   const p=state.polls.find(p=>p.id===state.activePollId);if(!p)return null;
   return {...p,options:p.options.map(o=>({id:o.id,label:o.label,...(p.reveal?{votes:o.votes}:{})})),total:p.options.reduce((n,o)=>n+o.votes,0)};
@@ -76,11 +80,25 @@ async function handle(url,input){
     if(input?.type==='poll.vote')throw new Error(tr("Скористайтеся сторінкою відповіді"));
     data.state=applyAction(data.state,input);write(data);return view(data,'control');
   }
+  if(route==='/api/library'){
+    if(!input)return library(data);
+    const item=library(data).find(x=>x.asset===input.asset);
+    if(!item)throw Error('Missing file');
+    data.names??={};
+    if(input.action==='rename')data.names[item.asset]={...item,name:input.name.slice(0,160)};
+    if(input.action==='delete'){
+      const snapshot=structuredClone(data.state);if(!snapshot.live.slate.visible)delete snapshot.live.slate;
+      if(JSON.stringify(snapshot).includes(item.asset))throw Error('Файл використовується / File in use');
+      delete data.names[item.asset];delete data.assets[item.asset];
+    }
+    write(data);return library(data);
+  }
   if(route==='/api/assets'){
-    const match=input?.data?.match(/^data:image\/(png|jpeg|webp|gif);base64,([a-zA-Z0-9+/=]+)$/);
+    const match=input?.data?.match(/^data:video\/(mp4|webm);base64,([a-zA-Z0-9+/=]+)$/)||input?.data?.match(/^data:image\/(png|jpeg|webp|gif);base64,([a-zA-Z0-9+/=]+)$/);
     if(!match)throw new Error(tr("Оберіть PNG, JPG, WebP або GIF"));
     if(match[2].length>1400000)throw new Error(tr("У демоверсії зображення має бути до 1 МБ"));
     const asset=`/assets/${uuid()}.${match[1]==='jpeg'?'jpg':match[1]}`;
+    data.names??={};data.names[asset]={asset,name:input.name?.replace(/\.[^.]+$/,'')||'Media',ext:asset.split('.').pop(),duration:input.duration||0};
     data.assets[asset]=input.data;write(data);return {asset};
   }
   if(route==='/api/poll')return {poll:pollForAudience(data.state),name:data.state.brand.name};

@@ -14,6 +14,18 @@ Designed for live streams, webinars, video podcasts, interviews and online event
 
 ![LazyCue countdown, lower third, viewer question, ticker and live results](brand/lazycue.gif)
 
+## Workspace and media library · 1.6
+
+The top-left button cycles through full navigation, icons and hidden navigation. Use ↔ for the panel split and ↕ for monitor height. The browser remembers your choices. On desktop the controls and live layers scroll independently below the monitors.
+
+1. Open **Editor & media → Upload**. Search, rename and delete files in the table. Display names are independent of stable asset URLs. Older files without a recorded name use their ID.
+2. Choose **＋ Preview** for a clip. **Play on output** replaces the starting screen, plays the clip once and restores the underlying layers. **＋ Layout** adds a silent looping video object instead. Images and GIFs work as individual layers or in layouts.
+3. For an automatic opener choose **Starting screen → After countdown** and start the countdown. At zero the clip plays once. Removing the starting screen early cancels the cue. Prepare the camera under the overlay before starting. The cue leaves ATEM routing unchanged.
+4. Enable sound separately for the OBS output. Operator monitors stay muted. Check codec support, autoplay and audio routing in OBS before the event. Configure your video and microphone separately in conferencing software.
+5. Prepare a clip or countdown with a clip, select **＋ Quick Control** and save the button for repeat use.
+
+All projects share the library. Before deleting a file, detach it from output, saved scenes, buttons and drafts. Check other operators’ local drafts too. Back up the entire Data folder, including assets and library.json.
+
 ## Try a countdown in your browser
 
 1. [Open the demo](https://deafinicio.github.io/LazyCue/?lang=en). Under **Starting screen**, choose a background, type a title and set the time.
@@ -98,7 +110,7 @@ Official LazyCue releases are free of charge. [GNU GPL version 3](LICENSE) (GPL-
 
 **Designer.** Add up to 32 objects. Drag to move, use the lower corner to resize and the upper handle to rotate. Give objects the same group name to move them together. Ctrl+Z and Ctrl+Y work outside input fields. Drafts stay in this browser. **Show · Layout** replaces the previous layout while preserving other layers. To move a built-in timer, lower third, poll, ticker or question, open **Frame placement** on its tab, drag in Preview and apply the placement.
 
-The local editor also accepts SVG, silent WebM playback, vector Lottie JSON without external assets or expressions, and WOFF2 fonts. These extra formats have a 10 MB limit. Use trusted media. The Pages demo supports basic images up to 1 MB.
+The library holds up to 100 files. MP4 and WebM clips up to 128 MB, PNG, JPG, GIF and WebP images up to 5 MB, SVG, vector-only Lottie JSON and WOFF2 fonts up to 10 MB. The demo accepts images and videos up to 1 MB within browser storage limits.
 
 **Video return in the installed studio**
 

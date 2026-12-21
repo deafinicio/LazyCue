@@ -1,7 +1,8 @@
-import {effects,mountAssets,initialPads,artLayer} from './formats.js?v=90beba66a282';
-export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,english,fit}){
+import {effects,mountAssets,initialPads,artLayer} from './formats.js?v=a9b5ba2d4757';
+export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redraw,english,fit}){
  const t=(uk,en)=>english?en:uk;
  const labels={
+ 'clip.take':t('Ролик','Clip'),
  'atem':'ATEM','image.hide':t('Зняти зображення','Hide image'),'timer.reset':t('Скинути таймер','Reset timer'),
  'poll.select':t('Обрати голосування','Select poll'),'poll.open':t('Відкрити голосування','Open voting'),'poll.close':t('Закрити голосування','Close voting'),'poll.reveal':t('Результати','Results'),
  'slate.set':t('Заставка','Countdown'),'slate.hide':t('Зняти заставку','Hide slate'),
@@ -45,7 +46,27 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
  split.type='range';split.min=32;split.max=68;split.value=+localStorage.olSplit||50;
  split.title=t('Ширина панелей','Panel width');split.setAttribute('aria-label',split.title);
  split.oninput=()=>{localStorage.olSplit=split.value;document.body.style.setProperty('--split',split.value+'fr');document.body.style.setProperty('--right',(100-split.value)+'fr');requestAnimationFrame(fit)};
- bar.append(split);split.oninput();
+ const widthLabel=document.createElement('label');widthLabel.append('↔',split);bar.append(widthLabel);split.oninput();
+ const height=document.createElement('input');
+ height.type='range';height.min=15;height.max=55;height.value=localStorage.lcHeight||30;
+ height.title=t('Висота моніторів','Monitor height');height.setAttribute('aria-label',height.title);
+ height.oninput=()=>{localStorage.lcHeight=height.value;document.body.style.setProperty('--screen',height.value+'dvh')};
+ const sizeLabel=document.createElement('label');
+ sizeLabel.append('↕',height);
+ bar.append(sizeLabel,$('#clear-live'));height.oninput();
+ const layouts=['full','icons','off'];
+ const toggle=$('#nav-mode');
+ function setMenu(value){
+   const i=layouts.indexOf(value);
+   document.body.dataset.menu=layouts[i]||'full';
+   toggle.title=[t('Залишити лише іконки','Show icons only'),t('Сховати меню','Hide menu'),t('Показати меню','Show menu')][i]||'Menu';
+   toggle.setAttribute('aria-label',toggle.title);
+   toggle.textContent=['☰','«','»'][i]||'☰';
+   requestAnimationFrame(fit);
+ }
+ setMenu(localStorage.lcMenu||'full');
+ toggle.onclick=()=>setMenu(localStorage.lcMenu=layouts[(layouts.indexOf(document.body.dataset.menu)+1)%3]);
+ $('#about').title='LazyCue 1.6.0 · '+t('Автор','Developed by')+' @deafinicio';
  const caption=p=>p.label||(p.type==='effect.fire'?effects[p.data.kind]?.[0]:null)||labels[p.type];
  function deck(){
   return `<div class="studio-tools">${btn('configure','⚙ '+t('Налаштувати','Configure'))}${btn('keys','⌨ '+t('Гарячі клавіші','Hotkeys'))}${btn('more-pad','＋ '+t('Кнопка','Button'))}${btn('pad-window','↗ '+t('Окреме вікно','Pop out'))}${btn('pad-full','⛶')}${btn('midi-enable',midi?'MIDI ✓':'MIDI')}<select id="columns" aria-label="Columns">${choices([2,3,4,5,6].map(n=>[n,n+' ×']),localStorage.cols||4)}</select></div><div id="key-list" hidden></div><div id="pad-grid"></div><div id="pad-settings"></div><p class="hint">${t('Для власної дії підготуй елемент на його вкладці й натисни «＋ Quick Control». MIDI доступний на localhost або HTTPS.','Prepare a graphic in its tab and click + Quick Control to add it here. MIDI requires localhost or HTTPS.')}</p>`;
@@ -57,7 +78,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   const l=read().state.live;
   $('#pad-grid').style.setProperty('--cols',+localStorage.cols||4);
   $('#pad-grid').innerHTML=pads().map((p,i)=>{
-   const active=({'timer.take':l.timer.visible&&l.timer.durationMs===p.data.seconds*1000,'slate.set':l.slate.visible&&l.slate.title===p.data.title,'poll.select':read().state.activePollId===p.data.id,'ticker.take':l.ticker.visible&&read().state.tickers.some(x=>x.id===p.data.id&&x.text===l.ticker.text),'title.take':l.title&&l.title.name===p.data.name,'ticker.set':l.ticker.visible&&l.ticker.text===p.data.text,'question.take':l.question?.id===p.data.id&&!!l.question,'poll.visible':l.pollVisible&&p.data.visible,'design.take':l.design?.length&&JSON.stringify(l.design)===JSON.stringify(p.data.layers)})[p.type];
+   const active=({'clip.take':l.slate.visible&&l.slate.clip&&l.slate.source===p.data.source,'timer.take':l.timer.visible&&l.timer.durationMs===p.data.seconds*1000,'slate.set':l.slate.visible&&l.slate.title===p.data.title,'poll.select':read().state.activePollId===p.data.id,'ticker.take':l.ticker.visible&&read().state.tickers.some(x=>x.id===p.data.id&&x.text===l.ticker.text),'title.take':l.title&&l.title.name===p.data.name,'ticker.set':l.ticker.visible&&l.ticker.text===p.data.text,'question.take':l.question?.id===p.data.id&&!!l.question,'poll.visible':l.pollVisible&&p.data.visible,'design.take':l.design?.length&&JSON.stringify(l.design)===JSON.stringify(p.data.layers)})[p.type];
    return `<button data-pad="${i}" style="--key:${p.color}" class="${p.wide?'wide':''} ${active?'active':''}"><small>${editing?'✎ ':''}${String(i+1).padStart(2,'0')} ${active?'●':''}</small><b>${esc(caption(p))}</b><small>${esc([p.key,p.midi].filter(Boolean).join(' · '))}</small></button>`
   }).join('');
  }
@@ -74,6 +95,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   ...(read().meta.demo?[]:['cut','auto']).map(action=>({type:'atem',label:'ATEM · '+action.toUpperCase(),data:{action}})),
   ...(atemState?.inputs||[]).flatMap(i=>['preview','program'].map(action=>({type:'atem',label:(action==='preview'?'PVW':'PGM')+' · '+i.name,data:{action,input:i.id}}))),
   {type:'timer.pause',data:{}},{type:'timer.start',data:{}},{type:'poll.visible',label:t('Зняти голосування','Hide poll'),data:{visible:false}},
+  ...read().meta.library.filter(r=>r.duration).map(r=>({type:'clip.take',label:r.name.slice(0,48),data:{source:r.asset,duration:r.duration}})),
   ...s.scenes.map(x=>({type:'scene.take',label:x.name,data:{id:x.id}})),
   ...s.queue.map(x=>({type:'question.take',label:x.text.slice(0,50),data:{id:x.id}})),
   ...s.tickers.map(x=>({type:'ticker.take',label:x.name,data:{id:x.id}})),
@@ -175,9 +197,10 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   if(!from.length)return;
   to.push(layers);layers=from.pop();draw();
  }
- function addLayer(kind){
+ function addLayer(kind,asset){
+  if(layers.length>=32)throw Error('32 layers');
   before();selected=layers.length;
-  layers.push({kind,value:kind==='text'?t('Ваш текст','Your text'):'',asset:kind==='image'?read().meta.assetList[0]||'':'',x:50,y:50,w:kind==='text'?55:28,h:kind==='text'?16:35,angle:0,size:6,radius:3,opacity:100,border:0,ink:'#ffffff',fill:kind==='text'?'#192029':'#a9ef69',end:'#3b9075',bg:kind!=='image',gradient:false,shadow:false,font:'system-ui',loop:'none',locked:false,group:''});
+  layers.push({kind,value:kind==='text'?t('Ваш текст','Your text'):'',asset:kind==='image'?asset||read().meta.assetList[0]||'':'',x:50,y:50,w:kind==='text'?55:28,h:kind==='text'?16:35,angle:0,size:6,radius:3,opacity:100,border:0,ink:'#ffffff',fill:kind==='text'?'#192029':'#a9ef69',end:'#3b9075',bg:kind!=='image',gradient:false,shadow:false,font:kind==='text'&&asset?asset:'system-ui',loop:'none',locked:false,group:''});
   draw();
  }
  const kindLabel={text:t('Текст','Text'),box:t('Фігура','Shape'),image:t('Зображення','Image')};
@@ -214,7 +237,7 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   <fieldset ${l.locked?'disabled':''}>
   ${l.kind==='text'?`<textarea data-field="value" maxlength="500">${esc(l.value)}</textarea><select data-field="font">${choices(['system-ui','Georgia','monospace','Arial','Verdana','Impact',...media.filter(a=>a.endsWith('.woff2'))].map(v=>[v,v.startsWith('/')?'WOFF2 '+v.slice(-12):v]),l.font)}</select>`:''}
   ${l.kind==='text'&&!read().meta.demo?'<label>WOFF2<input type="file" id="art-upload" accept=".woff2"></label>':''}
-  ${l.kind==='image'?`<input type="file" accept="image/png,image/jpeg,image/gif,image/webp${read().meta.demo?'':',.webm,.json,.svg'}" id="art-upload"><select data-field="asset">${choices([['','—'],...[...read().meta.assetList,...media.filter(a=>!a.endsWith('.woff2'))].map((a,i)=>[a,'#'+(i+1)+' · '+a.slice(-12)])],l.asset)}</select>`:''}
+  ${l.kind==='image'?`<input type="file" accept="image/png,image/jpeg,image/gif,image/webp${read().meta.demo?'':',.mp4,.webm,.json,.svg'}" id="art-upload"><select data-field="asset">${choices([['','—'],...[...read().meta.assetList,...media.filter(a=>!a.endsWith('.woff2'))].map((a,i)=>[a,read().meta.library.find(r=>r.asset===a)?.name||a.slice(-12)])],l.asset)}</select>`:''}
   <div class="art-fields">${[['x','X %',0,100],['y','Y %',0,100],['w','W %',1,150],['h','H %',1,150],['angle','°',-180,180],['size',t('Шрифт','Type'),1,35],['opacity',t('Видимість %','Opacity %'),0,100],['radius',t('Радіус','Radius'),0,50],['border',t('Контур','Stroke'),0,20]].map(([k,v,min,max])=>`<label>${v}<input type="number" step="any" min="${min}" max="${max}" data-field="${k}" value="${l[k]}"></label>`).join('')}
   ${['ink','fill','end'].map((k,i)=>`<label>${[t('Текст','Ink'),t('Фон','Fill'),t('Градієнт','End')][i]}<input type="color" data-field="${k}" value="${l[k]}"></label>`).join('')}</div>
   <div class="studio-tools">${['bg','gradient','shadow'].map((k,i)=>`<label><input type="checkbox" data-field="${k}" ${l[k]?'checked':''}>${[t('Фон','Fill'),t('Градієнт','Gradient'),t('Тінь','Shadow')][i]}</label>`).join('')}</div>
@@ -232,16 +255,11 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
   $('#remove-art').onclick=modify(()=>layers.splice(selected,1));
   $('#clone-art').onclick=modify(()=>{if(layers.length<32){layers.push({...l,locked:false,y:Math.min(100,l.y+4)});selected=layers.length-1}});
   if($('#art-upload'))$('#art-upload').onchange=e=>safe(async()=>{
-    const file=e.target.files[0];if(!file)return;if(file.size>10485760)throw Error('10 MB');
-    const data=await new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(file)});
-    const ext=file.name.toLowerCase().split('.').pop();
-    if(!read().meta.demo&&['webm','svg','json','woff2'].includes(ext)){
-     if((l.kind==='text')!==(ext==='woff2'))throw Error('File type');
-     const {asset}=await request('/api/media',{ext,encoded:data.split(',')[1]});
-     read().meta.mediaList.unshift(asset);before();l[ext==='woff2'?'font':'asset']=asset;draw();return;
-    }
-    const {asset}=await request('/api/assets',{data});read().meta.assetList.unshift(asset);
-    before();l.asset=asset;draw();
+    const file=e.target.files[0];if(!file)return;
+    const font=file.name.toLowerCase().endsWith('.woff2');
+    if((l.kind==='text')!==font)throw Error('File type');
+    const asset=await upload(file);
+    if(layers.includes(l)){before();l[font?'font':'asset']=asset;draw()}
   });
   p.oninput=e=>{
     const el=e.target,k=el.dataset.field;if(!k||!el.validity.valid||el.type==='number'&&el.value==='')return;
@@ -562,7 +580,8 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
     if(bus===$('#atem-bus'))atemTimer=setTimeout(tick,700);
   };tick();
  }
- return {syncProject,placement:()=>position,refresh,shutdown,onSignal:e=>safe(()=>onSignal(e)),pin:fn=>$('#pin-pad').onclick=()=>safe(()=>add(fn(layers))),
+ return {addAsset:asset=>addLayer(asset.endsWith('.woff2')?'text':'image',asset),
+ inDraft:asset=>layers.some(l=>l.asset===asset||l.font===asset),syncProject,placement:()=>position,refresh,shutdown,onSignal:e=>safe(()=>onSignal(e)),pin:fn=>$('#pin-pad').onclick=()=>safe(()=>add(fn(layers))),
  views:{projects,atem:switcher,quick:deck,canvas:editor,monitor:monitorPanel},
  enter(tab){
    $('#drawing')?.cleanup();$('#drawing')?.remove();
@@ -572,8 +591,8 @@ export function createStudio({$,esc,act,request,safe,toast,nav,read,redraw,engli
    editing=binding=learn=false;selection=-1;
    document.body.dataset.workspace=tab;
    document.body.classList.toggle('solo',tab==='quick'&&new URLSearchParams(location.search).has('solo'));
-   $('#pin-pad').hidden=!['canvas','slate','timer','ticker','effects','speakers','logo'].includes(tab);
-   if(tab==='canvas'&&['output','hidden'].includes(document.body.dataset.panels))mode('both');
+   $('#pin-pad').hidden=!['canvas','clip','slate','timer','ticker','effects','speakers','logo'].includes(tab);
+   if(['canvas','clip','logo'].includes(tab)&&['output','hidden'].includes(document.body.dataset.panels))mode('both');
    if(tab==='connect'&&!read().meta.demo&&read().meta.lan.length){
     $('#editor').insertAdjacentHTML('beforeend','<div class="studio-tools"><select id="qr-ip">'+choices(read().meta.lan.map(url=>[new URL(url).hostname,url]))+'</select>'+btn('qr-open','QR · LAN')+'</div><img id="lan-qr" hidden alt="QR" style="max-width:100%">');
     $('#qr-open').onclick=()=>safe(async()=>{const {png}=await request('/api/operator-qr?ip='+$('#qr-ip').value);$('#lan-qr').src=png;$('#lan-qr').hidden=false});

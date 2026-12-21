@@ -18,7 +18,8 @@ const equal = (a, b) => {
   const left = Buffer.from(a), right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
 };
-const mime = { '.webm':'video/webm','.woff2':'font/woff2','.json':'application/json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
+import {mediaLibrary,sendMovie} from './lib/library.mjs';
+const mime = { '.mp4':'video/mp4', '.webm':'video/webm','.woff2':'font/woff2','.json':'application/json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
 export function createOverlayServer({ easy=false, dataDir = path.join(root, 'data'), port = Number(process.env.PORT || 3000), host = '0.0.0.0' } = {}) {
   fs.mkdirSync(path.join(dataDir, 'assets'), { recursive: true });
   const secretsPath = path.join(dataDir, 'secrets.json'), statePath = path.join(dataDir, 'state.json');
@@ -46,6 +47,10 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   const ballotsPath = path.join(dataDir, 'ballots.json');
   if (fs.existsSync(ballotsPath)) ballots = JSON.parse(fs.readFileSync(ballotsPath, 'utf8'));
   const sessions = new Map(), clients = new Set(), rate = new Map(), obs = new ObsBridge();
+  const library=mediaLibrary(dataDir,()=>{
+    for(const client of clients)if(client.kind==='control'&&!client.res.destroyed&&client.sessionExpiry>Date.now())
+      client.res.write('event: library\ndata: refresh\n\n');
+  });
   const frames=new Map();
   async function snapshot(source,width){
     const key=JSON.stringify([source,width]);
@@ -130,7 +135,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
     clearTimeout(deadline);
     const {timer:t,slate:s}=state.live;
     const next=Math.min(t.visible&&t.autoHide&&t.status==='running'?t.endsAt:Infinity,
-      s.visible&&s.autoHide&&s.countdown?s.endsAt:Infinity);
+      s.visible&&s.autoHide&&(s.countdown||s.clip)?s.endsAt:Infinity);
     if(!Number.isFinite(next))return;
     deadline=setTimeout(()=>{
       if(expireLayers(state.live,Date.now())){
@@ -143,7 +148,11 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   }
   function dispatch(action) {
     const previous=state;
-    state=applyAction(state,action);
+    const next=applyAction(state,action);
+    const slate=next.live.slate;
+    if(slate.visible&&[slate.source,slate.after?.source].some(a=>a?.startsWith('/assets/')&&!library.has(a)))
+      throw new InputError('Немає файлу / Missing file');
+    state=next;
     try{persist()}catch(error){state=previous;throw error}
     scheduleExpiry();broadcast();return state;
   }
@@ -173,12 +182,12 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
     const p = server.address()?.port || port;
     const base = `http://${req.headers.host}`;
     const audienceBase = publicUrl?.origin || (addresses[0] ? `http://${addresses[0]}:${p}` : base);
-    return { base, lan: addresses.map(ip => `http://${ip}:${p}`), overlayUrl: `${base}/overlay?key=${secrets.overlay}`, audienceUrl: `${audienceBase}/vote?key=${secrets.audience}`, audiencePublic: !!publicUrl, mediaList:fs.readdirSync(path.join(dataDir,'assets')).filter(n=>/^[a-f0-9-]+\.(webm|woff2|json|svg)$/.test(n)).map(n=>'/assets/'+n),operatorCode: easy?'—':secrets.control, obs: obs.status(), assetList: fs.readdirSync(path.join(dataDir, 'assets')).filter(n => /^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(n)).map(n => `/assets/${n}`) };
+    return { library:library.list(), base, lan: addresses.map(ip => `http://${ip}:${p}`), overlayUrl: `${base}/overlay?key=${secrets.overlay}`, audienceUrl: `${audienceBase}/vote?key=${secrets.audience}`, audiencePublic: !!publicUrl, mediaList:fs.readdirSync(path.join(dataDir,'assets')).filter(n=>/^[a-f0-9-]+\.(webm|mp4|woff2|json|svg)$/.test(n)).map(n=>'/assets/'+n),operatorCode: easy?'—':secrets.control, obs: obs.status(), assetList: fs.readdirSync(path.join(dataDir, 'assets')).filter(n => /^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(n)).map(n => `/assets/${n}`) };
   }
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; media-src 'self' https:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; media-src 'self' https: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
     try {
       const rawHost = req.headers.host || '';
       const hostname = new URL(`http://${rawHost}`).hostname;
@@ -192,7 +201,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
       const unlocked=easy&&!publicUrl&&nearby(req.socket.remoteAddress.replace(/^::ffff:/,''));
       // 1.5.x Windows clients compare the original, unversioned response byte for byte.
       if(route==='/api/access')return json(res,200,{app:url.searchParams.get('client')==='lazycue'?'LazyCue':'Overlazy',easy:unlocked});
-      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.5.2' });
+      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.6.0' });
       if (route === '/api/auth' && req.method === 'POST') {
         limit(`login:${req.socket.remoteAddress}`, 12, 60000);
         const input = await body(req);
@@ -262,8 +271,13 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           const qr=(await import('qrcode')).default;
           return json(res,200,{png:await qr.toDataURL('http://'+host+':'+server.address().port+'/control',{width:280})});
         }
+        if(route==='/api/library'){
+          if(req.method==='GET')return json(res,200,library.list());
+          if(req.method==='POST')return json(res,200,library.edit(await body(req,4096),state));
+        }
+        if(route==='/api/movie'&&req.method==='POST')return json(res,200,await library.uploadMovie(req,url));
         if(route==='/api/media'&&req.method==='POST'){
-          const {ext,encoded}=await body(req,14000000);
+          const {ext,encoded,name:original}=await body(req,14000000);
           if(!['webm','woff2','json','svg'].includes(ext)||typeof encoded!=='string')throw new InputError('Media type');
           const bytes=Buffer.from(encoded,'base64');
           if(bytes.length>10*1024*1024||bytes.length<8)throw new InputError('10 MB');
@@ -278,7 +292,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           if(fs.readdirSync(folder).length>=100)throw new InputError('100 assets');
           const name=randomUUID()+'.'+ext;
           fs.writeFileSync(path.join(folder,name),bytes);
-          return json(res,200,{asset:'/assets/'+name});
+          return json(res,200,library.register(name,original));
         }
         if (route === '/api/assets' && req.method === 'POST') {
           const input = await body(req, 7200000);
@@ -294,14 +308,14 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           if (fs.readdirSync(assetDir).length >= 100) throw new InputError('Ліміт бібліотеки: 100 зображень');
           const name = `${randomUUID()}.${type === 'jpeg' ? 'jpg' : type}`;
           fs.writeFileSync(path.join(assetDir, name), bytes);
-          return json(res, 200, { asset: `/assets/${name}` });
+          return json(res,200,library.register(name,input.name));
         }
         if(route==='/api/monitor/frame'){
           limit('frames:'+req.socket.remoteAddress,900,60000);
           const width=Number(url.searchParams.get('width'));
           return json(res,200,await snapshot(text(url.searchParams.get('source'),200),[480,640,960,1280].includes(width)?width:640));
         }
-        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.5.2',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
+        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.6.0',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
         if(route==='/api/monitor/levels')return json(res,200,{inputs:obs.levels()});
         if(route==='/api/monitor/stats'){
           const stats=obs.connected?await obs.request('GetStats'):{};
@@ -337,7 +351,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Метод не підтримується' });
       let file;
       if(route==='/lottie-light.js')file=path.join(root,'node_modules/lottie-web/build/player/lottie_light.min.js');
-      else if (/^\/assets\/[a-f0-9-]+\.(png|jpg|webp|gif|webm|json|woff2|svg)$/.test(route)) file = path.join(dataDir, route.slice(1));
+      else if (/^\/assets\/[a-f0-9-]+\.(png|jpg|webp|gif|webm|mp4|json|woff2|svg)$/.test(route)) file = path.join(dataDir, route.slice(1));
       else {
         const routes = { '/': 'index.html', '/control': 'index.html', '/overlay': 'overlay.html', '/vote': 'vote.html' };
         const name = routes[route] || route.slice(1);
@@ -346,6 +360,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
       }
       if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return json(res, 404, { error: 'Не знайдено' });
       if(route.startsWith('/assets/'))res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; sandbox");
+      if(/\.(webm|mp4)$/.test(route))return sendMovie(req,res,file,mime[path.extname(file)]);
       res.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
       if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res);
     } catch (error) {

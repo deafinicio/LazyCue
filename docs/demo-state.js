@@ -1,4 +1,4 @@
-import { transitions, initialPads, expireLayers, sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=90beba66a282';
+import { transitions, initialPads, expireLayers, sizes, backgrounds, mediaSource, effects, markers } from './formats.js?v=a9b5ba2d4757';
 const randomUUID = () => crypto.randomUUID();
 
 export class InputError extends Error {}
@@ -70,7 +70,7 @@ function design(layers){
  if(!Array.isArray(layers)||layers.length>32)throw new InputError('1–32 layers');
  return layers.map(l=>{
   const asset=l.asset?text(l.asset,160):'';
-  if(asset&&!mediaSource('image',asset)&&!/^\/assets\/[a-f0-9-]+\.(webm|json|svg)$/.test(asset))throw new InputError('Image');
+  if(asset&&!mediaSource('image',asset)&&!/^\/assets\/[a-f0-9-]+\.(webm|mp4|json|svg)$/.test(asset))throw new InputError('Image');
   return {kind:choice(l.kind,['text','box','image']),asset,value:text(l.value,500),
    x:num(l.x,0,100),y:num(l.y,0,100),w:num(l.w,1,150),h:num(l.h,1,150),angle:num(l.angle,-180,180),
    size:num(l.size,1,35),radius:num(l.radius,0,50),opacity:num(l.opacity,0,100),border:num(l.border,0,20),
@@ -79,7 +79,12 @@ function design(layers){
    loop:choice(l.loop,['none','float','shine','pulse','wave']),group:text(l.group||'',50)};
  });
 }
-const padTypes=['poll.select','atem','image.hide','timer.reset','poll.open','poll.close','slate.set','slate.hide','timer.take','timer.visible','timer.pause','timer.start','ticker.set','ticker.take','ticker.hide','question.take','question.hide','title.take','title.hide','effect.fire','poll.visible','poll.reveal','scene.take','design.take','design.hide','live.clear','image.take'];
+function localClip(data){
+  const source=mediaSource('video',text(data.source,160));
+  if(!source.startsWith('/assets/'))throw new InputError('MP4 / WebM');
+  return {source,duration:num(data.duration,1,86400000),audio:bool(data.audio??false)};
+}
+const padTypes=['clip.take','poll.select','atem','image.hide','timer.reset','poll.open','poll.close','slate.set','slate.hide','timer.take','timer.visible','timer.pause','timer.start','ticker.set','ticker.take','ticker.hide','question.take','question.hide','title.take','title.hide','effect.fire','poll.visible','poll.reveal','scene.take','design.take','design.hide','live.clear','image.take'];
 export function applyAction(current, action, now = Date.now()) {
   if (!action || typeof action !== 'object') throw new InputError('Неправильна команда');
   const {archive={},...working}=current;
@@ -246,6 +251,13 @@ export function applyAction(current, action, now = Date.now()) {
     }
     case 'output.set': state.output=choice(data.size,sizes);break;
     case 'slate.hide': state.live.slate.visible=false;break;
+    case 'clip.take': {
+      const clip=localClip(data);
+      state.live.slate={...clip,visible:true,background:'video',layout:'full',clip:true,
+        autoHide:true,loop:false,countdown:false,seconds:clip.duration/1000,title:'',subtitle:'',
+        takeId:randomUUID(),endsAt:now+clip.duration};
+      break;
+    }
     case 'slate.set': {
       const background=choice(data.background??'waves',Object.keys(backgrounds));
       const source=mediaSource(background,text(data.source||'',2048));
@@ -258,6 +270,10 @@ export function applyAction(current, action, now = Date.now()) {
         buildStyle:choice(data.buildStyle??'pulse',['pulse','glow','both']),visible:bool(data.visible),title:text(data.title,120),subtitle:text(data.subtitle||'',180),
         countdown:layout!=='full'&&bool(data.countdown??false),seconds,endsAt:now+seconds*1000,background,source,
         loop:bool(data.loop??true),shade:num(data.shade??45,0,95),takeId:randomUUID()};
+      if(data.after&&state.live.slate.countdown){
+        state.live.slate.after=localClip(data.after);
+        state.live.slate.autoHide=true;
+      }
       break;
     }
     case 'effect.fire': {
@@ -307,12 +323,17 @@ export function applyAction(current, action, now = Date.now()) {
     case 'scene.save': {
       if (state.scenes.length >= 20) throw new InputError('Максимум 20 сцен');
       const name = text(data.name, 80); if (!name) throw new InputError('Назвіть сцену');
-      const live = structuredClone(state.live); live.timer = emptyTimer(); live.pollVisible = false; live.slate.countdown = false; live.effect.kind = 'none';
+      const live = structuredClone(state.live); live.timer = emptyTimer(); live.pollVisible = false; live.slate.countdown = false; delete live.slate.after; live.effect.kind = 'none';
       state.scenes.push({ id: randomUUID(), name, live, brand: structuredClone(state.brand) }); break;
     }
     case 'scene.take': {
       const scene = mustFind(state.scenes, data.id);
-      state.live = structuredClone(scene.live); state.brand = structuredClone(scene.brand); break;
+      state.live = structuredClone(scene.live);
+      if(state.live.slate.clip){
+        state.live.slate.takeId=randomUUID();
+        state.live.slate.endsAt=now+state.live.slate.seconds*1000;
+      }
+      state.brand = structuredClone(scene.brand); break;
     }
     case 'scene.delete': state.scenes = state.scenes.filter(s => s.id !== data.id); break;
     case 'live.clear': {

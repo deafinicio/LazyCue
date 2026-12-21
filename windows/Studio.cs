@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyProduct("LazyCue")]
 [assembly: System.Reflection.AssemblyTitle("LazyCue")]
 [assembly: System.Reflection.AssemblyDescription("LazyCue live graphics for OBS Studio and ATEM control")]
-[assembly: System.Reflection.AssemblyVersion("1.5.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.6.0.0")]
 
 class Studio : Form {
     readonly string root=AppDomain.CurrentDomain.BaseDirectory;
@@ -52,7 +52,7 @@ class Studio : Form {
     }
     void RoleLabels(){
         heading.Text=mode==1?L("Сервер","Server"):mode==2?L("Клієнт","Client"):L("Оберіть режим","Choose a mode");
-        Text="LazyCue  |  "+heading.Text;
+        Text="LazyCue 1.6.0  ·  @deafinicio  |  "+heading.Text;
         serverChoice.Text=L("Сервер   ·   ПК з OBS","Server   ·   OBS PC");
         clientChoice.Text=L("Клієнт   ·   пульт оператора","Client   ·   Operator");
         back.Text=L("‹  Змінити режим","‹  Change mode");
@@ -185,7 +185,7 @@ class Studio : Form {
         if(access!=null&&!smoke)try{File.WriteAllText(RecentFile,host);}catch{}
     }
     void ApplyLanguage(){
-        Text="LazyCue  |  "+L("Налаштування сервера","Server settings");
+        Text="LazyCue 1.6.0  ·  @deafinicio  |  "+L("Налаштування сервера","Server settings");
         network.Text=L("Діагностика LAN","LAN diagnostics");
         firewall.Text=L("Дозволити у приватній мережі","Allow on private network");
         heading.Text=L("Налаштування сервера","Server settings");

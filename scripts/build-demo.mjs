@@ -19,7 +19,7 @@ for(const name of fs.readdirSync(path.join(root,'public'))){
   if(name.endsWith('.html'))source=source.replace(/((?:src|href)=['"])\/(?!\/)/g,'$1./').replace('href="./control"','href="./"');
   if(name.endsWith('.css'))source=source.replace(/url\(['"]\/shared\.css['"]\)/g,"url('./shared.css')");
   if(name.endsWith('.html'))source=source.replace(/(src|href)="(\.\/[^"]+\.(?:js|css))"/g,'$1="$2?v=__RELEASE__"');
-  if(name.endsWith('.js'))source=source.replaceAll("from './studio.js'","from './studio.js?v=__RELEASE__'").replaceAll("from './locale.js'","from './locale.js?v=__RELEASE__'").replaceAll("from './formats.js'","from './formats.js?v=__RELEASE__'");
+  if(name.endsWith('.js'))source=source.replaceAll("from './library.js'","from './library.js?v=__RELEASE__'").replaceAll("from './studio.js'","from './studio.js?v=__RELEASE__'").replaceAll("from './locale.js'","from './locale.js?v=__RELEASE__'").replaceAll("from './formats.js'","from './formats.js?v=__RELEASE__'");
   if(name==='index.html'){
     source=source.replace('<title>','<title>Demo · ').replace('<main>','<main><div class="demo-banner"><div><strong>Інтерактивна демоверсія</strong><p>Графіка й відповіді зберігаються лише у вашому браузері. Доступ до OBS та керування між комп’ютерами — у локальній версії.</p><a class="demo-install" href="https://github.com/deafinicio/LazyCue/releases/latest" target="_blank" rel="noopener">Завантажити для Windows ↗</a></div><button id="demo-reset">Скинути демо</button></div>');
     source=source.replace('ЛОКАЛЬНО','ДЕМО').replace('Копіювати URL OBS','Адреса демооверлею');

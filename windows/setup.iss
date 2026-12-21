@@ -1,7 +1,7 @@
 [Setup]
 AppId=OverlayStudio.Local
 AppName=LazyCue
-AppVersion=1.5.2
+AppVersion=1.6.0
 AppPublisher=LazyCue
 AppPublisherURL=https://github.com/deafinicio/LazyCue
 DefaultDirName={localappdata}\Programs\LazyCue
@@ -9,7 +9,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=LazyCue-Setup-1.5.2-x64
+OutputBaseFilename=LazyCue-Setup-1.6.0-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern

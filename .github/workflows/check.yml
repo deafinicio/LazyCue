@@ -18,6 +18,7 @@ jobs:
       - run: npx playwright install chromium
       - run: node test/studio-smoke.mjs
       - run: node test/control-smoke.mjs
+      - run: node test/workspace-smoke.mjs
       - name: Test live graphics and transforms
         run: node test/layers-smoke.mjs
       - name: Test real browser workflows

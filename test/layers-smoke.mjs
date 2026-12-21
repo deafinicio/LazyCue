@@ -49,7 +49,7 @@ try{
  await out.locator('.slate-time').waitFor();
  assert.ok(await out.locator('.slate-time').evaluate(e=>!!e.style.scale));
  await out.locator('.slate').waitFor({state:'detached'});
- await tab('logo');
+ await tab('canvas');await tab('logo');
  await page.setInputFiles('#asset-upload',{name:'square.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=','base64')});
  await proof.locator('.placed.editing').waitFor();
  await page.selectOption('[name=position]','left');

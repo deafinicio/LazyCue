@@ -59,7 +59,8 @@ function paint(id,markup){
   if(!markup && old){
     const frame=old.querySelector('iframe');
     if(frame)playerVisibility.unobserve(frame);
-    const leave=animateCard(old,true);
+    old.querySelector('video')?.pause();
+    const leave=old.classList.contains("cinema")?null:animateCard(old,true);
     if(leave){leave.onfinish=()=>old.remove();return}
   }
   const bars=Array.from(layer.querySelectorAll('.poll-bar'),el=>el.style.width);
@@ -72,12 +73,22 @@ function paint(id,markup){
   if(player)playerVisibility.observe(player);
   const movie=node.querySelector('video');
   if(movie){
-    movie.muted=true;
+    const s=state.live.slate;
+    movie.muted=!(s.clip&&s.audio&&!inRehearsal&&!document.documentElement.classList.contains('preview-mode'));
+    if(s.clip){
+      movie.style.objectFit='contain';
+      movie.addEventListener('loadedmetadata',()=>{
+        // A newly connected operator joins the active clip at the current program position.
+        const elapsed=(Date.now()+offset-s.endsAt)/1000+s.seconds;
+        if(!inRehearsal&&elapsed>.15&&elapsed<movie.duration)movie.currentTime=elapsed;
+        movie.play().catch(()=>{if(movie.isConnected){movie.muted=true;movie.play().catch(()=>{})}});
+      },{once:true});
+    }
     movie.addEventListener('error',()=>{
       if(new URLSearchParams(location.search).has('proof'))parent.postMessage({mediaError:true},location.origin);
     });
   }
-  if(id!=='poll-layer'||!old)animateCard(node);
+  if(!(id==='slate-layer'&&state.live.slate.clip)&&(id!=='poll-layer'||!old))animateCard(node);
   if(moving())node.querySelectorAll('.poll-bar').forEach((el,i)=>{
     el.animate([{width:bars[i]||'0%'},{width:el.style.width}],{duration:state.brand.pace||640,easing:'cubic-bezier(.2,.75,.2,1)'});
   });
@@ -114,7 +125,7 @@ function fit(){
 function backdrop(s){
   const source=html(s.source);
   if(lite && ['aurora','mesh','dusk','stars','eclipse'].includes(s.background))return '';
-  if(lite && inRehearsal && s.background==='video')return '<video class="cover" muted playsinline preload="metadata" controls src="'+source+'"></video>';
+  if(lite && !s.clip && inRehearsal && s.background==='video')return '<video class="cover" muted playsinline preload="metadata" controls src="'+source+'"></video>';
   switch(s.background){
     case 'image':return '<img class="cover" alt="" src="'+source+'">';
     case 'video':return '<video class="cover" muted autoplay playsinline '+(s.loop?'loop':'')+' src="'+source+'"></video>';
@@ -370,6 +381,7 @@ if(inRehearsal)stage.addEventListener('pointerdown',event=>{
 });
 
 
+const preload=document.createElement('video');
 function render() {
   if (!state) return;
   const { live, brand, poll } = state;
@@ -393,6 +405,12 @@ function render() {
   marquee(ticker);
   const total = poll?.options.reduce((s, o) => s + o.votes, 0) || 0;
   paint('poll-layer', poll ? `<div class="poll graphic"><div class="poll-eyebrow">${poll.status === 'open' ? tr("ГОЛОСУВАННЯ ВІДКРИТО") : tr("ГОЛОСУВАННЯ")}</div><div class="poll-question">${html(poll.question)}</div>${poll.options.map((o,i) => `<div class="poll-row"><div class="poll-option"><span>${String.fromCharCode(65+i)} · ${html(o.label)}</span>${poll.reveal ? `<strong>${total ? Math.round(o.votes / total * 100) : 0}%</strong>` : ''}</div>${poll.reveal ? `<div class="poll-track"><div class="poll-bar" style="width:${total ? o.votes/total*100 : 0}%"></div></div>` : ''}</div>`).join('')}<div class="poll-foot">${poll.reveal ? `${tr("Отримано відповідей:")} ${total}` : tr("Посилання для відповіді — у чаті зустрічі")}</div></div>` : '');
+  const queued=live.slate.visible&&live.slate.after?.source;
+  if(queued&&preload.src!==new URL(queued,location.href).href){
+    preload.preload='auto';preload.muted=true;preload.src=queued;
+  }else if(!queued&&preload.hasAttribute('src')){
+    preload.removeAttribute('src');preload.load();
+  }
   paint('slate-layer',slateView(live.slate,brand));
   for(const id of ['title','question','ticker','poll','timer']){
     const layer=document.getElementById(id+'-layer'),box=brand.placements?.[id];

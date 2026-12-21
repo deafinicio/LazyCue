@@ -5,6 +5,7 @@ export const backgrounds={
   dusk:tr("Захід сонця"),stars:tr("Сузір’я"),plain:tr("Статичний градієнт"),image:tr("Власне фото"),video:tr("Відеофон MP4 / WebM"),youtube:'YouTube'
 };
 export function mediaSource(kind,value){
+  if(kind==='video'&&/^\/assets\/[a-f0-9-]+\.(mp4|webm)$/.test(value))return value;
   if(kind==='image')return /^\/assets\/[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(value)?value:'';
   if(!['video','youtube'].includes(kind))return '';
   try{
@@ -41,8 +42,13 @@ export function expireLayers(live, now) {
     Object.assign(timer,{visible:false,status:'finished',remainingMs:0,endsAt:null});
     changed=true;
   }
-  if(slate.visible && slate.autoHide && slate.countdown && slate.endsAt && slate.endsAt<=now){
-    slate.visible=false;
+  if(slate.visible && slate.autoHide && (slate.countdown||slate.clip) && slate.endsAt && slate.endsAt<=now){
+    if(slate.countdown && slate.after){
+      const {source,duration,audio}=slate.after;
+      live.slate={visible:now<slate.endsAt+duration,background:'video',layout:'full',source,
+        clip:true,autoHide:true,loop:false,countdown:false,audio,seconds:duration/1000,title:'',subtitle:'',
+        takeId:slate.takeId+'-clip',endsAt:slate.endsAt+duration};
+    }else slate.visible=false;
     changed=true;
   }
   return changed;
@@ -74,7 +80,7 @@ export function artLayer(l,i){
  const family=l.font.startsWith('/assets/')?'ol'+l.font.split('/').pop().split('.')[0]:l.font;
  const css=`left:${l.x}%;top:${l.y}%;width:${l.w}%;height:${l.h}%;rotate:${l.angle}deg;color:${l.ink};font:800 ${l.size}cqh/1.08 ${family};`;
  const face=`background:${bg};opacity:${l.opacity/100};border:${l.border/10}cqh solid;border-radius:${l.radius}%;filter:${l.shadow?'drop-shadow(0 .6cqh 1cqh #0009)':'none'}`;
- const content=l.kind==='image'&&l.asset?l.asset.endsWith('.webm')?`<video src="${esc(l.asset)}" autoplay playsinline muted loop></video>`:l.asset.endsWith('.json')?`<div class="lottie-art" data-animation="${esc(l.asset)}"></div>`:`<img draggable="false" src="${esc(l.asset)}" alt="">`:l.kind==='text'?esc(l.value):'';
+ const content=l.kind==='image'&&l.asset?/\.(webm|mp4)$/.test(l.asset)||l.asset.startsWith('data:video/')?`<video src="${esc(l.asset)}" autoplay playsinline muted loop></video>`:l.asset.endsWith('.json')?`<div class="lottie-art" data-animation="${esc(l.asset)}"></div>`:`<img draggable="false" src="${esc(l.asset)}" alt="">`:l.kind==='text'?esc(l.value):'';
  return `<div class="art-object" data-art="${i}" style="${esc(css)}"><div class="art-face art-${esc(l.loop)}" style="${esc(face)}">${content}</div></div>`;
 }
 
