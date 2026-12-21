@@ -307,7 +307,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           if(req.method==='POST'){
             limit(key,1500,60000);
             const command=await body(req,8192);
-            if(['connect','disconnect','lock'].includes(command.action)&&!local(req))
+            if(['connect','disconnect','lock','link','assign'].includes(command.action)&&!local(req))
               return json(res,403,{error:'Connect from localhost'});
             if(['connect','disconnect'].includes(command.action))manual.add(key);
             if(command.action==='connect'){

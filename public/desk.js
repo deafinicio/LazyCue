@@ -8,6 +8,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
  const q=key=>cfg().inputs.find(x=>x.id===key);
  const camera=i=>q(i.id)?.name||i.name;
  const chan=i=>cfg().channels.find(x=>x.id===i.index)?.name||i.name;
+ const outputName=mix=>['HP1','HP2','HP3','HP4','MON','REC','BT','USB1','Chat','USB2'][mix];
  const selected=i=>!cfg().channels.find(x=>x.id===i.index)?.hidden;
  const resolve=p=>p?.type==='preset'?presets().find(x=>x.id===p.data.id)||p:p;
  const cameraAction=id=>typeof id==='number'?{action:'preview',input:id}:{action:id};
@@ -16,7 +17,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    if(item){send('atem',cameraAction(item.id));return true}
  }
  function send(type,data){
-   if((['program','ftb','macro','pip'].includes(data.action)||data.action==='record')&&!confirm(t('Виконати команду ','Execute ')+data.action+'?'))return;
+   if((['program','ftb','macro','pip','link','assign','restore'].includes(data.action)||data.action==='record')&&!confirm(t('Виконати команду ','Execute ')+data.action+'?'))return;
    safe(async()=>{await request('/api/'+type,data);poll()});
  }
  function connect(){
@@ -26,7 +27,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
     ${isHost?`<label>IPv4<input id="atem-ip" placeholder="192.168.0.…" value="${esc(read().meta.connections?.atem.ip||'')}"></label><div class="studio-tools">${btn('atem-start',t('Підключити','Connect'),'primary')}${btn('atem-stop',t('Відключити','Disconnect'))}</div>`:t('Налаштування на сервері','Set up on server')}</article>
     <article><b>RØDECaster Pro II · USB 1</b><output id="rode-status"></output>
     ${isHost?`<select id="rode-mode"><option value="hid">USB HID · Beta</option><option value="midi">USB MIDI · CC</option></select>
-    <label>${t('Вихід для фейдерів','Fader output')}<select id="rode-mix">${choices(['HP 1','HP 2','HP 3','HP 4','Monitor','Recording','Bluetooth','USB 1','Chat','USB 2'].map((n,i)=>[i,n]),4)}</select></label>
+    <label>${t('Підмікс Custom','Custom submix')}<select id="rode-mix">${choices(['HP 1','HP 2','HP 3','HP 4','Monitor','Recording','Bluetooth','USB 1','Chat','USB 2'].map((n,i)=>[i,n]),4)}</select></label>
     <div class="studio-tools">${btn('rode-start',t('Підключити','Connect'),'primary')}${btn('rode-stop',t('Відключити','Disconnect'))}${btn('rode-lock','🔒')}</div>`:''}
     <p class="hint">${t('HID · рівень лише для незв’язаних каналів Custom. Mute діє на весь канал. MIDI · команди без зворотного зв’язку.','HID · levels only for unlinked Custom sends. Mute affects the whole channel. MIDI · commands without feedback.')}</p></article></div>
     <div class="studio-tools">${btn('midi-enable','MIDI · '+t('Клавіатура','Controller'))}</div>`);
@@ -96,6 +97,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
      for(const i of r.strips){
        const target={input:i.index,source:i.source};
        for(const k of ['mute','cue'])for(const value of [true,false])add('rode',chan(i)+' · '+k+(value?' ON':' OFF'),k,{...target,value});
+       if(i.linked===false)for(const value of [true,false])add('rode',outputName(r.mix)+' · '+chan(i)+' · Mute '+(value?'ON':'OFF'),'sendMute',{...target,value,mix:r.mix});
        if(i.writable)add('rode',chan(i)+' · Fade','level',{...target,mix:r.mix,value:0,ms:1000});
      }
      for(let input=0;input<8;input++)add('rode','SMART '+(input+1),'pad',{input});
@@ -179,6 +181,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    const root=$('#pad-extra');
    const extra=(a,i)=>{
      const name=a.type==='obs.audio'?`<label>OBS<input required maxlength="200" data-obs="${i}" placeholder="${t('Джерело','Input name')}" value="${esc(a.data.inputName)}"></label>`:'';
+     if(a.type==='rode'&&a.data.action==='restore')return '<small>'+esc(outputName(a.data.mix)+' · '+a.data.channels.map(x=>x.source+' '+Math.round(x.value*100)+'%'+(x.mute?' M':'')).join(', '))+'</small>';
      return name+(['obs.audio','rode'].includes(a.type)&&a.data.action==='level'?`<label>%<input data-val="${i}" type="number" min="0" max="100" value="${Math.round(a.data.value*100)}"></label> <label>ms<input data-ms="${i}" type="number" min="0" max="30000" value="${a.data.ms}"></label>`:'');
    };
    const include=a=>!['multi','delay','wait.slate'].includes(a.type);
@@ -215,7 +218,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    }
    draw();return ()=>o.type==='multi'?{steps}:steps[0].data;
  }
- const danger=p=>p.type==='multi'&&p.data.steps.some(x=>['scene.take','live.clear'].includes(x.type)||['ftb','program','record','macro','pip'].includes(x.data.action))||['ftb','record','macro','pip'].includes(p.data.action);
+ const danger=p=>p.type==='multi'&&p.data.steps.some(x=>['scene.take','live.clear'].includes(x.type)||['ftb','program','record','macro','pip','restore'].includes(x.data.action))||['ftb','record','macro','pip','restore'].includes(p.data.action);
  function drag(editing){
    const grid=$('#pad-grid');let start,suppress=false;
    const clear=()=>{grid.querySelectorAll('.target,.moving').forEach(b=>b.classList.remove('target','moving'));start=null};
@@ -258,6 +261,16 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    return `<fieldset ${r.locked?'disabled':''}><div class="strips">${r.strips.filter(selected).map(x=>`<div class="strip"><b>${esc(chan(x))}</b>
     ${midi?'':`<input aria-label="${esc(chan(x))}" type="range" min="0" max="100" step="1" data-level="${x.index}" ${x.writable?'':'disabled'}><output></output>`}
     ${['mute','cue'].map(k=>`<button data-rode="${k}" data-input="${x.index}">${k==='mute'?'M':'L'}${midi?'+':''}</button>${midi?`<button data-rode="${k}" data-off="1" data-input="${x.index}">${k==='mute'?'M':'L'}−</button>`:''}`).join('')}</div>`).join('')}</div>
+    ${midi?'':`<p class="hint">${t('Головний фейдер · лише покази. Повзунок змінює тільки відв’язаний Custom. M діє на весь канал, L — прослуховування.','Main fader · read only. Sliders change unlinked Custom sends. M mutes the whole channel, L listens.')}</p>
+    <details><summary>Custom · ${esc(outputName(r.mix))} · ${t('Маршрутизація','Routing')}</summary>
+    ${r.strips.filter(selected).map(x=>`<div class="bus"><b>${esc(chan(x))}</b><output data-fader="${x.index}"></output>
+      ${x.linked===false?`<button data-rode="sendMute" data-input="${x.index}">Mute · ${esc(outputName(r.mix))}</button>`:''}
+      ${x.canLink&&isHost&&!remote?`<button data-rode="link" data-input="${x.index}">${x.linked?t('Відв’язати','Unlink'):t('Прив’язати','Link')}</button>`:x.linked?'🔗':''}</div>`).join('')}
+    ${!remote&&r.strips.some(x=>selected(x)&&x.writable&&x.linked===false)?btn('audio-preset',t('Зберегти підмікс як кнопку','Save submix as pad')):''}
+    ${isHost&&!remote&&r.assignments?.length?`<h4>${t('Призначити джерело фейдеру · експериментально','Assign fader source · experimental')}</h4>
+      <p class="hint">${t('Змінює канал на пристрої. Після зміни перевірте пульт і розблокуйте знову.','Changes desk routing. Verify the console before unlocking again.')}</p>
+      <div class="bus"><select id="assign-strip">${choices(r.assignments.map((x,i)=>[i,(x.input+1)+' · '+(x.source||'—')]),0)}</select>
+      <select id="assign-source">${choices(r.assignments[0].available.map(x=>[x.id,x.name]))}</select><button data-rode="assign">✓</button></div>`:''}</details>`}
     <details><summary>SMART ${midi?'':'· REC · MON'}</summary>
     <div class="bus"><select id="bank">${choices(Array.from({length:8},(_,i)=>[i,'Bank '+(i+1)]),r.bank)}</select><button data-rode="bank">✓</button></div>
     <div class="bus">${Array.from({length:8},(_,i)=>`<button data-rode="pad" data-input="${i}">${i+1}</button>`).join('')}</div>
@@ -267,6 +280,11 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
  const strip=i=>hw.rode.strips.find(x=>x.index===i);
  function handle(e){
    const {bus,rode,input,off}=e.target.dataset,i=Number(input),a=hw.atem,r=hw.rode;
+   if(e.target.id==='audio-preset'){
+     const channels=r.strips.filter(x=>selected(x)&&x.writable&&x.linked===false)
+       .map(x=>({input:x.index,source:x.source,value:x.level,mute:x.sendMuted}));
+     return onAdd({type:'rode',label:'Custom · '+outputName(r.mix),data:{action:'restore',mix:r.mix,channels}});
+   }
    if(bus){
      const data={action:bus,input:i};
      if(['usk','dsk'].includes(bus))data.value=!a[bus];
@@ -276,7 +294,12 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
      if(bus==='audio'){const x=a.audio[$('#fairlight').value];Object.assign(data,{input:x.index,source:x.source,value:+$('#af').value})}
      send('atem',data);
    }else if(rode){
+     if(rode==='assign'){
+       const slot=r.assignments[$('#assign-strip').value];
+       return send('rode',{action:rode,input:slot.input,source:slot.source,value:$('#assign-source').value});
+     }
      const x=strip(i);
+     if(['sendMute','link'].includes(rode))return send('rode',{action:rode,input:i,mix:r.mix,source:x.source,value:rode==='link'?!x.linked:!x.sendMuted});
      const value=rode==='bank'?+$('#bank').value:rode==='record'?i:rode==='monitorMute'?!r.monitorMute:r.mode==='midi'?!off:!(rode==='mute'?x?.muted:x?.cued);
      send('rode',{action:rode,input:i,value,source:x?.source});
    }
@@ -305,9 +328,9 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    seq.firstElementChild.textContent=[s.label,s.step?s.step+'/'+s.total:'',s.error].filter(Boolean).join(' · ');
    $('#cue-stop').textContent=s.running?'■ Stop':'×';
    const showA=a.status==='ready'&&(remote||localStorage.qa!=='0'),showR=r.status==='ready'&&(remote||localStorage.qr!=='0');
-   const sig=JSON.stringify([showA,showR,cfg(),a.inputs,a.audio?.map(x=>x.source),r.mode,r.mix,r.locked,r.strips.map(x=>[x.name,x.writable,x.source])]);
+   const sig=JSON.stringify([showA,showR,cfg(),a.inputs,a.audio?.map(x=>x.source),r.mode,r.mix,r.locked,r.assignments,r.strips.map(x=>[x.name,x.writable,x.source,x.linked,x.canLink])]);
    if(sig!==signature){
-     signature=sig;root.innerHTML=(showA?'<article><b>ATEM</b>'+switcher(a)+'</article>':'')+(showR?'<article><b>RØDE · '+(r.locked?'🔒 ':'')+esc(r.mode==='midi'?'MIDI':['HP1','HP2','HP3','HP4','MON','REC','BT','USB1','Chat','USB2'][r.mix])+'</b>'+mixer(r)+'</article>':'');
+     signature=sig;root.innerHTML=(showA?'<article><b>ATEM</b>'+switcher(a)+'</article>':'')+(showR?'<article><b>RØDE · '+(r.locked?'🔒 ':'')+esc(r.mode==='midi'?'MIDI':'Custom · '+outputName(r.mix))+'</b>'+mixer(r)+'</article>':'');
      root.hidden=!showA&&!showR;root.classList.toggle('dual',showA&&showR);
      if($('#trans'))$('#trans').onchange=e=>$('#rate').value=hw.atem.rates[+e.target.value]||25;
    }
@@ -315,9 +338,13 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
      const k=b.dataset.bus;
      b.classList.toggle('lit',b.dataset.input!=null?a[k]===+b.dataset.input:a[k]===true);
    }
+   for(const el of root.querySelectorAll('[data-fader]')){
+     const fader=strip(+el.dataset.fader)?.fader;
+     el.textContent='Main '+(Number.isFinite(fader)?Math.round(fader*100)+'%':'—');
+   }
    for(const b of root.querySelectorAll('[data-rode]')){
      const k=b.dataset.rode,i=+b.dataset.input;
-     b.classList.toggle('lit',!!({mute:strip(i)?.muted,cue:strip(i)?.cued,monitorMute:r.monitorMute,record:r.record===i&&i===2})[k]);
+     b.classList.toggle('lit',!!({sendMute:strip(i)?.sendMuted,mute:strip(i)?.muted,cue:strip(i)?.cued,monitorMute:r.monitorMute,record:r.record===i&&i===2})[k]);
    }
    for(const f of root.querySelectorAll('[data-level]')){
      if(f===dragging)continue;
