@@ -1,0 +1,35 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {createOverlayServer} from '../server.mjs';
+import {origin,localTransport} from '../studio2/local.mjs';
+
+test('desktop runs without a listener and survives LAN restarts',async t=>{
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(),'lazycue-desktop-'));
+  const studio = createOverlayServer({dataDir,host:'127.0.0.1',port:0});
+  const desktop = localTransport(studio);
+  t.after(async()=>{desktop.close();await studio.close();fs.rmSync(dataDir,{recursive:true,force:true})});
+  const get = (path,opts)=>desktop.serve(new Request(origin+path,opts));
+  assert.equal(studio.server.listening,false);
+  assert.equal((await desktop.serve(new Request('http://example.org'))).status,403);
+  assert.match(await (await get('/control')).text(),/proof-frame/);
+  const state = await (await get('/api/state')).json();
+  assert.ok(state.meta.overlayUrl.startsWith(origin+'/overlay?key='));
+  const events = await get('/api/events');
+  const reader = events.body.getReader();
+  assert.match(new TextDecoder().decode((await reader.read()).value),/event: state/);
+  for(let i=0;i<2;i++){
+    const {port} = await studio.start();
+    assert.equal((await fetch(origin+':'+port+'/api/state')).status,401);
+    await studio.stopRemote();
+    assert.equal(studio.server.listening,false);
+    assert.equal((await get('/api/state')).status,200);
+  }
+  const post = payload=>get('/api/action',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+  const result = await post({type:'ticker.set',data:{text:'Studio 2',speed:80,visible:true}});
+  assert.equal(result.status,200);
+  assert.match(new TextDecoder().decode((await reader.read()).value),/Studio 2/);
+  await reader.cancel();
+});

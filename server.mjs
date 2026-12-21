@@ -410,6 +410,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           return json(res,200,device.read());
         }
         if(route==='/api/operator-qr'){
+          if(!server.listening)return json(res,409,{error:'LAN offline'});
           const host=url.searchParams.get('ip');
           if(!addresses.includes(host))throw new InputError('LAN IP');
           const qr=(await import('qrcode')).default;
@@ -465,7 +466,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
         if(route==='/api/monitor/levels')return json(res,200,{inputs:obs.levels()});
         if(route==='/api/monitor/stats'){
           const stats=obs.connected?await obs.request('GetStats'):{};
-          return json(res,200,{stats,obs:obs.connected,uptime:process.uptime(),memory:process.memoryUsage().rss,clients:clients.size,port:server.address().port});
+          return json(res,200,{stats,obs:obs.connected,uptime:process.uptime(),memory:process.memoryUsage().rss,clients:clients.size,port:server.address()?.port ?? 0});
         }
         if(route==='/api/monitor/signal'&&req.method==='POST'){
           limit('rtc:'+req.socket.remoteAddress,120,60000);
@@ -558,13 +559,35 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
       });
     });
   }
+  let desktopId;
   return {
+    desktopSession() {
+      if(!desktopId) {
+        desktopId = token();
+        sessions.set(desktopId, Number.MAX_SAFE_INTEGER);
+        startup = setTimeout(autoConnect,350);
+      }
+      return 'studio_session='+desktopId;
+    },
+    async stopRemote() {
+      if(!server.listening)return;
+      const stopped = new Promise(resolve=>server.close(resolve));
+      hardware?.clients.forEach(ws=>ws.terminate());
+      server.closeAllConnections();
+      for(const key of sessions.keys())if(key!==desktopId)sessions.delete(key);
+      await stopped;
+    },
     server, secrets, getState: () => structuredClone(state),
     async start() {
-      await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
+      if(server.listening)return server.address();
+      refreshAddresses();
+      await new Promise((resolve,reject)=>{
+        server.once('error',reject);
+        server.listen(port,host,()=>{server.off('error',reject);resolve()});
+      });
       log('server','listening '+server.address().port);
-      await enableHardware().catch(()=>log('deck','WebSocket unavailable'));
-      startup=setTimeout(autoConnect,350);
+      if(!hardware)await enableHardware().catch(()=>log('deck','WebSocket unavailable'));
+      if(!desktopId)startup=setTimeout(autoConnect,350);
       return server.address();
     },
     async close() { manual.add('obs');obsAttempt++;clearTimeout(startup);sequence.cancel();await mixer.close();await atem.close();hardware?.clients.forEach(ws=>ws.terminate());clearTimeout(deadline);clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
