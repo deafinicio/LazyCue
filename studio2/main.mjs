@@ -1,3 +1,5 @@
+import {copyProjects} from './migrate.mjs';
+import {Recording} from './record.mjs';
 import {app, BrowserWindow, desktopCapturer, dialog, ipcMain, session} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +21,7 @@ app.commandLine.appendSwitch('force-device-scale-factor','1');
 app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required');
 app.setAppUserModelId('LazyCue.Studio2');
 
-let panel, program, studio, desktop, output, closing=false, pendingScreen;
+let recorder, panel, program, studio, desktop, output, closing=false, pendingScreen;
 const frames = {};
 const trusted = (event,win)=>win && !win.isDestroyed() && event.sender===win.webContents &&
   event.senderFrame===win.webContents.mainFrame && new URL(event.senderFrame.url).origin===origin;
@@ -35,7 +37,10 @@ function createWindow(preload,options){
   win.removeMenu();
   const web=win.webContents;
   web.setWindowOpenHandler(()=>({action:'deny'}));
-  web.on('will-navigate',event=>event.preventDefault());
+  web.on('will-navigate',(event,url)=>{
+    const next=new URL(url);
+    if(win!==panel||next.origin!==origin||next.pathname!=='/control')event.preventDefault();
+  });
   web.on('render-process-gone',(_,details)=>fail(new Error('Renderer: '+details.reason)));
   if(smoke)web.on('console-message',(_,d)=>report(d.message));
   return win;
@@ -43,6 +48,15 @@ function createWindow(preload,options){
 
 async function main(){
   const ses=session.defaultSession;
+  if(!smoke && process.env.LOCALAPPDATA){
+    const old=path.join(process.env.LOCALAPPDATA,'OverlayStudio','Data');
+    if(!fs.existsSync(data)&&fs.existsSync(path.join(old,'state.json'))){
+      const result=await dialog.showMessageBox({type:'question',buttons:['Копіювати / Copy','Чистий старт / Start empty'],
+        message:'Скопіювати проєкти й медіа з LazyCue 1.x?\nCopy LazyCue 1.x projects and media?',
+        detail:'Оригінали залишаться на місці. Originals stay in place.'});
+      if(!result.response)copyProjects(old,data);
+    }
+  }
   studio=createOverlayServer({dataDir:data,port:smoke?0:3000,desktopFrames:frames});
   desktop=localTransport(studio);
   ses.protocol.handle('http',request=>desktop.serve(request));
@@ -67,6 +81,24 @@ async function main(){
   program.webContents.setFrameRate(30);
   output=new VideoOutput(bin,status=>notify('status',status),frames);
   program.webContents.on('paint',(_,dirty,image)=>output.paint(image));
+  const send=(...args)=>program.webContents.send(...args);
+  recorder=new Recording(smoke?data:app.getPath('videos'),send,result=>{
+    output.record=null;
+    notify('record',result);
+  });
+  ipcMain.handle('record-chunk',(e,packet)=>{
+    if(!trusted(e,program))throw Error('Window');
+    return recorder.chunk(packet);
+  });
+  ipcMain.on('record-ready',(e,id)=>{
+    if(trusted(e,program)&&id===recorder.id){
+      if(!recorder.started){notify('record',{recording:true});recorder.started=true}
+      output.record=bytes=>send('record-frame',id,bytes);
+    }
+  });
+  ipcMain.on('record-done',(e,result)=>{
+    if(trusted(e,program))void recorder.finish(result);
+  });
   ipcMain.on('clean',(e,bytes)=>{
     if(trusted(e,program)&&bytes instanceof Uint8Array&&bytes.length<500000)frames.preview=Buffer.from(bytes);
   });
@@ -80,10 +112,17 @@ async function main(){
         program.webContents.send('input',arg);
         return;
       case 'camera': return output.camera(arg);
+      case 'record':
+        if(arg.start){
+          recorder.started=false;
+          recorder.start(arg.device);
+        }else recorder.stop();
+        return;
+      case 'state': return {camera:output.active,recording:!!recorder.file,network:networkInfo()};
       case 'network':
         if(arg)await studio.start();
         else await studio.stopRemote();
-        return studio.server.listening ? {urls:studio.addresses.map(ip=>'http://'+ip+':'+studio.server.address().port+'/control'),code:studio.secrets.control}:null;
+        return networkInfo();
       case 'frames':return frames;
       case 'offline':return !studio.server.listening;
     }
@@ -96,6 +135,11 @@ async function main(){
   if(smoke)await smokeTest();
 }
 
+function networkInfo(){
+  if(!studio.server.listening)return null;
+  const urls=studio.addresses.map(ip=>'http://'+ip+':'+studio.server.address().port+'/control');
+  return {urls,code:studio.secrets.control};
+}
 async function screens(){
   return (await desktopCapturer.getSources({types:['screen','window'],thumbnailSize:{width:0,height:0}}))
     .filter(s=>s.id!==panel.getMediaSourceId()&&s.id!==program.getMediaSourceId());
@@ -118,6 +162,14 @@ async function smokeTest(){
   await run('document.querySelector("#lc-camera").click()');
   await sleep(250);
   if(output.active)throw Error('Camera stop');
+  await run('document.querySelector("#lc-record").click()');
+  for(let i=0;i<50&&!recorder.started;i++)await sleep(100);
+  if(!recorder.started)throw Error('WebM did not start');
+  await sleep(1800);
+  await run('document.querySelector("#lc-record").click()');
+  for(let i=0;i<50&&recorder.file;i++)await sleep(100);
+  if(recorder.file||fs.statSync(recorder.path).size<200)throw Error('Empty WebM');
+  report('WebM '+fs.statSync(recorder.path).size);
   report('PASS');
   await quit();
 }
@@ -131,6 +183,10 @@ async function quit(code=0){
   if(closing)return;
   closing=true;
   const timeout=setTimeout(()=>app.exit(1),5000);
+  if(recorder?.file&&!program.isDestroyed()){
+    recorder.stop();
+    for(let i=0;i<35&&recorder.file;i++)await sleep(100);
+  }
   output?.close();
   program?.destroy();
   panel?.destroy();

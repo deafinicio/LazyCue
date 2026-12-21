@@ -447,8 +447,14 @@ $('#theme-toggle').onclick=()=>{document.body.classList.toggle('light');localSto
 if(localStorage.getItem('space-theme')==='light')document.body.classList.add('light');
 $('#open-overlay').onclick=()=>window.open(meta.overlayUrl,'_blank','noopener');
 $('#logout').onclick=()=>safe(async()=>{studio.shutdown();await request('/api/logout',{});events?.close();$('#app').hidden=true;$('#login').hidden=false;});
-function connection(ok){connected=ok;$('#connection-dot').className=`dot ${ok?'green':''}`;$('#connection-text').textContent=ok?tr("Сервер підключено"):tr("Відновлення зв’язку…");$('#preview-status').textContent=ok?tr("Синхронізовано із сервером"):tr("Зв’язок втрачено");$('#app').classList.toggle('disconnected',!ok);}
-async function boot(){const data=await request('/api/state');state=data.state;meta=data.meta;library.update(meta.library||[]);
+function connection(ok){connected=ok;$('#connection-dot').className=`dot ${ok?'green':''}`;$('#connection-text').textContent=ok&&meta?.embedded?(en?'Local studio':'Локальна студія'):ok?tr("Сервер підключено"):tr("Відновлення зв’язку…");$('#preview-status').textContent=ok&&meta?.desktop?'LazyCue Studio 2 · Program':ok?tr("Синхронізовано із сервером"):tr("Зв’язок втрачено");$('#app').classList.toggle('disconnected',!ok);}
+async function boot(){const data=await request('/api/state');state=data.state;meta=data.meta;
+if(meta.desktop){
+  tabs.monitor[1]='LazyCue Studio 2';
+  tabs.output[2]=en?'Graphics layout inside the 16:9 camera frame.':'Макет графіки всередині кадру камери 16:9.';
+  $('#about').textContent='LazyCue Studio 2 · α2';
+}
+library.update(meta.library||[]);
 for(const field of ['overlayUrl','audienceUrl']){
   const url=new URL(meta[field]);url.searchParams.set('lang',language);meta[field]=url.href;
 }
@@ -463,7 +469,7 @@ offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;if(rem
   proofURL.search+=flags;
   $('#proof-frame').onload=()=>rehearse();
   $('#proof-frame').src=proofURL.href;
-  $('#preview').src=meta.overlayUrl+flags;
+  if(!meta.embedded)$('#preview').src=meta.overlayUrl+flags;
 }
 studio.syncProject();nav(activeTab);dynamic();fitPreview();events?.close();events=new EventSource('/api/events');events.addEventListener('signal',studio.onSignal);events.addEventListener('library',()=>safe(library.refresh));events.addEventListener('state',e=>{const d=JSON.parse(e.data);connection(true);receive(d);});events.addEventListener('clock',e=>{offset=Number(e.data)-Date.now();});events.onopen=()=>connection(true);events.onerror=()=>connection(false);}
 $('#login-form').onsubmit=async e=>{e.preventDefault();try{await request('/api/auth',{token:values(e.target).token});await boot();}catch(error){$('#login-error').textContent=error.message;}};
@@ -656,11 +662,11 @@ function summary(){
   }
   const n=visible.length;
   $('#layer-count').textContent=n+' '+(n===1?tr("шар"):n>1&&n<5?tr("шари"):tr("шарів"));
-  $('#live-label').textContent=(meta.demo?`${tr("ДЕМО ·")} `:'')+(n?tr("НА ВИХОДІ"):tr("ВИХІД ПОРОЖНІЙ"));
+  $('#live-label').textContent=meta.desktop?'PROGRAM':(meta.demo?`${tr("ДЕМО ·")} `:'')+(n?tr("НА ВИХОДІ"):tr("ВИХІД ПОРОЖНІЙ"));
   $('.program').classList.toggle('has-layers',n>0);
-  $('#resolution').textContent=dims(state.output||'1920x1080');
+  $('#resolution').textContent=meta.desktop?'1280 × 720':dims(state.output||'1920x1080');
   monitor($('#preview'),state.output||'1920x1080');
-  $('#output-note').textContent=hidden?tr("Заставка перекриває цей елемент. Спочатку зніміть її з виходу."):meta.demo?tr("Другий монітор показує демовихід. Ваші зміни видно тільки у цьому браузері."):tr("Вихід показує графіку для OBS. Статус трансляції перевіряйте у програмі, яка веде ефір.");
+  $('#output-note').textContent=hidden?tr("Заставка перекриває цей елемент. Спочатку зніміть її з виходу."):meta.desktop?(en?'Program shows the composed image. Choose the microphone separately in Meet.':'Program показує готовий кадр. У Meet вибери мікрофон окремо.'):meta.demo?tr("Другий монітор показує демовихід. Ваші зміни видно тільки у цьому браузері."):tr("Вихід показує графіку для OBS. Статус трансляції перевіряйте у програмі, яка веде ефір.");
   const row=([name,type,data])=>`<div class="live-row">
     <span>${escape(name)} ${type==='slate.hide'&&(s.countdown||s.clip)?'<b id="live-clock"></b>':''}</span>
     ${type==='image.hide'?`<button class="edit-layer" data-image="${data.id}">${tr('Редагувати')}</button>`:''}

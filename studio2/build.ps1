@@ -19,5 +19,5 @@ $manifest = Get-Content "$dest/package.json" -Raw | ConvertFrom-Json
 $manifest | Add-Member -NotePropertyName main -NotePropertyValue 'studio2/main.mjs'
 $manifest | Add-Member -NotePropertyName productName -NotePropertyValue 'LazyCue Studio 2'
 $manifest.name = 'lazycue-studio-2'
-$manifest.version = '2.0.0-alpha.1'
+$manifest.version = '2.0.0-alpha.2'
 $manifest | ConvertTo-Json -Depth 8 | Set-Content "$dest/package.json" -Encoding utf8NoBOM

@@ -15,17 +15,50 @@ window.addEventListener('DOMContentLoaded',()=>{
     '.lc-feed{position:absolute;width:100%;height:100%;inset:0;object-fit:contain;pointer-events:none}',
     '#preview,#logout,#open-overlay,.local-badge{display:none!important}.rehearsal .preview-wrap iframe{z-index:1}',
     '.program .preview-wrap:after{display:none}#lc-strip b{font:700 11px Segoe UI;letter-spacing:1.2px;padding:0 5px}'
+    ,'#lc-options{margin-bottom:10px;display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:12px}',
+    '#lc-options[hidden]{display:none}#lc-options select{max-width:260px;font-size:12px;padding:6px}',
+    '#lc-options label{display:flex;align-items:center;gap:5px;margin:0}#lc-options output{overflow-wrap:anywhere}',
+    '#lc-strip #lc-record[aria-pressed=true]{background:#fa5950;color:white}#lc-strip #lc-record{color:#ff776e}',
+    '#lc-strip small{overflow:hidden;max-width:160px}#lc-net{background:#87909c15;padding:12px;border-radius:8px}',
+    '#lc-input{min-width:145px;max-width:240px}#lc-strip b{font-family:inherit}'
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · α1';
+  $('about').textContent='LazyCue Studio 2 · α2';
   const strip=document.createElement('section');
   strip.id='lc-strip';
-  strip.innerHTML='<b>STUDIO 2</b><select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-camera"></button><button id="lc-lan"></button>';
+  strip.innerHTML='<b>STUDIO 2</b><select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-more">•••</button><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
   const net=document.createElement('section');
   net.id='lc-net';
   net.hidden=true;
-  document.querySelector('.monitors').before(strip,net);
+  const options=document.createElement('section');
+  options.id='lc-options';
+  options.hidden=true;
+  options.innerHTML='<label><span></span><select id="lc-audio"></select></label><label><span></span><select id="lc-transition"><option value="0">Cut</option><option value="400">Fade · 400 ms</option><option value="900">Fade · 900 ms</option></select></label><label><span></span><select id="lc-pip"></select></label><output id="lc-saved"></output>';
+  document.querySelector('.monitors').before(strip,options,net);
+  const audio=$('lc-audio'),pip=$('lc-pip'),rec=$('lc-record');
+  audio.previousElementSibling.textContent=t('Аудіо запису','Recording audio');
+  pip.previousElementSibling.textContent=t('У кутку','Picture in picture');
+  $('lc-transition').previousElementSibling.textContent=t('Перехід','Transition');
+  $('lc-more').textContent=t('Звук / PiP','Audio / PiP');
+  $('lc-more').onclick=()=>{options.hidden=!options.hidden};
+  rec.title=t('Запис у папку «Відео» · WebM','Record to Videos · WebM');
+  function recordStatus(r){
+    rec.disabled=false;
+    rec.setAttribute('aria-pressed',String(r.recording));
+    rec.textContent=r.recording?'■ REC':'● REC';
+    audio.disabled=r.recording;
+    if(r.path||r.error){
+      options.hidden=false;
+      $('lc-saved').textContent=r.error||r.path;
+    }
+  }
+  ipc.on('record',(_,r)=>recordStatus(r));
+  rec.onclick=()=>handle(async()=>{
+    rec.disabled=true;
+    try{await call('record',{start:rec.getAttribute('aria-pressed')!=='true',device:audio.value})}
+    catch(e){rec.disabled=false;throw e}
+  });
   const input=$('lc-input'),info=$('lc-info'),cam=$('lc-camera'),lan=$('lc-lan');
   function message(value,error=false){
     info.dataset.error=String(error);
@@ -47,9 +80,14 @@ window.addEventListener('DOMContentLoaded',()=>{
     sources.set(key,{kind,id});
   }
   async function refresh(){
-    const last=input.value;
+    const last=input.value,lastMic=audio.value,lastPip=pip.value;
     const devices=await navigator.mediaDevices.enumerateDevices();
     input.replaceChildren();
+    audio.replaceChildren(new Option(t('Без звуку','Silent'),''));
+    pip.replaceChildren(new Option(t('Вимкнено','Off'),''));
+    for(const d of devices)if(d.kind==='audioinput'&&d.deviceId)
+      audio.add(new Option(d.label||'Mic '+audio.length,d.deviceId));
+    if([...audio.options].some(o=>o.value===lastMic))audio.value=lastMic;
     sources.clear();
     add('bars','','▥  '+t('Тестовий сигнал','Test bars'));
     add('black','','■  '+t('Чорний кадр','Black'));
@@ -59,6 +97,8 @@ window.addEventListener('DOMContentLoaded',()=>{
         add('video',d.deviceId,d.label||t('Камера ','Camera ')+(++n));
     }
     for(const d of await call('screens'))add('display',d.id,'▣  '+d.name);
+    for(const option of input.options)if(option.value.startsWith('video:'))pip.add(option.cloneNode(true));
+    if(sources.has(lastPip))pip.value=lastPip;
     if(sources.has(last))input.value=last;
   }
   $('lc-rescan').title=t('Оновити джерела','Refresh sources');
@@ -69,7 +109,8 @@ window.addEventListener('DOMContentLoaded',()=>{
     const source=sources.get(input.value);
     if(!source)return;
     message(t('Підключення…','Connecting…'));
-    await call('input',source);
+    if(pip.value===input.value)throw Error(t('Вибери різні джерела','Select different sources'));
+    await call('input',{...source,pip:sources.get(pip.value),fade:Number($('lc-transition').value)});
   });
   ipc.on('source-info',(_,r)=>message(r.error||r.label,!!r.error));
   function status({camera,error}){
@@ -81,8 +122,8 @@ window.addEventListener('DOMContentLoaded',()=>{
   ipc.on('status',(_,r)=>status(r));
   action('lc-camera',async()=>status(await call('camera',cam.getAttribute('aria-pressed')!=='true')));
   lan.textContent=t('Оператор / телефон','Operator / phone');
-  action('lc-lan',async()=>{
-    const network=await call('network',net.hidden);
+  action('lc-lan',async()=>networkStatus(await call('network',net.hidden)));
+  function networkStatus(network){
     net.replaceChildren();
     net.hidden=!network;
     lan.setAttribute('aria-pressed',String(!!network));
@@ -96,6 +137,12 @@ window.addEventListener('DOMContentLoaded',()=>{
       if(!network.urls.length)line(t('Немає адреси LAN','No LAN address'));
       line(t('Код оператора  ','Operator code  ')+network.code);
     }
+  }
+  void handle(async()=>{
+    const state=await call('state');
+    status(state);
+    networkStatus(state.network);
+    recordStatus(state);
   });
   const feeds=['proof-frame','preview'].map(id=>{
     const img=document.createElement('img');

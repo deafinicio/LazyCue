@@ -34,6 +34,6 @@ jobs:
           Get-FileHash dist/*.exe | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: LazyCue-Studio-2.0.0-alpha.1-x64
+          name: LazyCue-Studio-2.0.0-alpha.2-x64
           path: dist/*.exe
           if-no-files-found: error

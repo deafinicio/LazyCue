@@ -33,3 +33,21 @@ test('desktop runs without a listener and survives LAN restarts',async t=>{
   assert.match(new TextDecoder().decode((await reader.read()).value),/Studio 2/);
   await reader.cancel();
 });
+
+import {copyProjects} from '../studio2/migrate.mjs';
+import {initialState} from '../lib/state.mjs';
+test('first launch imports project data and assets only once without sharing secrets',t=>{
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'lc-copy-'));
+  t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
+  const old=path.join(base,'old'),next=path.join(base,'new');
+  fs.mkdirSync(path.join(old,'assets'),{recursive:true});
+  fs.writeFileSync(path.join(old,'state.json'),JSON.stringify(initialState()));
+  fs.writeFileSync(path.join(old,'assets','0123.png'),'a');
+  fs.writeFileSync(path.join(old,'secrets.json'),'key');
+  assert.ok(copyProjects(old,next));
+  fs.writeFileSync(path.join(next,'assets','0123.png'),'b');
+  assert.equal(copyProjects(old,next),false);
+  assert.equal(fs.readFileSync(path.join(next,'assets','0123.png'),'utf8'),'b');
+  assert.equal(fs.readFileSync(path.join(old,'assets','0123.png'),'utf8'),'a');
+  assert.equal(fs.existsSync(path.join(next,'secrets.json')),false);
+});

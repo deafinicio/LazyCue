@@ -1,8 +1,8 @@
-import {demoRequest,DemoEvents} from './demo-transport.js?v=2ea6072dde1e';
-import {createLibrary} from './library.js?v=2ea6072dde1e';
-import {createStudio} from './studio.js?v=2ea6072dde1e';
-import { tr, language } from './locale.js?v=2ea6072dde1e';
-import { expireLayers, presetBox, sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=2ea6072dde1e';
+import {demoRequest,DemoEvents} from './demo-transport.js?v=ea7dc87cea5e';
+import {createLibrary} from './library.js?v=ea7dc87cea5e';
+import {createStudio} from './studio.js?v=ea7dc87cea5e';
+import { tr, language } from './locale.js?v=ea7dc87cea5e';
+import { expireLayers, presetBox, sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=ea7dc87cea5e';
 const $ = s => document.querySelector(s);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
 const paths = { question:'M5 5h14v10H9l-4 4V5zm4 4h6m-6 3h4', speakers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m10-13a3 3 0 1 1-6 0 3 3 0 0 1 6 0m4 6a4 4 0 0 1 4 4v3', timer:'M12 8v5l3 2M9 2h6m3 3 2 2M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0', graphics:'M3 4h18v16H3V4zm0 11 5-5 5 5 4-3 4 4M15 8h.01', polls:'M4 20V11h4v9m3 0V4h4v16m3 0v-6h4v6', scenes:'M3 4h18v12H3zM7 20h10m-5-4v4', effects:'m12 2 2.8 6.2L22 11l-7.2 2.8L12 21l-2.8-7.2L2 11l7.2-2.8L12 2z', obs:'M4 4h16v12H4zM8 20h8m-4-4v4m-4-9 3 3 5-6', connect:'M8 8 4 12l4 4m8-8 4 4-4 4m-3-11-2 22' };
@@ -443,8 +443,14 @@ $('#theme-toggle').onclick=()=>{document.body.classList.toggle('light');localSto
 if(localStorage.getItem('space-theme')==='light')document.body.classList.add('light');
 $('#open-overlay').onclick=()=>window.open(meta.overlayUrl,'_blank','noopener');
 $('#logout').onclick=()=>safe(async()=>{studio.shutdown();await request('/api/logout',{});events?.close();$('#app').hidden=true;$('#login').hidden=false;});
-function connection(ok){connected=ok;$('#connection-dot').className=`dot ${ok?'green':''}`;$('#connection-text').textContent=ok?tr("Демо у браузері"):tr("Відновлення зв’язку…");$('#preview-status').textContent=ok?tr("Демо синхронізовано між вкладками"):tr("Зв’язок втрачено");$('#app').classList.toggle('disconnected',!ok);}
-async function boot(){const data=await request('/api/state');state=data.state;meta=data.meta;library.update(meta.library||[]);
+function connection(ok){connected=ok;$('#connection-dot').className=`dot ${ok?'green':''}`;$('#connection-text').textContent=ok&&meta?.embedded?(en?'Local studio':'Локальна студія'):ok?tr("Демо у браузері"):tr("Відновлення зв’язку…");$('#preview-status').textContent=ok&&meta?.desktop?'LazyCue Studio 2 · Program':ok?tr("Демо синхронізовано між вкладками"):tr("Зв’язок втрачено");$('#app').classList.toggle('disconnected',!ok);}
+async function boot(){const data=await request('/api/state');state=data.state;meta=data.meta;
+if(meta.desktop){
+  tabs.monitor[1]='LazyCue Studio 2';
+  tabs.output[2]=en?'Graphics layout inside the 16:9 camera frame.':'Макет графіки всередині кадру камери 16:9.';
+  $('#about').textContent='LazyCue Studio 2 · α2';
+}
+library.update(meta.library||[]);
 for(const field of ['overlayUrl','audienceUrl']){
   const url=new URL(meta[field]);url.searchParams.set('lang',language);meta[field]=url.href;
 }
@@ -459,7 +465,7 @@ offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;if(rem
   proofURL.search+=flags;
   $('#proof-frame').onload=()=>rehearse();
   $('#proof-frame').src=proofURL.href;
-  $('#preview').src=meta.overlayUrl+flags;
+  if(!meta.embedded)$('#preview').src=meta.overlayUrl+flags;
 }
 studio.syncProject();nav(activeTab);dynamic();fitPreview();events?.close();events=new DemoEvents('/api/events');events.addEventListener('signal',studio.onSignal);events.addEventListener('library',()=>safe(library.refresh));events.addEventListener('state',e=>{const d=JSON.parse(e.data);connection(true);receive(d);});events.addEventListener('clock',e=>{offset=Number(e.data)-Date.now();});events.onopen=()=>connection(true);events.onerror=()=>connection(false);}
 $('#login-form').onsubmit=async e=>{e.preventDefault();try{await request('/api/auth',{token:values(e.target).token});await boot();}catch(error){$('#login-error').textContent=error.message;}};
@@ -653,11 +659,11 @@ function summary(){
   }
   const n=visible.length;
   $('#layer-count').textContent=n+' '+(n===1?tr("шар"):n>1&&n<5?tr("шари"):tr("шарів"));
-  $('#live-label').textContent=(meta.demo?`${tr("ДЕМО ·")} `:'')+(n?tr("НА ВИХОДІ"):tr("ВИХІД ПОРОЖНІЙ"));
+  $('#live-label').textContent=meta.desktop?'PROGRAM':(meta.demo?`${tr("ДЕМО ·")} `:'')+(n?tr("НА ВИХОДІ"):tr("ВИХІД ПОРОЖНІЙ"));
   $('.program').classList.toggle('has-layers',n>0);
-  $('#resolution').textContent=dims(state.output||'1920x1080');
+  $('#resolution').textContent=meta.desktop?'1280 × 720':dims(state.output||'1920x1080');
   monitor($('#preview'),state.output||'1920x1080');
-  $('#output-note').textContent=hidden?tr("Заставка перекриває цей елемент. Спочатку зніміть її з виходу."):meta.demo?tr("Другий монітор показує демовихід. Ваші зміни видно тільки у цьому браузері."):tr("Вихід показує графіку для OBS. Статус трансляції перевіряйте у програмі, яка веде ефір.");
+  $('#output-note').textContent=hidden?tr("Заставка перекриває цей елемент. Спочатку зніміть її з виходу."):meta.desktop?(en?'Program shows the composed image. Choose the microphone separately in Meet.':'Program показує готовий кадр. У Meet вибери мікрофон окремо.'):meta.demo?tr("Другий монітор показує демовихід. Ваші зміни видно тільки у цьому браузері."):tr("Вихід показує графіку для OBS. Статус трансляції перевіряйте у програмі, яка веде ефір.");
   const row=([name,type,data])=>`<div class="live-row">
     <span>${escape(name)} ${type==='slate.hide'&&(s.countdown||s.clip)?'<b id="live-clock"></b>':''}</span>
     ${type==='image.hide'?`<button class="edit-layer" data-image="${data.id}">${tr('Редагувати')}</button>`:''}

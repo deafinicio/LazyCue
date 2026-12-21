@@ -44,9 +44,16 @@ export class VideoOutput{
     return {camera:this.active};
   }
   tick(){
-    if(!this.child||!this.image||this.child.stdin.writableNeedDrain)return;
+    const ready=this.child&&!this.child.stdin.writableNeedDrain;
+    if((!ready&&!this.record)||!this.image)return;
     this.bitmap??=this.image.toBitmap();
     if(this.bitmap.length!==1280*720*4)return;
+    if(this.record){
+      const deliver=this.record;
+      this.record=null;
+      deliver(this.bitmap);
+    }
+    if(!ready)return;
     this.child.stdin.write(this.bitmap);
     this.sent++;
   }

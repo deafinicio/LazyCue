@@ -376,7 +376,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
     const result=await request('/api/monitor/frame?source='+encodeURIComponent(source)+'&width='+width);
     if(epoch!==f.epoch)return;
     f.root.querySelector('iframe').contentDocument?.body?.classList.add('return-bg');f.img.src=result.imageData;f.img.hidden=false;f.root.classList.add('returning');
-    status(f,'OBS · '+result.name+' · '+Math.round(performance.now()-start)+' ms');
+    status(f,(read().meta.desktop?'':'OBS · ')+result.name+' · '+Math.round(performance.now()-start)+' ms');
    }catch(e){
     if(epoch!==f.epoch)return;
     f.root.querySelector('iframe').contentDocument?.body?.classList.remove('return-bg');f.img.hidden=true;f.root.classList.remove('returning');status(f,'OBS · '+e.message);
@@ -439,6 +439,9 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
  }
  window.addEventListener('pagehide',shutdown);
  function monitorPanel(){
+  if(read().meta.desktop)return '<p class="hint">'+(read().meta.embedded?
+    t('Ліворуч — відео з чернеткою графіки. Праворуч — віртуальна камера до передавання в Meet.','Left shows video with draft graphics. Right shows the composite before Meet.'):
+    t('Ліворуч — чистий вхід із чернеткою. Праворуч — готовий кадр. Монітори оновлюються до 2 разів за секунду.','Clean feed and draft on the left, final composite on the right. Up to two updates per second.'))+'</p>';
   const hint=t('У вкладці Підключення підключіть WebSocket. Для репетиції виберіть чисте джерело. Кадри сцен не передають переходи OBS.','Connect WebSocket under Connections. Choose a clean source for rehearsal. Scene snapshots omit OBS transitions.');
   if(read().meta.demo)return '<p>'+t('Повернення відео доступне у встановленій версії.','Video return requires the installed version.')+'</p>';
   return `<p class="hint">${hint}</p><div class="two">
@@ -539,6 +542,10 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
  }
  let artKey='';
  function syncProject(){
+  if(read().meta.desktop&&!read().meta.embedded&&!remote&&!feeds[0].source){
+   enable(feeds[0],'@preview');
+   enable(feeds[1],'@program');
+  }
   const s=read().state,id=s.projectId||'main',key=id==='main'?'ol-art':'ol-art-'+id;
   if(key===artKey)return;
   artKey=key;selected=0;undo=[];redo=[];layers=s.artDraft||[];
