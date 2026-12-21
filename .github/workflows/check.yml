@@ -19,6 +19,7 @@ jobs:
       - run: node test/studio-smoke.mjs
       - run: node test/control-smoke.mjs
       - run: node test/desk-smoke.mjs
+      - run: npm run test:unity
       - run: node test/workspace-smoke.mjs
       - name: Test live graphics and transforms
         run: node test/layers-smoke.mjs
@@ -38,3 +39,27 @@ jobs:
           name: browser-review
           path: test-results
           if-no-files-found: ignore
+
+  windows-manager:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Compile and exercise the Windows launch path with isolated data
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory runtime
+          Copy-Item (Get-Command node.exe).Source runtime/
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /win32icon:.\windows\lazycue.ico /out:.\LazyCue.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll .\windows\Studio.cs
+          if ($LASTEXITCODE) { throw "Compilation failed" }
+          $app = Start-Process -FilePath .\LazyCue.exe -ArgumentList '--smoke' -PassThru
+          if (!$app.WaitForExit(60000)) { throw "Windows smoke test timed out" }
+          if ($app.ExitCode -ne 0) {
+            if (Test-Path "$env:TEMP\studio-check.log") { Get-Content "$env:TEMP\studio-check.log" }
+            throw "Windows smoke test failed"
+          }
