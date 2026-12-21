@@ -21,18 +21,52 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    const el=$('#editor');
    el.insertAdjacentHTML('afterbegin',`<div class="connections"><article><b>OBS WebSocket</b><output id="obs-link"></output><div id="obs-slot"></div></article>
     <article><b>ATEM · Ethernet</b><output id="atem-status"></output>
-    ${isHost?`<label>IPv4<input id="atem-ip" placeholder="192.168.0.…" value="${esc(localStorage.atemIP||'')}"></label><div class="studio-tools">${btn('atem-start',t('Підключити','Connect'),'primary')}${btn('atem-stop',t('Відключити','Disconnect'))}</div>`:t('Налаштування на сервері','Set up on server')}</article>
+    ${isHost?`<label>IPv4<input id="atem-ip" placeholder="192.168.0.…" value="${esc(read().meta.connections?.atem.ip||'')}"></label><div class="studio-tools">${btn('atem-start',t('Підключити','Connect'),'primary')}${btn('atem-stop',t('Відключити','Disconnect'))}</div>`:t('Налаштування на сервері','Set up on server')}</article>
     <article><b>RØDECaster Pro II · USB 1</b><output id="rode-status"></output>
     ${isHost?`<select id="rode-mode"><option value="hid">USB HID · Beta</option><option value="midi">USB MIDI · CC</option></select>
     <label>${t('Вихід для фейдерів','Fader output')}<select id="rode-mix">${choices(['HP 1','HP 2','HP 3','HP 4','Monitor','Recording','Bluetooth','USB 1','Chat','USB 2'].map((n,i)=>[i,n]),4)}</select></label>
     <div class="studio-tools">${btn('rode-start',t('Підключити','Connect'),'primary')}${btn('rode-stop',t('Відключити','Disconnect'))}${btn('rode-lock','🔒')}</div>`:''}
     <p class="hint">${t('HID · рівень лише для незв’язаних каналів Custom. Mute діє на весь канал. MIDI · команди без зворотного зв’язку.','HID · levels only for unlinked Custom sends. Mute affects the whole channel. MIDI · commands without feedback.')}</p></article></div>
-    <div class="studio-tools">${isHost?`<label><input type="checkbox" id="hw-remember" checked>${t('Відновлювати ATEM і USB HID із блокуванням звуку після перезапуску','Reconnect ATEM and USB HID with audio controls locked on restart')}</label>`:''}${btn('midi-enable','MIDI · '+t('Клавіатура','Controller'))}</div>`);
+    <div class="studio-tools">${btn('midi-enable','MIDI · '+t('Клавіатура','Controller'))}</div>`);
    for(const id of ['obs-form','disconnect-obs','obs-state'])if($('#'+id))$('#obs-slot').append($('#'+id));
    if(isHost){
-    $('#atem-start').onclick=()=>send('atem',{action:'connect',ip:localStorage.atemIP=$('#atem-ip').value.trim(),remember:$('#hw-remember').checked});
-    $('#rode-start').onclick=()=>send('rode',{action:'connect',mode:$('#rode-mode').value,mix:+$('#rode-mix').value,remember:$('#hw-remember').checked&&$('#rode-mode').value==='hid'});
-    $('#rode-mode').onchange=()=>$('#rode-mix').disabled=$('#rode-mode').value==='midi';
+    const prefs=read().meta.connections;
+    const mode=$('#rode-mode'),mix=$('#rode-mix'),ip=$('#atem-ip'),obs=$('#obs-form').elements;
+    mode.value=prefs.rode.mode;mix.value=prefs.rode.mix;
+    mix.disabled=mode.value==='midi';
+    const fields={
+      obs:()=>({port:+obs.port.value,reconnect:obs.reconnect.checked}),
+      atem:()=>({ip:ip.value.trim()}),
+      rode:()=>({mode:mode.value,mix:+mix.value})
+    };
+    let saving=Promise.resolve();
+    for(const key of Object.keys(fields)){
+      const panel=$('#'+key+(key==='obs'?'-slot':'-status')).closest('article');
+      const check=(name,label)=>`<label><input type="checkbox" id="${key}-${name}" ${prefs[key][name]?'checked':''}> ${label}</label>`;
+      panel.insertAdjacentHTML('beforeend',check('auto',t('Підключати при запуску','Connect on startup'))+
+        (key==='obs'?'<p class="hint">'+t('Пароль зберігається лише в пам’яті до перезапуску.','Passwords stay in memory for this session only.')+'</p>':
+          check('reconnect',t('Повторювати після втрати зв’язку','Retry on disconnect'))));
+      const settings=()=>({...fields[key](),auto:$('#'+key+'-auto').checked,
+        ...(key==='obs'?{}:{reconnect:$('#'+key+'-reconnect').checked})});
+      panel.addEventListener('change',event=>{
+        if(event.target.type==='password')return;
+        mix.disabled=mode.value==='midi';
+        const patch=settings();
+        saving=saving.then(()=>safe(async()=>{
+          try{
+            const result=await request('/api/connections',{key,patch});
+            Object.assign(prefs,result);
+          }catch(error){
+            for(const name of ['auto','reconnect']){
+              const el=$('#'+key+'-'+name)||(name==='reconnect'&&obs.reconnect);
+              if(el)el.checked=prefs[key][name];
+            }
+            throw error;
+          }
+        }));
+      });
+      if(key!=='obs')$('#'+key+'-start').onclick=()=>send(key,{action:'connect',...settings()});
+    }
     $('#rode-lock').onclick=()=>send('rode',{action:'lock',value:!hw.rode.locked});
     for(const id of ['atem','rode'])$('#'+id+'-stop').onclick=()=>send(id,{action:'disconnect'});
    }
@@ -227,12 +261,9 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
  function paint(){
    const a=hw.atem,r=hw.rode,s=hw.sequence,root=$('#hardware');
    if($('#atem-status')){
-     $('#atem-status').textContent=[a.status,a.model,a.ip].filter(Boolean).join(' · ');
-     $('#rode-status').textContent=[r.status,r.mode,r.firmware,r.locked?'🔒':''].filter(Boolean).join(' · ');
-     $('#obs-link').textContent=hw.obs?'● ON':'OFF';
-     if($('#rode-mode')&&!$('#rode-mode').dataset.started){
-       $('#rode-mode').dataset.started='1';$('#rode-mode').value=r.mode||'hid';$('#rode-mode').onchange();$('#rode-mix').value=r.mix??4;
-     }
+     $('#atem-status').textContent=[a.status,a.model,a.ip,a.error,a.retrying?"↻":""].filter(Boolean).join(' · ');
+     $('#rode-status').textContent=[r.status,r.mode,r.firmware,r.error,r.retrying?'↻':'',r.locked?'🔒':''].filter(Boolean).join(' · ');
+     $('#obs-link').textContent=hw.obs?'● ON':hw.obsError||'OFF';
      if($('#rode-lock')){$('#rode-lock').disabled=r.status!=='ready';$('#rode-lock').textContent=r.locked?'🔒 '+t('Розблокувати','Unlock'):'🔓 '+t('Заблокувати','Lock')}
    }
    if(!root)return;

@@ -1,7 +1,6 @@
-import {Mixer} from './lib/mixer.mjs';
+import {DeviceLink,preferences,diagnostics} from './lib/connections.mjs';
 import {Sequence} from './lib/sequence.mjs';
 import {nearby} from './lib/lan.mjs';
-import {Switcher} from './lib/atem.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -86,15 +85,21 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   const keyPath=path.join(dataDir,'deck.key');
   const deckKey=fs.existsSync(keyPath)?fs.readFileSync(keyPath,'utf8'):token();
   if(!fs.existsSync(keyPath))fs.writeFileSync(keyPath,deckKey,{mode:0o600});
-  const atem=new Switcher(),mixer=new Mixer();
-  const prefsPath=path.join(dataDir,'connections.json');
-  let prefs={};
-  try{prefs=JSON.parse(fs.readFileSync(prefsPath,'utf8'))}catch{}
-  function remember(key,value){
-    prefs[key]=value;fs.writeFileSync(prefsPath,JSON.stringify(prefs),{mode:0o600});
+  const log=diagnostics(dataDir);
+  const {prefs,save}=preferences(dataDir,log);
+  const atem=new DeviceLink('atem',log),mixer=new DeviceLink('rode',log);
+  const devices={atem,rode:mixer,obs};
+  obs.log=log;
+  let startup;
+  const manual=new Set();
+  function autoConnect(){
+    for(const key of Object.keys(devices)){
+      if(manual.has(key)||!prefs[key].auto)continue;
+      log(key,'auto-connect');
+      if(key==='obs')obs.connect(prefs.obs).catch(()=>log('obs','check port and password'));
+      else devices[key].connect(prefs[key]);
+    }
   }
-  if(prefs.atem)atem.connect(prefs.atem).catch(()=>{});
-  if(prefs.rode)mixer.connect(prefs.rode).catch(()=>{});
   const sequence=new Sequence(()=>state,execute);
   async function execute(action,signal){
     if(action?.type==='atem')return atem.run(action.data);
@@ -211,7 +216,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
     const p = server.address()?.port || port;
     const base = `http://${req.headers.host}`;
     const audienceBase = publicUrl?.origin || (addresses[0] ? `http://${addresses[0]}:${p}` : base);
-    return { library:library.list(), base, lan: addresses.map(ip => `http://${ip}:${p}`), overlayUrl: `${base}/overlay?key=${secrets.overlay}`, audienceUrl: `${audienceBase}/vote?key=${secrets.audience}`, audiencePublic: !!publicUrl, mediaList:fs.readdirSync(path.join(dataDir,'assets')).filter(n=>/^[a-f0-9-]+\.(webm|mp4|woff2|json|svg)$/.test(n)).map(n=>'/assets/'+n),operatorCode: easy?'—':secrets.control, obs: obs.status(), assetList: fs.readdirSync(path.join(dataDir, 'assets')).filter(n => /^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(n)).map(n => `/assets/${n}`) };
+    return { connections:local(req)?prefs:undefined,library:library.list(), base, lan: addresses.map(ip => `http://${ip}:${p}`), overlayUrl: `${base}/overlay?key=${secrets.overlay}`, audienceUrl: `${audienceBase}/vote?key=${secrets.audience}`, audiencePublic: !!publicUrl, mediaList:fs.readdirSync(path.join(dataDir,'assets')).filter(n=>/^[a-f0-9-]+\.(webm|mp4|woff2|json|svg)$/.test(n)).map(n=>'/assets/'+n),operatorCode: easy?'—':secrets.control, obs: obs.status(), assetList: fs.readdirSync(path.join(dataDir, 'assets')).filter(n => /^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(n)).map(n => `/assets/${n}`) };
   }
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -283,35 +288,34 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           await runAction(action); return json(res, 200, payload('control'));
         }
         if(route==='/api/desk'&&req.method==='GET'){
-          return json(res,200,{atem:atem.read(),rode:mixer.read(),obs:obs.connected,sequence:sequence.status});
+          return json(res,200,{atem:atem.read(),rode:mixer.read(),obs:obs.connected,obsError:obs.error,sequence:sequence.status});
         }
         if(route==='/api/sequence/stop'&&req.method==='POST'){
           sequence.cancel();return json(res,200,{ok:true});
         }
-        if(route==='/api/rode'&&req.method==='POST'){
-          limit('rode',1500,60000);
-          const command=await body(req,1024);
-          if(['connect','disconnect','lock'].includes(command.action)){
-            if(!local(req))return json(res,403,{error:'Connect from localhost'});
-            if(command.action==='lock')mixer.locked=command.value!==false;
-            else if(command.action==='connect'){
-              await mixer.connect(command);
-              remember('rode',command.remember?{mix:command.mix,mode:command.mode}:null);
-            }else{remember('rode',null);await mixer.close()}
-          }else await mixer.run(command);
-          return json(res,200,mixer.read());
+        if(route==='/api/connections'&&req.method==='POST'){
+          if(!local(req))return json(res,403,{error:'Set up on localhost'});
+          const {key,patch}=await body(req,1024);
+          const next=save(key,patch);
+          devices[key].setReconnect(next.reconnect);
+          return json(res,200,prefs);
         }
-        if(route==='/api/atem'){
+        if(route==='/api/rode'||route==='/api/atem'){
+          const key=route.slice(5),device=devices[key];
           if(req.method==='POST'){
-            limit('atem',120,60000);
-            const command=await body(req,1024);
-            if(['connect','disconnect'].includes(command.action)){
-              if(!local(req))return json(res,403,{error:'Connect from localhost'});
-              if(command.action==='connect'){await atem.connect(command.ip);remember('atem',command.remember?command.ip:null)}
-              else{remember('atem',null);await atem.close()}
-            }else await atem.run(command);
+            limit(key,1500,60000);
+            const command=await body(req,8192);
+            if(['connect','disconnect','lock'].includes(command.action)&&!local(req))
+              return json(res,403,{error:'Connect from localhost'});
+            if(['connect','disconnect'].includes(command.action))manual.add(key);
+            if(command.action==='connect'){
+              if(key==='atem'&&!command.ip)throw new InputError('ATEM · IPv4');
+              if(typeof command.remember==='boolean')command.auto=command.remember;
+              device.connect(save(key,command));
+            }else if(command.action==='disconnect')device.close();
+            else await device.run(command);
           }
-          return json(res,200,atem.read());
+          return json(res,200,device.read());
         }
         if(route==='/api/operator-qr'){
           const host=url.searchParams.get('ip');
@@ -378,8 +382,13 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
             client.res.write('event: signal\ndata: '+JSON.stringify(signal)+'\n\n');
           return json(res,200,{ok:true});
         }
-        if (route === '/api/obs/connect' && req.method === 'POST') return json(res, 200, await obs.connect(await body(req)));
-        if (route === '/api/obs/disconnect' && req.method === 'POST') { obs.disconnect(); return json(res, 200, obs.status()); }
+        if (route === '/api/obs/connect' && req.method === 'POST') {
+          manual.add('obs');
+          const input=await body(req,4096);
+          const settings=local(req)?save('obs',input):input;
+          return json(res,200,await obs.connect({...settings,password:input.password}));
+        }
+        if (route === '/api/obs/disconnect' && req.method === 'POST') { manual.add('obs');obs.disconnect(); return json(res, 200, obs.status()); }
         if (route === '/api/obs/inputs' && req.method === 'GET') return json(res, 200, await obs.request('GetInputList'));
         if (route === '/api/obs/filters' && req.method === 'GET') return json(res, 200, await obs.request('GetSourceFilterList', { sourceName: text(url.searchParams.get('source'), 200) }));
         if (route === '/api/obs/filter' && req.method === 'POST') {
@@ -442,8 +451,14 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   }
   return {
     server, secrets, getState: () => structuredClone(state),
-    async start() { await enableHardware();await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); }); return server.address(); },
-    async close() { sequence.cancel();await mixer.close();await atem.close();hardware?.clients.forEach(ws=>ws.terminate());clearTimeout(deadline);clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
+    async start() {
+      await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
+      log('server','listening '+server.address().port);
+      await enableHardware().catch(()=>log('deck','WebSocket unavailable'));
+      startup=setTimeout(autoConnect,350);
+      return server.address();
+    },
+    async close() { clearTimeout(startup);sequence.cancel();await mixer.close();await atem.close();hardware?.clients.forEach(ws=>ws.terminate());clearTimeout(deadline);clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
     addresses,refreshAddresses
   };
 }

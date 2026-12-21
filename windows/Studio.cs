@@ -20,6 +20,7 @@ class Studio : Form {
     readonly string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OverlayStudio","Data");
     readonly Color ink=Color.FromArgb(240,244,250), muted=Color.FromArgb(173,187,205), lime=Color.FromArgb(176,239,116);
     readonly Label status=new Label(), info=new Label();
+    readonly Button details=new Button(),resetLinks=new Button();
     readonly Button network=new Button(), firewall=new Button();
     readonly Button start=new Button(), stop=new Button(), restart=new Button(), open=new Button(), copy=new Button(), code=new Button(), obs=new Button();
     readonly ComboBox ips=new ComboBox(), language=new ComboBox();
@@ -186,6 +187,8 @@ class Studio : Form {
     }
     void ApplyLanguage(){
         Text="LazyCue 1.7.0  ·  @deafinicio  |  "+L("Налаштування сервера","Server settings");
+        details.Text=L("Показати подробиці","Show Details");
+        resetLinks.Text=L("Скинути підключення","Reset connection settings");
         network.Text=L("Діагностика LAN","LAN diagnostics");
         firewall.Text=L("Дозволити у приватній мережі","Allow on private network");
         heading.Text=L("Налаштування сервера","Server settings");
@@ -286,6 +289,8 @@ class Studio : Form {
             catch{info.Text=L("Відкрийте в браузері ","Open in your browser ")+address+ControlPath;}
         },true);
         Caption(info,"",484,9,false);info.Height=50;
+        ActionButton(details,"",28,532,295,ShowDetails);
+        ActionButton(resetLinks,"",337,532,307,ResetLinks);
         Place(language,493,24,151,32);
         language.BringToFront();
         language.SelectedIndexChanged+=(s,e)=>{
@@ -294,7 +299,7 @@ class Studio : Form {
             catch(Exception){info.Text=L("Не вдалося зберегти мову.","Language preference could not be saved.");}
         };
         Place(simple,28,209,616,28);
-        serverItems=new Control[]{status,portCaption,port,start,stop,restart,lanCaption,ips,copy,code,obs,network,firewall,open,info,simple};
+        serverItems=new Control[]{details,resetLinks,status,portCaption,port,start,stop,restart,lanCaption,ips,copy,code,obs,network,firewall,open,info,simple};
         Caption(roleHint,"",112,11,false);roleHint.Height=75;
         ActionButton(serverChoice,"",28,202,616,()=>Role(1),true);
         ActionButton(clientChoice,"",28,263,616,()=>Role(2));
@@ -344,7 +349,28 @@ class Studio : Form {
         if(urls.Length==0)ips.Items.Add(L("Немає підключення до локальної мережі","No local network connection"));
         ips.SelectedIndex=Math.Max(0,Array.IndexOf(urls,selected));
     }
+    void ShowDetails(){
+        string file=Path.Combine(data,"diagnostics.log");
+        try{
+            string[] lines=File.Exists(file)?File.ReadAllLines(file):new string[0];
+            MessageBox.Show(info.Text+Environment.NewLine+file+Environment.NewLine+
+                string.Join(Environment.NewLine,lines.Skip(Math.Max(0,lines.Length-15))),"LazyCue");
+        }catch(IOException){MessageBox.Show(file,"LazyCue");}
+        catch(UnauthorizedAccessException){MessageBox.Show(file,"LazyCue");}
+    }
+    void ResetLinks(){
+        if(child!=null||busy)return;
+        if(MessageBox.Show(L("Скинути лише підключення OBS, ATEM і RØDE? Проєкти, медіа та пресети залишаться.",
+            "Reset only OBS, ATEM and RØDE connections? Projects, media and presets will stay intact."),
+            "LazyCue",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        try{
+            string file=Path.Combine(data,"connections.json");
+            if(File.Exists(file))File.Move(file,file+"."+DateTime.UtcNow.Ticks+".bak");
+            info.Text=L("Підключення скинуто. Запустіть сервер.","Connections reset. Start the server.");
+        }catch(Exception error){info.Text=error.Message;}
+    }
     void UpdateControls(){
+        resetLinks.Enabled=child==null&&!busy;
         bool running=child!=null&&token!=null;
         back.Enabled=simple.Enabled=!running&&!busy;language.Enabled=!busy;
         port.Enabled=start.Enabled=!busy&&!running;

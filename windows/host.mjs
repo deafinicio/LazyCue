@@ -1,9 +1,11 @@
 import {createOverlayServer} from '../server.mjs';
 import {createInterface} from 'node:readline';
+import {diagnostics} from '../lib/connections.mjs';
 import {announce} from '../lib/lan.mjs';
 const easy=process.argv[4]==='easy';
 let stopDiscovery;
-const app=createOverlayServer({easy,dataDir:process.argv[2],port:Number(process.argv[3])});
+let app;
+const log=diagnostics(process.argv[2]);
 let closing=false;
 async function shutdown(){
   if(closing)return;
@@ -12,6 +14,7 @@ async function shutdown(){
   process.exit(0);
 }
 try{
+  app=createOverlayServer({easy,dataDir:process.argv[2],port:Number(process.argv[3])});
   await app.start();
   let started=false;
   const available=await new Promise(resolve=>{
@@ -30,6 +33,8 @@ try{
   commands.on('line',line=>{if(line==='stop')shutdown();});
   commands.on('close',shutdown);
 }catch(error){
+  log('startup',error.code||error.name);
   console.log('error '+(error.code||'START_FAILED'));
+  if(app?.server.listening)await app.close();
   process.exitCode=1;
 }
