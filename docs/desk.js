@@ -1,4 +1,4 @@
-import {cuePlan} from './formats.js?v=85b6ae29f806';
+import {cuePlan} from './formats.js?v=6781a80a2ece';
 // Shared project bindings, independent viewport preferences.
 export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHost,pads,remote,expand}){
  const seconds=ms=>ms==null?'—':+(ms/1000).toFixed(2)+t(' с',' s');

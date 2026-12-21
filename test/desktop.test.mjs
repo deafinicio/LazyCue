@@ -77,3 +77,10 @@ test('audio defaults prefer a physical Blackmagic input and preserve manual or s
   assert.equal(select(list,'gone'),'');
   assert.equal(select(list.slice(0,2),null),'');
 });
+
+test('installer leaves launching Studio to the user even outside silent mode',()=>{
+  const script=fs.readFileSync(new URL('../studio2/setup.iss',import.meta.url),'utf8');
+  assert.doesNotMatch(script,/^\s*\[Run\]|runasoriginaluser|ExecAsOriginalUser/im);
+  assert.match(script,/^RestartApplications=no$/mi);
+  assert.match(script,/^Name: "\{autoprograms\}\\LazyCue Studio 2"; Filename: "\{app\}\\LazyCue\.exe"/mi);
+});
