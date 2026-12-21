@@ -90,9 +90,9 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    const lan=read().meta.lan;
    if(lan.length){
      $('.connections').insertAdjacentHTML('afterend',`<div class="studio-tools"><b>Quick Control · LAN</b><select id="qr-ip">${choices(lan.map(url=>[new URL(url).hostname,url]))}</select>${btn('qr-open','QR · '+t('Пульт','Remote'))}<a id="remote-url" target="_blank" rel="noopener"></a></div><img id="lan-qr" hidden alt="QR" width="220">`);
-     const url=()=>{const a=$('#remote-url');a.href=lan[$('#qr-ip').selectedIndex]+'/control?panel=quick&remote=1';a.textContent=a.href;$('#lan-qr').hidden=true};
+     const url=()=>{const a=$('#remote-url');a.href=lan[$('#qr-ip').selectedIndex]+'/control?panel=quick&remote=1&lang='+document.documentElement.lang;a.textContent=a.href;$('#lan-qr').hidden=true};
      url();$('#qr-ip').onchange=url;
-     $('#qr-open').onclick=()=>safe(async()=>{const ip=$('#qr-ip').value,{png}=await request('/api/operator-qr?remote=1&ip='+ip);if($('#qr-ip')?.value===ip){$('#lan-qr').src=png;$('#lan-qr').hidden=false}});
+     $('#qr-open').onclick=()=>safe(async()=>{const ip=$('#qr-ip').value,{png}=await request('/api/operator-qr?remote=1&lang='+document.documentElement.lang+'&ip='+ip);if($('#qr-ip')?.value===ip){$('#lan-qr').src=png;$('#lan-qr').hidden=false}});
    }
  }
  function options(){
@@ -343,10 +343,13 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
  }
  function paint(){
    const a=hw.atem,r=hw.rode,s=hw.sequence,root=$('#hardware');
+   const connection=status=>({off:t('Вимкнено','Off'),ready:t('Підключено','Connected'),connecting:t('Підключення…','Connecting…'),error:t('Помилка','Error')})[status]||status;
    if($('#atem-status')){
-     $('#atem-status').textContent=[a.status,a.model,a.ip,a.error,a.retrying?"↻":""].filter(Boolean).join(' · ');
-     $('#rode-status').textContent=[r.status,r.mode,r.firmware,r.error,r.retrying?'↻':'',r.locked?'🔒':''].filter(Boolean).join(' · ');
+     $('#atem-status').textContent=[connection(a.status),a.model,a.ip,a.error,a.retrying?"↻":""].filter(Boolean).join(' · ');
+     $('#rode-status').textContent=[connection(r.status),r.mode,r.firmware,r.error,r.retrying?'↻':'',r.locked?'🔒':''].filter(Boolean).join(' · ');
      $('#obs-link').textContent=hw.obs?'● ON':hw.obsError||'OFF';
+     if($('#obs-state')&&!$('#obs-form [type=submit]')?.disabled)
+       $('#obs-state').textContent=hw.obs?t('OBS підключено','OBS connected'):hw.obsError?'':t('OBS не підключено','OBS disconnected');
      if($('#rode-lock')){$('#rode-lock').disabled=r.status!=='ready';$('#rode-lock').textContent=r.locked?'🔒 '+t('Розблокувати','Unlock'):'🔓 '+t('Заблокувати','Lock')}
    }
    if(!root)return;
@@ -359,7 +362,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
      const remain=s.running&&row.ms?seconds(Math.max(0,row.startedAt+row.ms-hw.now)):'';
      seq.firstElementChild.textContent=[s.label,s.step+'/'+s.total,current,remain,s.error||(s.running?'▶':'✓')].filter(Boolean).join(' · ');
      const details=seq.querySelector('details');
-     details.querySelector('summary').textContent='Timeline · ≈ '+seconds(s.estimateMs);
+     details.querySelector('summary').textContent=t('Шкала часу','Timeline')+' · ≈ '+seconds(s.estimateMs);
      details.querySelector('ol').innerHTML=s.timeline.map(x=>`<li class="${x.status}"><time>+${seconds(x.offset)}</time> ${({running:'▶',pending:'○',done:'✓',cancelled:'■',failed:'!',skipped:'—'})[x.status]} ${esc(x.label||x.type)} ${esc(x.error||'')}</li>`).join('');
    }else
    seq.firstElementChild.textContent=[s.label,s.step?s.step+'/'+s.total:'',s.error].filter(Boolean).join(' · ');
@@ -367,7 +370,9 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    const showA=a.status==='ready'&&(remote||localStorage.qa!=='0'),showR=r.status==='ready'&&(remote||localStorage.qr!=='0');
    const sig=JSON.stringify([showA,showR,cfg(),a.inputs,a.styles,a.pip,a.macros,a.stillCount,[a.ftb,a.usk,a.dsk,a.recording,a.streaming,a.tbar].map(x=>x!=null),a.audio?.map(x=>[x.source,x.index,x.name,x.options]),r.mode,r.mix,r.locked,r.assignments,r.strips.map(x=>[x.name,x.writable,x.source,x.linked,x.canLink])]);
    if(sig!==signature){
+     const open=new Set([...root.querySelectorAll('details[open]')].map(el=>el.querySelector('summary').textContent));
      signature=sig;root.innerHTML=(showA?'<article><b>ATEM</b>'+switcher(a)+'</article>':'')+(showR?'<article><b>RØDE · '+(r.locked?'🔒 ':'')+esc(r.mode==='midi'?'MIDI':'Custom · '+outputName(r.mix))+'</b>'+mixer(r)+'</article>':'');
+     for(const detail of root.querySelectorAll('details'))detail.open=open.has(detail.querySelector('summary').textContent);
      root.hidden=!showA&&!showR;root.classList.toggle('dual',showA&&showR);
      if($('#fairlight')){
        const select=$('#fairlight');

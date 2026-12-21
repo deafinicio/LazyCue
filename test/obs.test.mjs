@@ -46,3 +46,18 @@ test('OBS bridge authenticates with protocol 5 challenge and sends real filter R
   assert.equal(peer.calls[1].requestType,'SetSourceFilterSettings');assert.equal(peer.calls[1].requestData.filterSettings.clut_amount,.5);
   obs.disconnect();assert.equal(obs.status().connected,false);
 });
+test('OBS retry is opt-in on an initial error, and disconnect cancels it',async t=>{
+  const original=globalThis.WebSocket;
+  t.after(()=>{globalThis.WebSocket=original});
+  globalThis.WebSocket=class extends EventTarget{
+    constructor(){super();queueMicrotask(()=>this.dispatchEvent(new Event('error')))}
+    close(){}
+  };
+  const obs=new ObsBridge();
+  await assert.rejects(obs.connect({port:4455}));
+  assert.ok(!obs.retry);
+  obs.setReconnect(true);assert.ok(obs.retry);
+  obs.setReconnect(false);assert.ok(!obs.retry);
+  await assert.rejects(obs.connect({reconnect:true}));assert.ok(obs.retry);
+  obs.disconnect();assert.ok(!obs.retry);
+});

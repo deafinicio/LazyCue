@@ -55,6 +55,6 @@ test('RODE MIDI CC and ATEM M/E 1 use correct channels and settings',async()=>{
  m.midi={sendMessage:v=>calls.push(v)};m.status='ready';m.locked=false;
  await m.run({action:'mute',input:1,value:true});await m.run({action:'pad',input:7});await m.run({action:'cue',input:3,value:false});
  assert.deepEqual(calls,[[177,27,1],[183,35,1],[179,24,0]]);
- const a=new Switcher();a.status='ready';a.device={setMixTransitionSettings:x=>calls.push(x),setTransitionStyle:x=>calls.push(x)};
+ const a=new Switcher();a.status='ready';a.device={state:{video:{mixEffects:[{transitionSettings:{mix:{rate:20}}}]}},setMixTransitionSettings:x=>calls.push(x),setTransitionStyle:x=>calls.push(x)};
  await a.run({action:'transition',style:0,rate:12});assert.deepEqual(calls.slice(-2),[{rate:12},{nextStyle:0}]);
 });

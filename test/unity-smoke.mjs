@@ -62,8 +62,12 @@ try{
   assert.doesNotMatch(fs.readFileSync(file,'utf8'),/password/);
   if(await p.locator('#qr-open').count()){
     await p.click('#qr-open');await p.locator('#lan-qr[src^="data:image/png"]').waitFor();
-    assert.match(await p.getAttribute('#remote-url','href'),/panel=quick&remote=1/);
+    assert.match(await p.getAttribute('#remote-url','href'),/panel=quick&remote=1&lang=en/);
   }
+  await tab('timer');
+  await p.check('#timer-form [name=autoHide]');
+  await p.reload();await tab('timer');
+  assert.ok(await p.isChecked('#timer-form [name=autoHide]'));
   await tab('monitor');
   await p.selectOption('#feed0','@preview');await p.selectOption('#feed1','@program');await p.click('#start-return');
   await p.locator('.rehearsal .returning img').waitFor();await p.locator('.program .returning img').waitFor();

@@ -49,3 +49,51 @@ test('Occupied discovery port keeps manual access available',{timeout:10000},asy
    fs.rmSync(dir,{recursive:true,force:true});
  }
 });
+
+test('Saved offline ATEM and a crashing driver cannot stop the Windows host',{timeout:10000},async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'unity-host-')),data=path.join(dir,'data');
+ const port=await freePort();
+ // A private application copy resolves only this synthetic ATEM. No network
+ // transport or physical switcher is loaded, even with auto-connect enabled.
+ for(const file of ['lib','public','package.json','server.mjs','windows/host.mjs'])
+   fs.cpSync(file,path.join(dir,file),{recursive:true});
+ const stub=path.join(dir,'node_modules','atem-connection');
+ fs.mkdirSync(stub,{recursive:true});fs.mkdirSync(data);
+ fs.writeFileSync(path.join(stub,'package.json'),JSON.stringify({type:'module',main:'index.js'}));
+ fs.writeFileSync(path.join(stub,'index.js'),`
+   import {EventEmitter} from 'node:events';
+   import fs from 'node:fs';
+   export class Atem extends EventEmitter{
+     connect(){
+       fs.appendFileSync('attempts','connecting');
+       setImmediate(()=>{throw new Error('simulated driver crash')});
+     }
+   }
+ `);
+ fs.writeFileSync(path.join(data,'connections.json'),JSON.stringify({atem:'192.168.0.23'}));
+ const child=spawn(process.execPath,['windows/host.mjs',data,String(port)],{cwd:dir});
+ try{
+   const line=String((await once(child.stdout,'data'))[0]);assert.ok(line.startsWith('ready '));
+   const base='http://127.0.0.1:'+port;
+   const login=await fetch(base+'/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({token:line.split(' ')[1]})});
+   const cookie=login.headers.get('set-cookie').split(';')[0];
+   let device;
+   for(let i=0;i<60;i++){
+     device=(await (await fetch(base+'/api/desk',{headers:{cookie}})).json()).atem;
+     if(device.status==='error')break;
+     await new Promise(resolve=>setTimeout(resolve,70));
+   }
+   assert.equal(device.status,'error');assert.equal(device.retrying,false);
+   assert.equal(fs.readFileSync(path.join(dir,'attempts'),'utf8'),'connecting');
+   assert.ok((await fetch(base+'/api/health')).ok);
+   assert.ok((await fetch(base+'/api/action',{method:'POST',headers:{cookie,'Content-Type':'application/json'},
+     body:JSON.stringify({type:'title.take',data:{name:'Off-air'}})})).ok);
+   const log=fs.readFileSync(path.join(data,'diagnostics.log'),'utf8');
+   assert.match(log,/server listening[\s\S]*atem auto-connect[\s\S]*atem driver/);
+   assert.equal(log.includes(line.split(' ')[1]),false);
+ }finally{
+   if(child.exitCode===null){const stopped=once(child,'exit');child.stdin.end('stop\n');await stopped}
+   fs.rmSync(dir,{recursive:true,force:true});
+ }
+});

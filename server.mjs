@@ -308,13 +308,14 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
         }
         if(route==='/api/obs/forget'&&req.method==='POST'){
           if(!local(req))return json(res,403,{error:'localhost'});
-          credentials.clear();
+          obsAttempt++;credentials.clear();
           return json(res,200,{ok:true});
         }
         if(route==='/api/connections'&&req.method==='POST'){
           if(!local(req))return json(res,403,{error:'Set up on localhost'});
           const {key,patch}=await body(req,1024);
           const next=save(key,patch);
+          if(key!=='obs'&&devices[key].options)devices[key].options=next;
           devices[key].setReconnect(next.reconnect);
           return json(res,200,prefs);
         }
@@ -339,7 +340,9 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           const host=url.searchParams.get('ip');
           if(!addresses.includes(host))throw new InputError('LAN IP');
           const qr=(await import('qrcode')).default;
-          return json(res,200,{png:await qr.toDataURL('http://'+host+':'+server.address().port+'/control'+(url.searchParams.has('remote')?'?panel=quick&remote=1':''),{width:280})});
+          const lang=url.searchParams.get('lang')==='en'?'en':'uk';
+          const remote=url.searchParams.has('remote')?'?panel=quick&remote=1&lang='+lang:'';
+          return json(res,200,{png:await qr.toDataURL('http://'+host+':'+server.address().port+'/control'+remote,{width:280})});
         }
         if(route==='/api/library'){
           if(req.method==='GET')return json(res,200,library.list());
@@ -405,6 +408,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           const input=await body(req,4096);
           const settings=local(req)?save('obs',input):input;
           const attempt=++obsAttempt;
+          if(input.password!=null&&typeof input.password!=='string')throw new InputError('OBS · password');
           const remember=local(req)&&credentials.available&&input.rememberPassword===true;
           const password=input.password||(remember?await credentials.read(settings.port):'');
           if(attempt!==obsAttempt)throw new InputError('OBS · cancelled');
