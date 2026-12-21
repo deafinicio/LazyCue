@@ -1,6 +1,6 @@
-import {DemoEvents} from './demo-transport.js?v=762ad31e7458';
-import { tr } from './locale.js?v=762ad31e7458';
-import {mountAssets,artLayer,expireLayers,effects,markers,effectDuration} from './formats.js?v=762ad31e7458';
+import {DemoEvents} from './demo-transport.js?v=da4c17941608';
+import { tr } from './locale.js?v=da4c17941608';
+import {mountAssets,artLayer,expireLayers,effects,markers,effectDuration} from './formats.js?v=da4c17941608';
 const key = new URLSearchParams(location.search).get('key');
 const stage = document.querySelector('#stage');
 if(new URLSearchParams(location.search).has('preview'))document.documentElement.classList.add('preview-mode');
@@ -376,7 +376,7 @@ function playCue(layer,fx,ms,age){
   }
 }
 if(inRehearsal)stage.addEventListener('pointerdown',event=>{
-  if(!markers.includes(state?.live.effect.kind))return;
+  // The parent checks the current tool. Its draft can be newer than this debounced frame.
   const box=stage.getBoundingClientRect();
   parent.postMessage({point:{x:(event.clientX-box.left)*100/box.width,y:(event.clientY-box.top)*100/box.height}},location.origin);
 });

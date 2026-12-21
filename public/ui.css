@@ -134,3 +134,6 @@ select.language{width:auto;max-width:145px;padding:5px 8px;height:32px;margin:0;
 #nav::-webkit-scrollbar{height:4px}
 @media(max-width:900px){.sidebar{height:auto;max-height:63px}.sidebar nav{padding-bottom:3px}.preview-card .card-heading{flex-wrap:wrap;height:auto}}
 @media(max-width:640px){.desk>section:last-child{grid-row:1}.live-row button{min-height:36px}.monitors .card-heading{row-gap:7px}.rehearsal .card-heading:has(#reset-image:not([hidden]))>span{display:none}}
+
+/* Chromium otherwise paints white behind transparent frames when the UI and OS themes differ. */
+#proof-frame{color-scheme:light}

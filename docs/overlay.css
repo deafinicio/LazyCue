@@ -175,3 +175,5 @@
 .slate-time{transform-origin:center}
 #slate-layer{position:absolute;inset:0;z-index:1}
 #stage.on-slate #effect-layer{z-index:3}
+
+html.preview-mode{color-scheme:light}

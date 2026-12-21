@@ -74,10 +74,17 @@ try{
   await tab('effects');
   for(const kind of ['arrow','focus']){
     await p.selectOption('#effect-form [name=kind]',kind);
-    await p.frameLocator('#proof-frame').locator('.cue-'+kind).waitFor();
+    // Click before the debounced graphic has been drawn. The UI already
+    // knows which tool owns the point, even if an older draft is still visible.
     const frame=await p.locator('#proof-frame').boundingBox();
     await p.mouse.click(frame.x+frame.width*.3,frame.y+frame.height*.65);
     await p.waitForFunction(()=>Math.abs(+document.querySelector('#effect-form [name=x]').value-30)<=1);
+    await p.frameLocator('#proof-frame').locator('.cue-'+kind).waitFor();
+    const schemes=await p.locator('#proof-frame').evaluate(el=>[
+      getComputedStyle(el).colorScheme,
+      el.contentWindow.getComputedStyle(el.contentDocument.documentElement).colorScheme
+    ]);
+    assert.deepEqual(schemes,['light','light']);
     const taken=p.waitForResponse(r=>r.url().endsWith('/api/action'));
     await p.click('button[form=effect-form]');await taken;
     const live=(await (await p.request.get(base+'/api/state')).json()).state.live;

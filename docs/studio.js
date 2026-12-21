@@ -1,5 +1,5 @@
-import {production} from './desk.js?v=762ad31e7458';
-import {effects,mountAssets,initialPads,artLayer} from './formats.js?v=762ad31e7458';
+import {production} from './desk.js?v=da4c17941608';
+import {effects,mountAssets,initialPads,artLayer} from './formats.js?v=da4c17941608';
 export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redraw,english,fit}){
  const t=(uk,en)=>english?en:uk;
  const labels={'obs.audio':'OBS · Audio',multi:'Multi Action',preset:t('Пресет','Preset'),rode:'RØDE',
