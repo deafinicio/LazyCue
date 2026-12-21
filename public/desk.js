@@ -8,6 +8,9 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
  const q=key=>cfg().inputs.find(x=>x.id===key);
  const camera=i=>q(i.id)?.name||i.name;
  const chan=i=>cfg().channels.find(x=>x.id===i.index)?.name||i.name;
+ const transitionNames=['MIX','DIP','WIPE','DVE'];
+ const audioModes={1:'OFF',2:'ON',4:'AFV'};
+ const corners=['↖','↗','↙','↘'];
  const outputName=mix=>['HP1','HP2','HP3','HP4','MON','REC','BT','USB1','Chat','USB2'][mix];
  const selected=i=>!cfg().channels.find(x=>x.id===i.index)?.hidden;
  const resolve=p=>p?.type==='preset'?presets().find(x=>x.id===p.data.id)||p:p;
@@ -17,7 +20,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    if(item){send('atem',cameraAction(item.id));return true}
  }
  function send(type,data){
-   if((['program','ftb','macro','pip','link','assign','restore'].includes(data.action)||data.action==='record')&&!confirm(t('Виконати команду ','Execute ')+data.action+'?'))return;
+   if((['program','ftb','macro','pip','link','assign','restore','recording','streaming'].includes(data.action)||data.action==='record')&&!confirm(t('Виконати команду ','Execute ')+data.action+'?'))return;
    safe(async()=>{await request('/api/'+type,data);poll()});
  }
  function connect(){
@@ -91,9 +94,16 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
          add('obs.audio','OBS · '+label,action,{inputName:'',...(action==='level'?{ms:1000,value:0}:{})});
        for(const value of [false,true])add('obs.audio',value?'OBS · Mute':'OBS · Unmute','mute',{inputName:'',value});
      }
-     for(const k of ['cut','auto','ftb'])add('atem','ATEM · '+k.toUpperCase(),k);
+     for(const k of ['cut','auto',...(a.ftb!=null?['ftb']:[])])add('atem','ATEM · '+k.toUpperCase(),k);
      for(const i of a.inputs)for(const k of ['preview','program'])add('atem',(k==='preview'?'PVW':'PGM')+' · '+camera(i),k,{input:i.id});
-     for(const k of ['usk','dsk'])for(const value of [true,false])add('atem',k.toUpperCase()+(value?' ON':' OFF'),k,{value});
+     for(const style of a.styles||[])add('atem','ATEM · '+transitionNames[style],'transition',{style,rate:a.rates[style]});
+     if(a.tbar!=null)add('atem','ATEM · T-Bar','tbar',{value:a.tbar});
+     if(a.pip)for(const i of a.inputs)corners.forEach((arrow,corner)=>add('atem','PiP '+arrow+' · '+camera(i),'pip',{input:i.id,corner}));
+     for(const m of a.macros||[])add('atem','Macro · '+m.name,'macro',{value:m.id});
+     if(a.stillCount)add('atem','ATEM · MP1','still',{value:0});
+     for(const x of a.audio||[])for(const value of x.options)
+       add('atem',x.name+' · '+x.source+' · '+audioModes[value],'audio',{input:x.index,source:x.source,value});
+     for(const k of ['usk','dsk','recording','streaming'].filter(k=>a[k]!=null))for(const value of [true,false])add('atem',k.toUpperCase()+(value?' ON':' OFF'),k,{value});
      for(const i of r.strips){
        const target={input:i.index,source:i.source};
        for(const k of ['mute','cue'])for(const value of [true,false])add('rode',chan(i)+' · '+k+(value?' ON':' OFF'),k,{...target,value});
@@ -180,6 +190,13 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
  function build(o,options,caption){
    const root=$('#pad-extra');
    const extra=(a,i)=>{
+     if(a.type==='atem'){
+       const field={transition:['Frames','rate',1,250],tbar:['T-Bar','value',0,10000],still:['MP1','value',1,hw.atem.stillCount||64]}[a.data.action];
+       if(field){
+         const [label,key,min,max]=field;
+         return `<label>${label}<input type="number" required min="${min}" max="${max}" data-atem="${i}" value="${+a.data[key]+(a.data.action==='still'?1:0)}"></label>`;
+       }
+     }
      const name=a.type==='obs.audio'?`<label>OBS<input required maxlength="200" data-obs="${i}" placeholder="${t('Джерело','Input name')}" value="${esc(a.data.inputName)}"></label>`:'';
      if(a.type==='rode'&&a.data.action==='restore')return '<small>'+esc(outputName(a.data.mix)+' · '+a.data.channels.map(x=>x.source+' '+Math.round(x.value*100)+'%'+(x.mute?' M':'')).join(', '))+'</small>';
      return name+(['obs.audio','rode'].includes(a.type)&&a.data.action==='level'?`<label>%<input data-val="${i}" type="number" min="0" max="100" value="${Math.round(a.data.value*100)}"></label> <label>ms<input data-ms="${i}" type="number" min="0" max="30000" value="${a.data.ms}"></label>`:'');
@@ -201,6 +218,10 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
        <div class="studio-tools"><select id="cue-action">${choices(choicesList.map((a,i)=>[i,caption(a)||a.type]),0)}</select>${btn('cue-add','＋ '+t('Крок','Step'))}</div>`;
      estimate();
      root.oninput=e=>{const d=e.target.dataset;
+       if(d.atem!=null){
+         const action=steps[d.atem].data;
+         action[action.action==='transition'?'rate':'value']=+e.target.value-(action.action==='still'?1:0);
+       }
        if(d.obs!=null)steps[d.obs].data.inputName=e.target.value.trim();
        if(d.ms!=null)steps[d.ms].data.ms=+e.target.value;if(d.val!=null)steps[d.val].data.value=+e.target.value/100;estimate()};
      root.onclick=e=>{
@@ -218,7 +239,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    }
    draw();return ()=>o.type==='multi'?{steps}:steps[0].data;
  }
- const danger=p=>p.type==='multi'&&p.data.steps.some(x=>['scene.take','live.clear'].includes(x.type)||['ftb','program','record','macro','pip','restore'].includes(x.data.action))||['ftb','record','macro','pip','restore'].includes(p.data.action);
+ const danger=p=>p.type==='multi'&&p.data.steps.some(x=>['scene.take','live.clear'].includes(x.type)||['ftb','program','record','macro','pip','restore','recording','streaming','tbar'].includes(x.data.action))||['ftb','record','macro','pip','restore','recording','streaming','tbar'].includes(p.data.action);
  function drag(editing){
    const grid=$('#pad-grid');let start,suppress=false;
    const clear=()=>{grid.querySelectorAll('.target,.moving').forEach(b=>b.classList.remove('target','moving'));start=null};
@@ -249,12 +270,15 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    const cams=a.inputs.map(i=>[i.id,camera(i)]);
    const bus=(action,name)=>`<div class="bus bus-${action}"><small>${name}</small>${a.inputs.map(i=>`<button data-bus="${action}" data-input="${i.id}" title="${esc(q(i.id)?.key||'')}">${esc(camera(i))}</button>`).join('')}</div>`;
    return bus('program','PGM')+bus('preview','PVW')+`<div class="bus transitions">${['cut','auto'].map(k=>`<button data-bus="${k}" title="${esc(q(k)?.key||'')}">${esc(q(k)?.name||k.toUpperCase())}</button>`).join('')}</div>
-    <details><summary>FX · PiP · KEY</summary>
-    <div class="bus"><select id="trans">${choices(['MIX','DIP','WIPE','DVE'].map((x,i)=>[i,x]),a.style||0)}</select><input type="number" id="rate" value="${a.rates?.[a.style]||25}" min="1" max="250"><button data-bus="transition">✓</button></div>
-    <div class="bus"><select id="pin-cam">${choices(cams,a.preview)}</select><select id="corner">${choices(['↖','↗','↙','↘'].map((x,i)=>[i,x]),3)}</select><button data-bus="pip">PiP</button></div>
-    <div class="bus">${['usk','dsk','ftb'].map(k=>`<button data-bus="${k}">${k.toUpperCase()}</button>`).join('')}</div>
-    <div class="bus"><input type="number" id="slot" min="1" max="100" value="1"><button data-bus="still">MP1</button><button data-bus="macro">Macro</button></div>
-    ${a.audio?.length?`<div class="bus"><select id="fairlight">${choices(a.audio.map((x,i)=>[i,x.name+' · '+x.source]),0)}</select><select id="af">${choices([[1,'OFF'],[2,'ON'],[4,'AFV']],1)}</select><button data-bus="audio">✓</button></div>`:''}</details>`;
+    ${a.tbar!=null?`<div class="bus"><small>T-Bar</small><input id="tbar" aria-label="T-Bar" type="range" min="0" max="10000" value="${a.tbar}"><output id="tbar-value"></output></div>`:''}
+    <output id="atem-feedback"></output>
+    <details><summary>FX · PiP · KEY · REC</summary>
+    ${a.styles?.length?`<div class="bus"><select id="trans">${choices(a.styles.map(i=>[i,transitionNames[i]]),a.style)}</select><input type="number" id="rate" value="${a.rates[a.style]||25}" min="1" max="250"><button data-bus="transition">✓</button></div>`:''}
+    ${a.pip?`<div class="bus"><select id="pin-cam">${choices(cams,a.preview)}</select><select id="corner">${choices(corners.map((x,i)=>[i,x]),3)}</select><button data-bus="pip">PiP</button></div>`:''}
+    <div class="bus">${['usk','dsk','ftb','recording','streaming'].filter(k=>a[k]!=null).map(k=>`<button data-bus="${k}">${k.toUpperCase()}</button>`).join('')}</div>
+    ${a.stillCount?`<div class="bus"><input type="number" id="slot" min="1" max="${a.stillCount}" value="1"><button data-bus="still">MP1</button></div>`:''}
+    ${a.macros?.length?`<div class="bus"><select id="macro-id">${choices(a.macros.map(m=>[m.id,m.name]))}</select><button data-bus="macro">Macro</button></div>`:''}
+    ${a.audio?.length?`<div class="bus"><select id="fairlight">${choices(a.audio.map((x,i)=>[i,x.name+' · '+x.source]),0)}</select><output id="af-current"></output><select id="af"></select><button data-bus="audio">✓</button></div>`:''}</details>`;
  }
  function mixer(r){
    const midi=r.mode==='midi';
@@ -288,7 +312,9 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    if(bus){
      const data={action:bus,input:i};
      if(['usk','dsk'].includes(bus))data.value=!a[bus];
-     if(['still','macro'].includes(bus))data.value=+$('#slot').value-1;
+     if(bus==='still')data.value=+$('#slot').value-1;
+     if(bus==='macro')data.value=+$('#macro-id').value;
+     if(['recording','streaming'].includes(bus))data.value=e.target.dataset.start==='1';
      if(bus==='pip')Object.assign(data,{input:+$('#pin-cam').value,corner:+$('#corner').value});
      if(bus==='transition')Object.assign(data,{style:+$('#trans').value,rate:+$('#rate').value});
      if(bus==='audio'){const x=a.audio[$('#fairlight').value];Object.assign(data,{input:x.index,source:x.source,value:+$('#af').value})}
@@ -328,16 +354,44 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    seq.firstElementChild.textContent=[s.label,s.step?s.step+'/'+s.total:'',s.error].filter(Boolean).join(' · ');
    $('#cue-stop').textContent=s.running?'■ Stop':'×';
    const showA=a.status==='ready'&&(remote||localStorage.qa!=='0'),showR=r.status==='ready'&&(remote||localStorage.qr!=='0');
-   const sig=JSON.stringify([showA,showR,cfg(),a.inputs,a.audio?.map(x=>x.source),r.mode,r.mix,r.locked,r.assignments,r.strips.map(x=>[x.name,x.writable,x.source,x.linked,x.canLink])]);
+   const sig=JSON.stringify([showA,showR,cfg(),a.inputs,a.styles,a.pip,a.macros,a.stillCount,[a.ftb,a.usk,a.dsk,a.recording,a.streaming,a.tbar].map(x=>x!=null),a.audio?.map(x=>[x.source,x.index,x.name,x.options]),r.mode,r.mix,r.locked,r.assignments,r.strips.map(x=>[x.name,x.writable,x.source,x.linked,x.canLink])]);
    if(sig!==signature){
      signature=sig;root.innerHTML=(showA?'<article><b>ATEM</b>'+switcher(a)+'</article>':'')+(showR?'<article><b>RØDE · '+(r.locked?'🔒 ':'')+esc(r.mode==='midi'?'MIDI':'Custom · '+outputName(r.mix))+'</b>'+mixer(r)+'</article>':'');
      root.hidden=!showA&&!showR;root.classList.toggle('dual',showA&&showR);
+     if($('#fairlight')){
+       const select=$('#fairlight');
+       select.onchange=()=>{
+         const x=hw.atem.audio[select.value];
+         $('#af').innerHTML=choices(x.options.map(i=>[i,audioModes[i]]),x.mode);
+       };
+       select.onchange();
+     }
      if($('#trans'))$('#trans').onchange=e=>$('#rate').value=hw.atem.rates[+e.target.value]||25;
    }
    for(const b of root.querySelectorAll('[data-bus]')){
      const k=b.dataset.bus;
+     if(k==='recording'||k==='streaming'){
+       const rec=k==='recording',idle=a[k]===(rec?0:1),live=a[k]===(rec?1:4);
+       b.disabled=!(idle||live||!rec&&a[k]===2);
+       b.classList.toggle('lit',live);
+       b.dataset.start=idle?'1':'0';
+       b.textContent=(idle?'▶ ':b.disabled?'… ':'■ ')+(rec?'REC':'STREAM');
+       continue;
+     }
+     b.classList.toggle('tally',!!a.tally?.[k]?.includes(+b.dataset.input));
      b.classList.toggle('lit',b.dataset.input!=null?a[k]===+b.dataset.input:a[k]===true);
    }
+   if($('#tbar')&&dragging!==$('#tbar')){
+     $('#tbar').value=a.tbar;$('#tbar-value').textContent=Math.round(a.tbar/100)+'%';
+   }
+   if($('#atem-feedback'))$('#atem-feedback').textContent=[
+     a.model,a.rates?.[a.style]&&transitionNames[a.style]+' '+a.rates[a.style]+'f',
+     a.transitioning?'↔':'',a.macro!=null?'Macro '+(a.macro+1):'',
+     a.recording===1?'● REC':'',a.streaming===4?'● LIVE':a.streaming===2?'… STREAM':'',
+     a.recordError!=null&&a.recordError!==2?t('Перевірте диск','Check disk')+' ('+a.recordError+')':'',
+     a.streamError?'Stream ⚠ '+a.streamError:''
+   ].filter(Boolean).join(' · ');
+   if($('#af-current'))$('#af-current').textContent=audioModes[a.audio[$('#fairlight').value].mode]||'—';
    for(const el of root.querySelectorAll('[data-fader]')){
      const fader=strip(+el.dataset.fader)?.fader;
      el.textContent='Main '+(Number.isFinite(fader)?Math.round(fader*100)+'%':'—');
@@ -354,7 +408,19 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    }
    for(const b of document.querySelectorAll('[data-pad]')){
      const p=pads()[b.dataset.pad];
-     if(p?.type==='atem')b.classList.toggle('active',!!p.data.input&&a[p.data.action]===p.data.input);
+     if(p?.type==='atem'){
+       const {action,input,value,source}=p.data;
+       const lit=['program','preview'].includes(action)?a[action]===input:
+         action==='audio'?a.audio?.some(x=>x.index===input&&x.source===source&&x.mode===value):
+         action==='macro'?a.macro===value:action==='transition'?a.style===p.data.style&&a.rates?.[a.style]===p.data.rate:
+         action==='recording'?a.recording===(value?1:0):action==='streaming'?a.streaming===(value?4:1):
+         action==='ftb'?a.ftb:typeof value==='boolean'&&a[action]===value;
+       b.classList.toggle('active',a.status==='ready'&&!!lit);
+     }
+     if(p?.type==='rode'){
+       const x=strip(p.data.input),key={mute:'muted',cue:'cued',sendMute:'sendMuted'}[p.data.action];
+       b.classList.toggle('active',!!(key&&x&&x.source===p.data.source&&x[key]===p.data.value&&(key!=='sendMuted'||r.mix===p.data.mix)));
+     }
      if(p?.type==='multi')b.classList.toggle('active',s.running&&s.label===p.label);
    }
  }
@@ -418,11 +484,18 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
      const active=pending.has(id);pending.set(id,data);
      if(active)return;
      try{
-       do{const value=pending.get(id);pending.set(id,null);await request('/api/rode',value)}while(pending.get(id)&&root.isConnected);
+       do{const value=pending.get(id);pending.set(id,null);await request(id==='tbar'?'/api/atem':'/api/rode',value)}while(pending.get(id)&&root.isConnected);
      }finally{pending.delete(id)}
    }
    const move=(e,commit)=>{
      const f=e.target,id=f.dataset.level;
+     if(f.id==='tbar'){
+       dragging=commit?false:f;
+       $('#tbar-value').textContent=Math.round(+f.value/100)+'%';
+       if(!commit&&Date.now()-last<70)return;
+       last=Date.now();
+       return safe(()=>flush('tbar',{action:'tbar',value:+f.value}));
+     }
      if(!id)return;
      dragging=commit?false:f;f.nextElementSibling.textContent=f.value+'%';
      if(!commit&&Date.now()-last<90)return;
