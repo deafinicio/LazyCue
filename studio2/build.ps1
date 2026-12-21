@@ -1,0 +1,23 @@
+$ErrorActionPreference = 'Stop'
+$version = '44.13.3'
+$archive = "electron-v$version-win32-x64.zip"
+$release = "https://github.com/electron/electron/releases/download/v$version"
+Invoke-WebRequest "$release/SHASUMS256.txt" -OutFile sums.txt
+Invoke-WebRequest "$release/$archive" -OutFile $archive
+$hash = (Get-FileHash $archive -Algorithm SHA256).Hash
+if (!(Select-String -Path sums.txt -Pattern ("^" + $hash + "\s+\*?" + [regex]::Escape($archive) + "$"))) {throw 'Electron checksum mismatch'}
+Expand-Archive $archive -DestinationPath bundle -Force
+Rename-Item bundle/electron.exe LazyCue.exe
+Remove-Item bundle/resources/default_app.asar
+$dest = 'bundle/resources/app'
+New-Item -Type Directory $dest | Out-Null
+Copy-Item server.mjs,lib,public,package.json,package-lock.json,LICENSE,studio2 -Destination $dest -Recurse
+Copy-Item windows/lazycue.ico "$dest/studio2/"
+npm ci --prefix $dest --omit=dev --ignore-scripts
+if ($LASTEXITCODE) {throw 'App dependencies missing'}
+$manifest = Get-Content "$dest/package.json" -Raw | ConvertFrom-Json
+$manifest | Add-Member -NotePropertyName main -NotePropertyValue 'studio2/main.mjs'
+$manifest | Add-Member -NotePropertyName productName -NotePropertyValue 'LazyCue Studio 2'
+$manifest.name = 'lazycue-studio-2'
+$manifest.version = '2.0.0-alpha.1'
+$manifest | ConvertTo-Json -Depth 8 | Set-Content "$dest/package.json" -Encoding utf8NoBOM

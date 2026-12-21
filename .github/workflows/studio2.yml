@@ -21,3 +21,19 @@ jobs:
         run: |
           npm ci --ignore-scripts
           node --test test/desktop.test.mjs
+      - name: Assemble the desktop runtime
+        run: ./studio2/build.ps1
+      - name: Exercise the actual desktop and DirectShow device
+        run: ./studio2/test.ps1
+      - name: Package the installer
+        run: |
+          $compiler = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { choco install innosetup --yes --no-progress }
+          & $compiler /Qp studio2/setup.iss
+          if ($LASTEXITCODE) { throw 'Packaging failed' }
+          Get-FileHash dist/*.exe | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LazyCue-Studio-2.0.0-alpha.1-x64
+          path: dist/*.exe
+          if-no-files-found: error

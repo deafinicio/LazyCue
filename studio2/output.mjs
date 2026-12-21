@@ -1,0 +1,54 @@
+import path from 'node:path';
+import {spawn} from 'node:child_process';
+
+export class VideoOutput{
+  constructor(bin,notify,frames){
+    this.bin=bin;
+    this.notify=notify;
+    this.frames=frames;
+    this.sent=0;
+    this.last=0;
+    this.timer=setInterval(()=>this.tick(),1000/30);
+  }
+  paint(image){
+    const {width,height}=image.getSize();
+    if(!width||!height)return;
+    this.image=width===1280&&height===720?image:image.resize({width:1280,height:720});
+    this.bitmap=null;
+    if(Date.now()-this.last>=100){
+      this.last=Date.now();
+      this.frames.program=this.image.resize({width:640,quality:'good'}).toJPEG(80);
+    }
+  }
+  get active(){return !!this.child}
+  camera(on){
+    if(!on){
+      const child=this.child;
+      this.child=null;
+      child?.stdin.end();
+      if(child)setTimeout(()=>{if(child.exitCode===null)child.kill()},1200).unref();
+    }else if(!this.child){
+      const child=spawn(path.join(this.bin,'camera','Sender.exe'),[],{
+        windowsHide:true,stdio:['pipe','ignore','ignore']});
+      this.child=child;
+      const failed=()=>{
+        if(this.child!==child)return;
+        this.child=null;
+        child.kill();
+        this.notify({camera:false,error:'Sender.exe'});
+      };
+      child.on('error',failed);
+      child.on('exit',failed);
+      child.stdin.on('error',failed);
+    }
+    return {camera:this.active};
+  }
+  tick(){
+    if(!this.child||!this.image||this.child.stdin.writableNeedDrain)return;
+    this.bitmap??=this.image.toBitmap();
+    if(this.bitmap.length!==1280*720*4)return;
+    this.child.stdin.write(this.bitmap);
+    this.sent++;
+  }
+  close(){clearInterval(this.timer);this.camera(false)}
+}

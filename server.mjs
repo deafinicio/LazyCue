@@ -24,7 +24,7 @@ const equal = (a, b) => {
 };
 import {mediaLibrary,sendMovie} from './lib/library.mjs';
 const mime = { '.mp4':'video/mp4', '.webm':'video/webm','.woff2':'font/woff2','.json':'application/json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
-export function createOverlayServer({ easy=false, dataDir = path.join(root, 'data'), port = Number(process.env.PORT || 3000), host = '0.0.0.0' } = {}) {
+export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = path.join(root, 'data'), port = Number(process.env.PORT || 3000), host = '0.0.0.0' } = {}) {
   fs.mkdirSync(path.join(dataDir, 'assets'), { recursive: true });
   const log=diagnostics(dataDir);
   const secretsPath = path.join(dataDir, 'secrets.json'), statePath = path.join(dataDir, 'state.json');
@@ -83,6 +83,11 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   const frames=new Map();
   obs.onDisconnect = () => frames.clear();
   async function snapshot(source,width){
+    if(desktopFrames&&['@program','@preview'].includes(source)){
+      const key=source.slice(1),image=desktopFrames[key];
+      if(!image)throw new InputError('Studio 2 · waiting');
+      return {name:'LazyCue '+key,imageData:'data:image/jpeg;base64,'+image.toString('base64')};
+    }
     const key=JSON.stringify([source,width]);
     const cached = frames.get(key);
     if (cached?.until > Date.now()) return cached.promise;
@@ -298,7 +303,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; media-src 'self' https: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; media-src 'self' https: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
     try {
       const rawHost = req.headers.host || '';
       const hostname = new URL(`http://${rawHost}`).hostname;
