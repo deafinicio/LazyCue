@@ -107,3 +107,24 @@ export function mountAssets(board,layers){
   }).catch(()=>node.textContent='⚠ Lottie');
  }
 }
+
+// Planned time on the server's cue clock. Commands are sent at the indicated
+// offset. Device latency is unknown, as is a wait for an external countdown.
+export function cuePlan(actions,live,now=Date.now()){
+  let elapsed=0,end=live?.visible&&(live.clip||live.countdown)?Math.max(0,live.endsAt-now+(live.after?.duration||0)):null;
+  const timeline=actions.map(({type,data={},label})=>{
+    const offset=elapsed;
+    let ms=0;
+    if(type==='delay'||(['rode','obs.audio'].includes(type)&&data.action==='level'))ms=data.ms||0;
+    if(type==='slate.set')end=data.countdown&&data.visible&&elapsed!=null?elapsed+(data.seconds??300)*1000+(data.after?.duration||0):null;
+    if(type==='clip.take')end=elapsed==null?null:elapsed+data.duration;
+    if(['slate.hide','live.clear','scene.take'].includes(type))end=null;
+    if(type==='wait.slate'){
+      ms=end==null||elapsed==null?null:Math.max(0,end-elapsed);
+      end=null;
+    }
+    elapsed=ms==null||elapsed==null?null:elapsed+ms;
+    return {type,label:typeof label==='string'?label.slice(0,80):'',offset,ms,status:'pending'};
+  });
+  return {timeline,estimateMs:elapsed};
+}

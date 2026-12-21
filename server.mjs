@@ -1,4 +1,5 @@
 import {DeviceLink,preferences,diagnostics} from './lib/connections.mjs';
+import {playAudio} from './lib/obs-audio.mjs';
 import {Sequence} from './lib/sequence.mjs';
 import {nearby} from './lib/lan.mjs';
 import http from 'node:http';
@@ -102,6 +103,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   }
   const sequence=new Sequence(()=>state,execute);
   async function execute(action,signal){
+    if(action?.type==='obs.audio')return playAudio(obs,action.data,signal);
     if(action?.type==='atem')return atem.run(action.data);
     if(action?.type==='rode')return mixer.run(action.data,signal);
     dispatch(action);
@@ -110,7 +112,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
     const pad=action?.type==='deck.fire'&&Number.isInteger(action.data?.index)&&state.pads?.[action.data.index];
     if(pad?.type==='multi')return sequence.start(pad);
     if(['live.clear','project.load','project.new','project.copy'].includes(pad?.type||action?.type))sequence.cancel();
-    if(pad&&['atem','rode'].includes(pad.type))return execute(pad);
+    if(pad&&['obs.audio','atem','rode'].includes(pad.type))return execute(pad);
     dispatch(action);
   }
   async function trigger(index){
@@ -288,7 +290,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           await runAction(action); return json(res, 200, payload('control'));
         }
         if(route==='/api/desk'&&req.method==='GET'){
-          return json(res,200,{atem:atem.read(),rode:mixer.read(),obs:obs.connected,obsError:obs.error,sequence:sequence.status});
+          return json(res,200,{atem:atem.read(),rode:mixer.read(),obs:obs.connected,obsError:obs.error,now:Date.now(),sequence:sequence.status});
         }
         if(route==='/api/sequence/stop'&&req.method==='POST'){
           sequence.cancel();return json(res,200,{ok:true});

@@ -277,3 +277,30 @@ body.remote #remote-full{display:block!important;position:fixed;bottom:5px;right
 body[data-workspace=quick]:not(.solo) .toast{top:5px;bottom:auto;padding:8px 14px}
 #hardware.offline{pointer-events:none}
 .desk-dialog .dialog-error{color:#ff8d91;white-space:normal}
+
+/* Operator preferences never change overlay geometry. */
+.sending #nav [data-tab=monitor]{color:#ff8888}
+body[data-workspace=quick][data-panels=hidden] .monitors,
+body[data-panels=hidden] main>.studio-tools>:is(label,#expand-out,#expand-proof){display:none}
+body.hardwareStack #hardware.dual{grid-template-columns:minmax(0,1fr)}
+@media(min-width:930px){
+ body.hardwareLeft:not(.solo)[data-workspace=quick] .desk{grid-template-columns:minmax(0,1fr) var(--deck-split)}
+ body.hardwareLeft:not(.solo)[data-workspace=quick] .desk>section:last-child{order:-1}
+ body:not(.solo)[data-workspace=quick][data-panels=hidden] .desk:has(#hardware[hidden]){grid-template-columns:minmax(0,1fr)}
+ body:not(.solo)[data-workspace=quick][data-panels=hidden] .desk:has(#hardware[hidden])>section:last-child{display:none}
+}
+#running:not([hidden]),.cue-step{flex-wrap:wrap}
+#running details{flex-basis:100%;font-size:12px}
+#running ol{max-height:150px;overflow:auto}
+#running li{padding:3px;overflow-wrap:anywhere}
+#running .running,#cue-estimate{color:var(--accent)}
+#running .failed{color:#fb8794}
+#running .skipped{opacity:.65}
+#running summary{cursor:pointer}
+#running time,.cue-step time{font:12px monospace;color:var(--muted)}
+.cue-step b{min-width:85px;overflow-wrap:anywhere}
+.cue-step label:has([data-obs]),.cue-step [data-obs]{width:min(175px,100%)}
+body.remote #pad-grid button{overflow-wrap:anywhere;min-width:0;touch-action:manipulation}
+body.remote #hardware :is(button,select){min-height:42px}
+body.remote .desk>section{min-width:0}
+body.remote main{padding-bottom:44px}

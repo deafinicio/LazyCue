@@ -1,5 +1,7 @@
+import {cuePlan} from './formats.js';
 // Shared project bindings, independent viewport preferences.
 export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHost,pads,remote,expand}){
+ const seconds=ms=>ms==null?'—':+(ms/1000).toFixed(2)+t(' с',' s');
  const cfg=()=>read().state?.desk||{inputs:[],channels:[]};
  const presets=()=>read().state.presets||[];
  let hw={atem:{inputs:[]},rode:{strips:[]},sequence:{}},timer,generation=0,signature='',dragging=false;
@@ -83,6 +85,11 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    const items=[];
    function add(type,label,action,data={}){items.push({type,label,data:{action,...data}})}
    if(!read().meta.demo){
+     if(hw.obs){
+       for(const [action,label] of [['restart',t('Музика · від початку','Music · restart')],['stop',t('Музика · стоп','Music · stop')],['level','Fade']])
+         add('obs.audio','OBS · '+label,action,{inputName:'',...(action==='level'?{ms:1000,value:0}:{})});
+       for(const value of [false,true])add('obs.audio',value?'OBS · Mute':'OBS · Unmute','mute',{inputName:'',value});
+     }
      for(const k of ['cut','auto','ftb'])add('atem','ATEM · '+k.toUpperCase(),k);
      for(const i of a.inputs)for(const k of ['preview','program'])add('atem',(k==='preview'?'PVW':'PGM')+' · '+camera(i),k,{input:i.id});
      for(const k of ['usk','dsk'])for(const value of [true,false])add('atem',k.toUpperCase()+(value?' ON':' OFF'),k,{value});
@@ -170,22 +177,38 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
  }
  function build(o,options,caption){
    const root=$('#pad-extra');
-   const fade=(a,i)=>a.type==='rode'&&a.data.action==='level'?`<label>%<input data-val="${i}" type="number" min="0" max="100" value="${Math.round(a.data.value*100)}"></label> <label>ms<input data-ms="${i}" type="number" min="0" max="30000" value="${a.data.ms}"></label>`:'';
+   const extra=(a,i)=>{
+     const name=a.type==='obs.audio'?`<label>OBS<input required maxlength="200" data-obs="${i}" placeholder="${t('Джерело','Input name')}" value="${esc(a.data.inputName)}"></label>`:'';
+     return name+(['obs.audio','rode'].includes(a.type)&&a.data.action==='level'?`<label>%<input data-val="${i}" type="number" min="0" max="100" value="${Math.round(a.data.value*100)}"></label> <label>ms<input data-ms="${i}" type="number" min="0" max="30000" value="${a.data.ms}"></label>`:'');
+   };
    const include=a=>!['multi','delay','wait.slate'].includes(a.type);
    const steps=structuredClone(o.type==='multi'?o.data.steps:[o]);
    const choicesList=[{type:'delay',data:{ms:1000},label:t('Пауза','Delay')},{type:'wait.slate',data:{},label:t('Дочекатися відліку й ролика','Wait for countdown and opener')},
     ...pads().filter(include),...options.slice(1).filter(include)];
+   function estimate(){
+     if(o.type!=='multi')return;
+     const plan=cuePlan(steps.map(resolve));
+     $('#cue-estimate').textContent=t('Орієнтовний час','Estimated time')+' · '+seconds(plan.estimateMs);
+     root.querySelectorAll('time').forEach((el,i)=>el.textContent='+'+seconds(plan.timeline[i].offset));
+   }
    function draw(){
-     root.innerHTML=o.type!=='multi'?fade(o,0):`<ol>${steps.map((a,i)=>`<li><div class="cue-step"><b>${esc(a.label||caption(a)||a.type)}</b>
-       ${a.type==='delay'?`<label>ms<input type="number" min="50" max="3600000" data-ms="${i}" value="${a.data.ms}"></label>`:fade(a,i)}
+     root.innerHTML=o.type!=='multi'?extra(steps[0],0):`<output id="cue-estimate"></output><ol>${steps.map((a,i)=>`<li><div class="cue-step"><time></time><b>${esc(a.label||caption(a)||a.type)}</b>
+       ${a.type==='delay'?`<label>ms<input type="number" min="50" max="3600000" data-ms="${i}" value="${a.data.ms}"></label>`:extra(a,i)}
        <button data-move="-1" data-i="${i}">↑</button><button data-move="1" data-i="${i}">↓</button><button data-move="0" data-i="${i}">×</button></div></li>`).join('')}</ol>
        <div class="studio-tools"><select id="cue-action">${choices(choicesList.map((a,i)=>[i,caption(a)||a.type]),0)}</select>${btn('cue-add','＋ '+t('Крок','Step'))}</div>`;
-     root.oninput=e=>{const d=e.target.dataset;if(d.ms!=null)steps[d.ms].data.ms=+e.target.value;if(d.val!=null)steps[d.val].data.value=+e.target.value/100};
+     estimate();
+     root.oninput=e=>{const d=e.target.dataset;
+       if(d.obs!=null)steps[d.obs].data.inputName=e.target.value.trim();
+       if(d.ms!=null)steps[d.ms].data.ms=+e.target.value;if(d.val!=null)steps[d.val].data.value=+e.target.value/100;estimate()};
      root.onclick=e=>{
        const d=e.target.dataset,i=+d.i,j=i+Number(d.move);
        if(e.target.id==='cue-add'&&steps.length<32){
          const a=choicesList[$('#cue-action').value];
+         const cue=resolve(a);
+         const wait=cue.type==='clip.take'||(cue.type==='slate.set'&&cue.data.countdown);
+         if(wait&&steps.length===31)return toast('Multi Action · 32',true);
          steps.push(structuredClone({type:a.type,data:a.data,label:caption(a)}));
+         if(wait)steps.push(structuredClone(choicesList[1]));
        }else if(j>=0&&j<steps.length){const [a]=steps.splice(i,1);if(i!==j)steps.splice(j,0,a)}
        else return;draw();
      };
@@ -269,10 +292,19 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    if(!root)return;
    for(const b of root.querySelectorAll('[data-bus]'))b.disabled=a.status!=='ready';
    const seq=$('#running');
-   seq.hidden=!s.running&&!s.error;
+   seq.hidden=!s.timeline&&!s.running&&!s.error;
+   const row=s.timeline?.[s.step-1];
+   if(row){
+     const current=row.label||row.type;
+     const remain=s.running&&row.ms?seconds(Math.max(0,row.startedAt+row.ms-hw.now)):'';
+     seq.firstElementChild.textContent=[s.label,s.step+'/'+s.total,current,remain,s.error||(s.running?'▶':'✓')].filter(Boolean).join(' · ');
+     const details=seq.querySelector('details');
+     details.querySelector('summary').textContent='Timeline · ≈ '+seconds(s.estimateMs);
+     details.querySelector('ol').innerHTML=s.timeline.map(x=>`<li class="${x.status}"><time>+${seconds(x.offset)}</time> ${({running:'▶',pending:'○',done:'✓',cancelled:'■',failed:'!',skipped:'—'})[x.status]} ${esc(x.label||x.type)} ${esc(x.error||'')}</li>`).join('');
+   }else
    seq.firstElementChild.textContent=[s.label,s.step?s.step+'/'+s.total:'',s.error].filter(Boolean).join(' · ');
    $('#cue-stop').textContent=s.running?'■ Stop':'×';
-   const showA=a.status==='ready'&&localStorage.qa!=='0',showR=r.status==='ready'&&localStorage.qr!=='0';
+   const showA=a.status==='ready'&&(remote||localStorage.qa!=='0'),showR=r.status==='ready'&&(remote||localStorage.qr!=='0');
    const sig=JSON.stringify([showA,showR,cfg(),a.inputs,a.audio?.map(x=>x.source),r.mode,r.mix,r.locked,r.strips.map(x=>[x.name,x.writable,x.source])]);
    if(sig!==signature){
      signature=sig;root.innerHTML=(showA?'<article><b>ATEM</b>'+switcher(a)+'</article>':'')+(showR?'<article><b>RØDE · '+(r.locked?'🔒 ':'')+esc(r.mode==='midi'?'MIDI':['HP1','HP2','HP3','HP4','MON','REC','BT','USB1','Chat','USB2'][r.mix])+'</b>'+mixer(r)+'</article>':'');
@@ -328,7 +360,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    const panel=$('.desk>section:last-child');
    panel.insertAdjacentHTML('afterbegin','<div id="hardware" hidden></div>');
    const root=$('#hardware');
-   $('#pad-grid').before(Object.assign(document.createElement('div'),{id:'running',hidden:true,innerHTML:'<span></span>'+btn('cue-stop','■ Stop')}));
+   $('#pad-grid').before(Object.assign(document.createElement('div'),{id:'running',hidden:true,innerHTML:'<span></span>'+btn('cue-stop','■ Stop')+'<details><summary></summary><ol></ol></details>'}));
    $('#cue-stop').onclick=()=>safe(async()=>{await request('/api/sequence/stop',{});poll()});
    drag(editing);
    const size=$('#pad-size');size.value=localStorage.padSize||'M';
@@ -337,6 +369,17 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
    for(const [id,key] of [['toggle-a','qa'],['toggle-r','qr']]){
      const b=$('#'+id);b.classList.toggle('primary',localStorage[key]!=='0');
      b.onclick=()=>{localStorage[key]=localStorage[key]==='0'?'1':'0';b.classList.toggle('primary',localStorage[key]!=='0');paint()};
+   }
+   for(const [id,key,title] of [['desk-place','hardwareLeft',t('Пульт ліворуч','Hardware on left')],['desk-stack','hardwareStack',t('Панелі одна під одною','Stack hardware panels')]]){
+     const button=$('#'+id);
+     const update=()=>{
+       const on=localStorage[key]==='1';
+       document.body.classList.toggle(key,on);
+       button.setAttribute('aria-pressed',String(on));
+       button.classList.toggle('primary',on);
+     };
+     button.title=title;button.setAttribute('aria-label',title);update();
+     button.onclick=()=>{localStorage[key]=localStorage[key]==='1'?'0':'1';update()};
    }
    const split=$('#deck-split');
    split.value=+localStorage.deckSplit||58;

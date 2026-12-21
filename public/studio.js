@@ -2,7 +2,7 @@ import {production} from './desk.js';
 import {effects,mountAssets,initialPads,artLayer} from './formats.js';
 export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redraw,english,fit}){
  const t=(uk,en)=>english?en:uk;
- const labels={multi:'Multi Action',preset:t('Пресет','Preset'),rode:'RØDE',
+ const labels={'obs.audio':'OBS · Audio',multi:'Multi Action',preset:t('Пресет','Preset'),rode:'RØDE',
  'clip.take':t('Ролик','Clip'),
  'atem':'ATEM','image.hide':t('Зняти зображення','Hide image'),'timer.reset':t('Скинути таймер','Reset timer'),
  'poll.select':t('Обрати голосування','Select poll'),'poll.open':t('Відкрити голосування','Open voting'),'poll.close':t('Закрити голосування','Close voting'),'poll.reveal':t('Результати','Results'),
@@ -22,11 +22,10 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
  const bar=document.createElement('div');
  bar.className='studio-tools';
  $('.page-heading').after(bar);
- bar.innerHTML=btn('pin-pad','＋ Quick Control')+btn('expand-proof','⛶ '+t('Репетиція','Preview'))+btn('expand-out','⛶ Program')+btn('desk-mode','◫ '+t('Панелі','Panels'))+btn('studio-monitor','◉ OBS');
+ bar.innerHTML=btn('pin-pad','＋ Quick Control')+btn('expand-proof','⛶ '+t('Репетиція','Preview'))+btn('expand-out','⛶ Program')+btn('desk-mode','◫ '+t('Панелі','Panels'));
  function expand(el){if(document.fullscreenElement)document.exitFullscreen();else safe(()=>el.requestFullscreen())}
  $('#expand-proof').onclick=()=>expand($('.rehearsal'));
  $('#expand-out').onclick=()=>expand($('.program'));
- $('#studio-monitor').onclick=()=>nav('monitor');
  const modes=['both','preview','output','hidden'];
  function mode(m){
   document.body.dataset.panels=m;
@@ -34,7 +33,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
   requestAnimationFrame(fit);
  }
  mode(modes.includes(localStorage.studioPanels)?localStorage.studioPanels:'both');
- $('#desk-mode').onclick=()=>mode(localStorage.studioPanels=modes[(modes.indexOf(document.body.dataset.panels)+1)%4]);
+ $('#desk-mode').onclick=()=>mode(localStorage[document.body.dataset.workspace==='quick'?'quickPanels':'studioPanels']=modes[(modes.indexOf(document.body.dataset.panels)+1)%4]);
  let editing=false,selection=-1,learn=false,midi,held=new Set(),binding=false;
  const fire=i=>safe(async()=>{
   const pad=pads()[i];if(!pad||$('#app').hidden)return;
@@ -124,7 +123,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
   const extra=()=>{
    const o=options[$('#pad-action').value],d=o.data;
    readSteps=null;
-   if(o.type==='multi'||o.type==='rode'){readSteps=desk.build(o,options,caption);return}
+   if(['multi','rode','obs.audio','atem'].includes(o.type)){readSteps=desk.build(o,options,caption);return}
    $('#pad-extra').onclick=$('#pad-extra').oninput=null;
    $('#pad-extra').innerHTML=['timer.take','slate.set'].includes(o.type)?`<label>${t('Секунди','Seconds')}<input id="pad-sec" type="number" min="1" max="86400" value="${esc(d.seconds||60)}"></label>`:o.type==='ticker.set'?`<label>${t('Текст','Text')}<textarea id="pad-text" maxlength="800">${esc(d.text)}</textarea></label>`:'';
   };extra();
@@ -198,7 +197,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
 
 
  // The draft remains local until Take. History stores snapshots at gesture boundaries.
- let layers=[],selected=0,undo=[],redo=[],snap=true,guides=true;
+ let layers=[],selected=0,undo=[],redo=[],snap=localStorage.snap!=='0',guides=localStorage.guides!=='0';
  try{layers=JSON.parse(localStorage['ol-art']||'[]')}catch{}
  const copy=structuredClone;
  function save(){
@@ -297,8 +296,8 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
   for(const k of Object.keys(kindLabel))$('#add-'+k).onclick=()=>{if(layers.length<32)addLayer(k)};
   $('#art-list').onclick=e=>{if(e.target.dataset.select){selected=+e.target.dataset.select;draw()}};
   $('#load-art').onclick=()=>{before();layers=copy(read().state.live.design||[]);draw()};
-  $('#guides').onchange=e=>{guides=e.target.checked;draw()};
-  $('#snap').onchange=e=>snap=e.target.checked;
+  $('#guides').onchange=e=>{guides=e.target.checked;localStorage.guides=+guides;draw()};
+  $('#snap').onchange=e=>{snap=e.target.checked;localStorage.snap=+snap};
   $('#undo-art').onclick=()=>historyMove(-1);$('#redo-art').onclick=()=>historyMove(1);
   board.onpointerdown=e=>{
    const target=e.target.closest('[data-art]');if(!target)return;
@@ -436,7 +435,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
  }
  window.addEventListener('pagehide',shutdown);
  function monitorPanel(){
-  const hint=t('У вкладці OBS / LUT підключіть WebSocket. Для репетиції виберіть чисте джерело. Кадри сцен не передають переходи OBS.','Connect WebSocket under OBS / LUT. Choose a clean source for rehearsal. Scene snapshots omit OBS transitions.');
+  const hint=t('У вкладці Підключення підключіть WebSocket. Для репетиції виберіть чисте джерело. Кадри сцен не передають переходи OBS.','Connect WebSocket under Connections. Choose a clean source for rehearsal. Scene snapshots omit OBS transitions.');
   if(read().meta.demo)return '<p>'+t('Повернення відео доступне у встановленій версії.','Video return requires the installed version.')+'</p>';
   return `<p class="hint">${hint}</p><div class="two">
   ${feeds.map((f,i)=>`<label>${i?'Program':'Preview'}<select id="feed${i}">${choices([['',t('Лише графіка','Graphics only')],[i?'@program':'@preview',i?'OBS Program · JPG':'OBS Preview · Studio Mode'],...(i?[['@rtc','WebRTC · LAN']]:[]),...(f.source&&!f.source.startsWith('@')?[[f.source,f.source]]:[])],f.source)}</select></label>`).join('')}
@@ -450,7 +449,8 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
  }
  function mountMonitor(){
   if(!$('#sources'))return;
-  $('#audio-bars').onchange=e=>audio(e.target.checked);
+  $('#audio-bars').checked=metersOn;
+  $('#audio-bars').onchange=e=>{localStorage.obsBars=+e.target.checked;audio(e.target.checked)};
   $('#sources').onclick=()=>safe(async()=>{
     const {inputs}=await request('/api/obs/inputs');
     for(const f of feeds)for(const {inputName} of inputs)$('#feed'+f.i).add(new Option(inputName,inputName));
@@ -569,7 +569,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
  document.body.classList.toggle('remote',remote);
  const desk=production({$,t,esc,act,request,safe,toast,read,choices,btn,isHost,pads,remote,expand});
  $('#pin-pad').insertAdjacentHTML('afterend',btn('pin-preset',t('Пресети / Оновити','Presets / Update')));
- bar.insertAdjacentHTML('beforeend','<div class="deck-panels">'+btn('toggle-a','ATEM')+btn('toggle-r','RØDE')+'<input id="deck-split" aria-label="Quick Control" type="range" min="42" max="76"></div>');
+ bar.insertAdjacentHTML('beforeend','<div class="deck-panels">'+btn('toggle-a','ATEM')+btn('toggle-r','RØDE')+btn('desk-place','⇄')+btn('desk-stack','↕')+'<input id="deck-split" aria-label="Quick Control" type="range" min="42" max="76"></div>');
  return {addAsset:asset=>addLayer(asset.endsWith('.woff2')?'text':'image',asset),
  inDraft:asset=>layers.some(l=>l.asset===asset||l.font===asset),syncProject,placement:()=>position,refresh,shutdown,onSignal:e=>safe(()=>onSignal(e)),pin:fn=>{
    $('#pin-pad').onclick=()=>safe(()=>add(fn(layers)));
@@ -580,12 +580,15 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
    $('#drawing')?.cleanup();$('#drawing')?.remove();
    const wrap=$('.rehearsal .preview-wrap');
    wrap.onpointerdown=null;wrap.style.touchAction=wrap.style.cursor='';
+   if(tab!=='quick'&&document.body.dataset.workspace==='quick')mode(localStorage.studioPanels||'both');
    place(tab);
    editing=binding=learn=false;selection=-1;
+   if(!document.body.dataset.workspace&&!remote&&!read().meta.demo&&localStorage.obsBars==='1')audio(true);
    document.body.dataset.workspace=tab;
    document.body.classList.toggle('solo',tab==='quick'&&(remote||new URLSearchParams(location.search).has('solo')));
    $('#pin-preset').hidden=$('#pin-pad').hidden=!['canvas','clip','slate','timer','ticker','effects','speakers','logo'].includes(tab);
    if(['canvas','clip','logo'].includes(tab)&&['output','hidden'].includes(document.body.dataset.panels))mode('both');
+   if(tab==='quick')mode(remote?'hidden':localStorage.quickPanels||localStorage.studioPanels||'both');
    if(tab==='quick')$('#editor').insertAdjacentHTML('beforeend',btn('remote-full','⛶'));
    desk.enter(tab,add,()=>editing&&selection<0);
    if($('#midi-enable'))$('#midi-enable').onclick=()=>safe(enableMidi);
