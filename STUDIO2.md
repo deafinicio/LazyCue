@@ -1,4 +1,8 @@
-# LazyCue Studio 2.0.3 · Windows x64
+# LazyCue Studio 2.0.4 · Windows x64
+
+**2.0.4** · Адреси LAN, QR, PIN і код оператора видно лише у вкладці «Підключення» з увімкненим LAN. Перемикання вкладок залишає підключення активним.
+
+LAN addresses, QR, PIN and operator code appear only in Connections while LAN is enabled. Switching tabs keeps remote sessions active.
 
 **2.0.3 · LAN**. Під час оновлення залиш позначку доступу для приватної мережі Windows, якщо потрібен телефон. Правило дозволяє вхід до LazyCue.exe на TCP 3000 лише з локальної підмережі у профілі Private. Зняття позначки під час оновлення або видалення програми прибирає це правило.
 
@@ -12,17 +16,15 @@
 
 **2.0.2** · Setup no longer launches Studio or restarts closed applications. Close Studio and camera clients normally before updating. Open LazyCue Studio 2 from Start after setup. A working 2.0.1 installation does not need reinstallation.
 
-У Quick Control адреси й код оператора приховані, щоб звільнити місце для кнопок. Для перегляду адрес перейди у «Підключення». LAN працює далі.
 
-Quick Control hides the LAN addresses and operator code to make room for more buttons. Open Connections to view them while LAN stays active.
 
-[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.0.3)
+[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.0.4)
 
 <a id="uk"></a>
 
 ## Перший запуск
 
-Завантаж LazyCue-Studio-2.0.3-x64.exe зі сторінки релізу v2.0.3. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
+Завантаж LazyCue-Studio-2.0.4-x64.exe зі сторінки релізу v2.0.4. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
 
 Застосунок працює поруч із 1.x і зберігає дані в %LOCALAPPDATA%\LazyCueStudio2\Data. За першого запуску, якщо знайдено збережений проєкт у %LOCALAPPDATA%\OverlayStudio\Data, можна скопіювати його разом з архівом проєктів, медіа й даними голосувань. Перед цим збережи чернетки й закрий стару програму. Копіювання потребує додаткового місця. Коди доступу, автоматичні підключення, стан браузера та його локальні чернетки залишаються в 1.x. Якщо обрано чистий старт, повторний запуск не замінить дані.
 

@@ -190,9 +190,15 @@ async function smokeTest(){
   await run('document.querySelector("#lc-lan").click()');
   for(let i=0;i<40&&!studio.server.listening;i++)await sleep(100);
   if(!studio.server.listening)throw Error('No operator listener');
-  const hiddenInQuick=await run('document.querySelector("[data-tab=quick]").click(); document.querySelector("#lc-net").offsetHeight===0 && document.querySelector("#lc-lan").getAttribute("aria-pressed")==="true"');
-  const visibleInConnections=await run('document.querySelector("[data-tab=connect]").click(); document.querySelector("#lc-net").offsetHeight>0');
-  if(!hiddenInQuick||!visibleInConnections)throw Error('Quick Control LAN layout');
+  const tabs=await run('Array.from(document.querySelectorAll("#nav [data-tab]"), el=>el.dataset.tab)');
+  if(!['quick','timer','connect'].every(tab=>tabs.includes(tab)))throw Error('Missing studio tabs');
+  for(const tab of ['connect',...tabs]){
+    const selector=JSON.stringify('#nav [data-tab="'+tab+'"]');
+    await run('document.querySelector('+selector+').click()');
+    const [active,visible,on]=await run('[document.body.dataset.workspace,document.querySelector("#lc-net").offsetHeight>0,document.querySelector("#lc-lan").getAttribute("aria-pressed")]');
+    if(active!==tab||visible!==(tab==='connect')||on!=='true')throw Error('LAN layout: '+tab);
+  }
+  report('LAN details only in Connections across '+tabs.length+' tabs');
   const remote='http://127.0.0.1:'+studio.server.address().port;
   const forbidden=await fetch(remote+'/api/state');
   if(forbidden.status!==401)throw Error('Missing operator login');
