@@ -221,6 +221,7 @@ class Studio : Form {
             Application.EnableVisualStyles();
             var app=new Studio(args.Contains("--smoke"));
             Application.Run(app);
+            if(app.smoke)try{Directory.Delete(app.data,true);}catch{}
             return app.smoke?app.result:0;
         }
     }
@@ -247,6 +248,7 @@ class Studio : Form {
     }
     Studio(bool test){
         smoke=test;
+        if(smoke)data=Path.Combine(Path.GetTempPath(),"LazyCue-smoke-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(data);
         language.DropDownStyle=ComboBoxStyle.DropDownList;
         language.Items.AddRange(new object[]{"Українська","English"});
@@ -360,7 +362,7 @@ class Studio : Form {
     }
     void ResetLinks(){
         if(child!=null||busy)return;
-        if(MessageBox.Show(L("Скинути лише підключення OBS, ATEM і RØDE? Проєкти, медіа та пресети залишаться.",
+        if(!smoke&&MessageBox.Show(L("Скинути лише підключення OBS, ATEM і RØDE? Проєкти, медіа та пресети залишаться.",
             "Reset only OBS, ATEM and RØDE connections? Projects, media and presets will stay intact."),
             "LazyCue",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         try{
@@ -470,7 +472,12 @@ class Studio : Form {
     }
     async Task Check(){
         try{
+            string connections=Path.Combine(data,"connections.json");
+            File.WriteAllText(connections,"{");
             start.PerformClick();await WaitReady();
+            if(resetLinks.Enabled||!details.Enabled||!ClientRectangle.Contains(resetLinks.Bounds))
+                throw new Exception("Connection recovery controls");
+            if(!File.Exists(Path.Combine(data,"diagnostics.log")))throw new Exception("Diagnostics missing");
             if(portCaption.Bounds.IntersectsWith(start.Bounds)||portCaption.Bounds.IntersectsWith(port.Bounds))
                 throw new Exception("Port caption overlaps controls");
             if(Broadcast(IPAddress.Parse("192.168.0.100"),IPAddress.Parse("255.255.255.0")).ToString()!="192.168.0.255")throw new Exception("Broadcast");
@@ -487,6 +494,10 @@ class Studio : Form {
             if(original!=token||ips.Items.Count==0)throw new Exception("Settings not retained");
             stop.PerformClick();
             if(!start.Enabled||child!=null)throw new Exception("Stop failed");
+            string secrets=File.ReadAllText(Path.Combine(data,"secrets.json"));
+            resetLinks.PerformClick();
+            if(File.Exists(connections)||File.ReadAllText(Path.Combine(data,"secrets.json"))!=secrets)
+                throw new Exception("Connection reset failed");
             using(var web=new WebClient()){
                 web.Proxy=null;
                 try{web.DownloadString(address+"/control");throw new Exception("Port still open");}catch(WebException){}
