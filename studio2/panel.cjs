@@ -6,6 +6,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   const t=(uk,eng)=>en?eng:uk;
   const style=document.createElement('style');
   style.textContent=[
+    'body[data-workspace="quick"] #lc-net{display:none}',
     '#lc-strip{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding:8px;border:1px solid #8893a43b;border-radius:12px;background:#8893a40c}',
     '#lc-strip :is(button,select),#lc-net button{margin:0;font:600 12px Segoe UI,sans-serif;padding:7px 10px;border:1px solid #8995a64a;border-radius:7px;height:34px;cursor:pointer}',
     '#lc-strip select{max-width:260px;min-width:135px;flex:1}#lc-strip option{background:#171c24;color:white}',
@@ -25,7 +26,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 2.0.0';
+  $('about').textContent='LazyCue Studio 2 · 2.0.1';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<b>STUDIO 2</b><select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-more">•••</button><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';

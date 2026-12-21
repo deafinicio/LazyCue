@@ -183,6 +183,9 @@ async function smokeTest(){
   await run('document.querySelector("#lc-lan").click()');
   for(let i=0;i<40&&!studio.server.listening;i++)await sleep(100);
   if(!studio.server.listening)throw Error('No operator listener');
+  const hiddenInQuick=await run('document.querySelector("[data-tab=quick]").click(); document.querySelector("#lc-net").offsetHeight===0 && document.querySelector("#lc-lan").getAttribute("aria-pressed")==="true"');
+  const visibleInConnections=await run('document.querySelector("[data-tab=connect]").click(); document.querySelector("#lc-net").offsetHeight>0');
+  if(!hiddenInQuick||!visibleInConnections)throw Error('Quick Control LAN layout');
   const remote='http://127.0.0.1:'+studio.server.address().port;
   const forbidden=await fetch(remote+'/api/state');
   if(forbidden.status!==401)throw Error('Missing operator login');

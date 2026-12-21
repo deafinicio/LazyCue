@@ -1,12 +1,16 @@
-# LazyCue Studio 2.0.0 · Windows x64
+# LazyCue Studio 2.0.1 · Windows x64
 
-[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.0.0)
+У Quick Control адреси й код оператора приховані, щоб звільнити місце для кнопок. Для перегляду адрес перейди у «Підключення». LAN працює далі.
+
+Quick Control hides the LAN addresses and operator code to make room for more buttons. Open Connections to view them while LAN stays active.
+
+[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.0.1)
 
 <a id="uk"></a>
 
 ## Перший запуск
 
-Завантаж LazyCue-Studio-2.0.0-x64.exe зі сторінки релізу v2.0.0. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
+Завантаж LazyCue-Studio-2.0.1-x64.exe зі сторінки релізу v2.0.1. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
 
 Застосунок працює поруч із 1.x і зберігає дані в %LOCALAPPDATA%\LazyCueStudio2\Data. За першого запуску, якщо знайдено збережений проєкт у %LOCALAPPDATA%\OverlayStudio\Data, можна скопіювати його разом з архівом проєктів, медіа й даними голосувань. Перед цим збережи чернетки й закрий стару програму. Копіювання потребує додаткового місця. Коди доступу, автоматичні підключення, стан браузера та його локальні чернетки залишаються в 1.x. Якщо обрано чистий старт, повторний запуск не замінить дані.
 
