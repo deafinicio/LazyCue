@@ -14,6 +14,16 @@ Designed for live streams, webinars, video podcasts, interviews and online event
 
 ![LazyCue countdown, lower third, viewer question, ticker and live results](brand/lazycue.gif)
 
+## LazyCue 1.7.0 · Shared production desk
+
+- Connect OBS, ATEM and RØDE under **Connections**. Scan the Remote QR on a trusted LAN for the same deck without monitors. Anyone with operator access can control the show.
+- Choose **Configure** to drag pads. Change pad size, columns and desk split per screen. **Presets / Update** replaces the action of an existing pad while preserving shortcuts. Linked presets update across the project.
+- **＋ Multi** chains up to 32 server-side steps, including delays and timed countdown/opener waits. Stop cancels future steps only.
+- ATEM controls include Preview shortcuts, tally, CUT, AUTO, transitions, PiP, keys, FTB, macro, MP1 and Fairlight where available.
+- Experimental RØDECaster Pro II control requires USB 1 on the server. Unlock after checking the output. HID levels affect unlinked Custom sends only. Mute is channel-wide. MIDI supports Mute, Listen, banks and SMART Pads. Direct IP control is unavailable. Hardware tested with simulations only. Rehearse offline.
+
+Close LazyCue and back up %LOCALAPPDATA%\OverlayStudio\Data before upgrading. The default installer is unsigned. Verify SHA-256.
+
 ## Workspace and media library · 1.6
 
 The top-left button cycles through full navigation, icons and hidden navigation. Use ↔ for the panel split and ↕ for monitor height. The browser remembers your choices. On desktop the controls and live layers scroll independently below the monitors.
@@ -101,7 +111,7 @@ Official LazyCue releases are free of charge. [GNU GPL version 3](LICENSE) (GPL-
 
 **Projects.** Create, rename, copy or delete inactive projects. Switching saves project data and clears live graphics for all operators. Copies reset poll counts. Projects share the local media library. Use Save draft to share the local Designer draft and Restore saved draft on another device. Before upgrading, stop LazyCue and back up `%LOCALAPPDATA%\OverlayStudio\Data`.
 
-**ATEM (experimental).** On the server PC open the local studio at 127.0.0.1, choose ATEM and enter the switcher's private Ethernet IPv4. Check Preview before live operation. Program, CUT and AUTO affect M/E 1 on the physical switcher. USB video alone is insufficient. Confirm actual routing on a multiview monitor. Tested with simulated hardware only.
+**ATEM (experimental).** On the server PC open the local studio at 127.0.0.1, choose Connections → ATEM and enter the switcher's private Ethernet IPv4. Check Preview before live operation. Program, CUT and AUTO affect M/E 1 on the physical switcher. USB video alone is insufficient. Confirm actual routing on a multiview monitor. Tested with simulated hardware only.
 
 **Hotkeys.** Open Quick Control → Hotkeys, select a pad, learn a key combination and save. Configure lets you duplicate, reorder and remove any button. Choose Done to return to live control. Pad numbers used by Companion follow their position. After moving or deleting buttons, check external mappings before going live.
 
@@ -114,7 +124,7 @@ The library holds up to 100 files. MP4 and WebM clips up to 128 MB, PNG, JPG, GI
 
 **Video return in the installed studio**
 
-1. Enable OBS WebSocket and connect under **OBS / LUT**. In **Video return**, load inputs, select a clean source without overlays for Preview and select OBS Program for Program. Apply. OBS Preview requires Studio Mode.
+1. Enable OBS WebSocket and connect under **Connections**. In **Video return**, load inputs, select a clean source without overlays for Preview and select OBS Program for Program. Apply. OBS Preview requires Studio Mode.
 2. Scene snapshots refresh up to four times per second. The time in ms measures request duration. Use WebRTC to see transitions. OBS meters show OBS input levels. Check any separate conferencing microphone in your meeting app.
 3. On the OBS PC, start the OBS virtual camera in Program mode. Open LazyCue from the Windows launcher on 127.0.0.1. Choose **Video return → Find cameras**, grant permission, select **OBS Virtual Camera** and click **Send video**. Keep the tab open. Authorized operators can receive the feed.
 4. On another computer select **Video return → Program → WebRTC · LAN → Apply**. This is a direct local video connection without audio. If the camera is busy or peer connectivity fails, use snapshots. Stop sending on the first PC when finished. This view precedes conferencing platform processing.

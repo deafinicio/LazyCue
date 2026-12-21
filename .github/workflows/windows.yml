@@ -26,6 +26,10 @@ jobs:
           Copy-Item lib,public,server.mjs,package.json,LICENSE -Destination bundle -Recurse
           npm install --prefix bundle --ignore-scripts --omit=dev --no-package-lock
           if ($LASTEXITCODE) { throw "Hardware API dependency missing" }
+          Push-Location bundle
+          node --input-type=module -e "import HID from 'node-hid'; import { Output } from '@julusian/midi'; import { RodecasterDevice } from './lib/rodecaster/device.js'; HID.devices(); const midi = new Output(); midi.getPortCount(); await new RodecasterDevice().stop()"
+          if ($LASTEXITCODE) { throw "Cannot load native audio drivers" }
+          Pop-Location
           if (!(Test-Path bundle/node_modules/ws/index.js) -or !(Test-Path bundle/node_modules/lottie-web/build/player/lottie_light.min.js)) { throw "Missing studio libraries" }
           Copy-Item windows/host.mjs bundle/windows/
           Copy-Item (Get-Command node.exe).Source bundle/runtime/
@@ -65,7 +69,7 @@ jobs:
           endpoint: ${{ vars.SIGN_ENDPOINT }}
           signing-account-name: ${{ vars.SIGN_ACCOUNT }}
           certificate-profile-name: ${{ vars.SIGN_PROFILE }}
-          files: ${{ github.workspace }}\dist\LazyCue-Setup-1.6.0-x64.exe
+          files: ${{ github.workspace }}\dist\LazyCue-Setup-1.7.0-x64.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -73,7 +77,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && (vars.LAZYCUE_SIGN == 'true' || (vars.LAZYCUE_SIGN == '' && vars.OVERLAZY_SIGN == 'true'))
         shell: pwsh
         run: |
-          foreach ($file in @('bundle/LazyCue.exe','dist/LazyCue-Setup-1.6.0-x64.exe')) {
+          foreach ($file in @('bundle/LazyCue.exe','dist/LazyCue-Setup-1.7.0-x64.exe')) {
             $signature = Get-AuthenticodeSignature $file
             if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { throw "Invalid signature on $file" }
           }
@@ -121,4 +125,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create v1.6.0 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "LazyCue 1.6.0 · Compact workspace, media library and OBS video cues · Windows x64" --notes-file windows/release-1.6.0.md --latest
+          gh release create v1.7.0 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "LazyCue 1.7.0 · Quick Control, ATEM, Multi Action and USB audio beta · Windows x64" --notes-file windows/release-1.7.0.md --latest

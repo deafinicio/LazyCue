@@ -1,7 +1,8 @@
+import {production} from './desk.js';
 import {effects,mountAssets,initialPads,artLayer} from './formats.js';
 export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redraw,english,fit}){
  const t=(uk,en)=>english?en:uk;
- const labels={
+ const labels={multi:'Multi Action',preset:t('Пресет','Preset'),rode:'RØDE',
  'clip.take':t('Ролик','Clip'),
  'atem':'ATEM','image.hide':t('Зняти зображення','Hide image'),'timer.reset':t('Скинути таймер','Reset timer'),
  'poll.select':t('Обрати голосування','Select poll'),'poll.open':t('Відкрити голосування','Open voting'),'poll.close':t('Закрити голосування','Close voting'),'poll.reveal':t('Результати','Results'),
@@ -37,10 +38,11 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
  let editing=false,selection=-1,learn=false,midi,held=new Set(),binding=false;
  const fire=i=>safe(async()=>{
   const pad=pads()[i];if(!pad||$('#app').hidden)return;
+  if(desk.danger(pad)&&!confirm(t('Запустити дію зі зміною ефіру?','Run this on-air action?')))return;
   if(pad.type==='atem'&&pad.data.action==='program'&&!confirm(t('Перемкнути ATEM Program?','Switch ATEM Program?')))return;
   if(['live.clear','scene.take'].includes(pad.type)&&!confirm(t('Замінити весь вихід?','Replace the entire output?')))return;
   await act('deck.fire',{index:i});
-  toast('✓ '+(pad.label||labels[pad.type]));
+  if(remote)navigator.vibrate?.(20);else toast('✓ '+(pad.label||caption(pad)));if(pad.type==='multi')desk.poll();
  });
  const split=document.createElement('input');
  split.type='range';split.min=32;split.max=68;split.value=+localStorage.olSplit||50;
@@ -66,34 +68,34 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
  }
  setMenu(localStorage.lcMenu||'full');
  toggle.onclick=()=>setMenu(localStorage.lcMenu=layouts[(layouts.indexOf(document.body.dataset.menu)+1)%3]);
- $('#about').title='LazyCue 1.6.0 · '+t('Автор','Developed by')+' @deafinicio';
- const caption=p=>p.label||(p.type==='effect.fire'?effects[p.data.kind]?.[0]:null)||labels[p.type];
+ $('#about').title='LazyCue 1.7.0 · '+t('Автор','Developed by')+' @deafinicio';
+ const caption=p=>p.label||(p.type==='preset'?desk.resolve(p).label:null)||(p.type==='effect.fire'?effects[p.data.kind]?.[0]:null)||labels[p.type];
  function deck(){
-  return `<div class="studio-tools">${btn('configure','⚙ '+t('Налаштувати','Configure'))}${btn('keys','⌨ '+t('Гарячі клавіші','Hotkeys'))}${btn('more-pad','＋ '+t('Кнопка','Button'))}${btn('pad-window','↗ '+t('Окреме вікно','Pop out'))}${btn('pad-full','⛶')}${btn('midi-enable',midi?'MIDI ✓':'MIDI')}<select id="columns" aria-label="Columns">${choices([2,3,4,5,6].map(n=>[n,n+' ×']),localStorage.cols||4)}</select></div><div id="key-list" hidden></div><div id="pad-grid"></div><div id="pad-settings"></div><p class="hint">${t('Для власної дії підготуй елемент на його вкладці й натисни «＋ Quick Control». MIDI доступний на localhost або HTTPS.','Prepare a graphic in its tab and click + Quick Control to add it here. MIDI requires localhost or HTTPS.')}</p>`;
+  return `<div class="studio-tools deck-tools">${btn('configure','⚙ '+t('Налаштувати','Configure'))}${btn('keys','⌨ '+t('Гарячі клавіші','Hotkeys'))}${btn('more-pad','＋ '+t('Кнопка','Button'))}${btn('pad-window','↗ '+t('Окреме вікно','Pop out'))}${btn('pad-full','⛶')}${btn('new-multi','＋ Multi')}${btn('desk-settings','⚙ ATEM / RØDE')}<select id="pad-size" aria-label="Size"><option>S</option><option>M</option><option>L</option></select><select id="columns" aria-label="Columns">${choices([2,3,4,5,6].map(n=>[n,n+' ×']),localStorage.cols||4)}</select></div><div id="key-list" hidden></div><div id="pad-grid"></div><div id="pad-settings"></div>`;
  }
  function refresh(){
   if(!$('#pad-grid'))return;
+  $('#pad-grid').classList.toggle('reorder',editing);
   const list=$('#key-list');
   if(!list.hidden)list.innerHTML=`<p class="hint">${t('Працюють у активній вкладці поза полями вводу. Esc знімає всю графіку. Оберіть кнопку, щоб змінити прив’язку.','Focus the studio outside text fields. Esc clears graphics. Select any button to change its binding.')}</p>`+pads().map((p,i)=>`<button data-assign="${i}"><span>${i+1} · ${esc(caption(p))}</span><kbd>${esc(p.key||t('Призначити','Assign'))}</kbd><small>${esc(p.midi||'')}</small></button>`).join('');
   const l=read().state.live;
   $('#pad-grid').style.setProperty('--cols',+localStorage.cols||4);
-  $('#pad-grid').innerHTML=pads().map((p,i)=>{
-   const active=({'clip.take':l.slate.visible&&l.slate.clip&&l.slate.source===p.data.source,'timer.take':l.timer.visible&&l.timer.durationMs===p.data.seconds*1000,'slate.set':l.slate.visible&&l.slate.title===p.data.title,'poll.select':read().state.activePollId===p.data.id,'ticker.take':l.ticker.visible&&read().state.tickers.some(x=>x.id===p.data.id&&x.text===l.ticker.text),'title.take':l.title&&l.title.name===p.data.name,'ticker.set':l.ticker.visible&&l.ticker.text===p.data.text,'question.take':l.question?.id===p.data.id&&!!l.question,'poll.visible':l.pollVisible&&p.data.visible,'design.take':l.design?.length&&JSON.stringify(l.design)===JSON.stringify(p.data.layers)})[p.type];
-   return `<button data-pad="${i}" style="--key:${p.color}" class="${p.wide?'wide':''} ${active?'active':''}"><small>${editing?'✎ ':''}${String(i+1).padStart(2,'0')} ${active?'●':''}</small><b>${esc(caption(p))}</b><small>${esc([p.key,p.midi].filter(Boolean).join(' · '))}</small></button>`
+  $('#pad-grid').innerHTML=pads().map((button,i)=>{
+   const p=desk.resolve(button);
+   const active=({'clip.take':l.slate.visible&&l.slate.clip&&l.slate.source===p.data.source,'timer.take':l.timer.visible&&l.timer.durationMs===p.data.seconds*1000,'slate.set':l.slate.visible&&l.slate.title===p.data.title&&l.slate.seconds===p.data.seconds&&l.slate.after?.source===p.data.after?.source,'poll.select':read().state.activePollId===p.data.id,'ticker.take':l.ticker.visible&&read().state.tickers.some(x=>x.id===p.data.id&&x.text===l.ticker.text),'title.take':l.title&&l.title.name===p.data.name,'ticker.set':l.ticker.visible&&l.ticker.text===p.data.text,'question.take':l.question?.id===p.data.id&&!!l.question,'poll.visible':l.pollVisible&&p.data.visible,'design.take':l.design?.length&&JSON.stringify(l.design)===JSON.stringify(p.data.layers)})[p.type];
+   return `<button data-pad="${i}" style="--key:${button.color}" class="${button.wide?'wide':''} ${active?'active':''}"><small>${editing?'✎ ':''}${String(i+1).padStart(2,'0')} ${active?'●':''}</small><b>${esc(caption(button))}</b><small>${esc([button.key,button.midi].filter(Boolean).join(' · '))}</small></button>`
   }).join('');
  }
  function editPad(index,custom){
   selection=index;binding=learn=false;
   const orig=custom||pads()[index]||initialPads()[2];
   const s=read().state;
-  const options=[orig,...initialPads().filter(p=>p.type!=='effect.fire'),
+  const options=[orig,...(read().meta.demo?[]:[{type:'multi',label:'Multi Action',data:{steps:[]}}]),...desk.options(),...initialPads().filter(p=>p.type!=='effect.fire'),
   ...Object.entries(effects).map(([kind,[label]])=>({type:'effect.fire',label,data:{kind}})),
   ...['timer.reset','poll.open','poll.close'].map(type=>({type,data:{}})),
   ...[true,false].map(reveal=>({type:'poll.reveal',label:reveal?t('Показати результати','Reveal results'):t('Сховати результати','Hide results'),data:{reveal}})),
   ...s.polls.map(p=>({type:'poll.select',label:p.question.slice(0,50),data:{id:p.id}})),
   ...s.live.images.map((x,i)=>({type:'image.hide',label:t('Зняти фото ','Hide image ')+(i+1),data:{id:x.id}})),
-  ...(read().meta.demo?[]:['cut','auto']).map(action=>({type:'atem',label:'ATEM · '+action.toUpperCase(),data:{action}})),
-  ...(atemState?.inputs||[]).flatMap(i=>['preview','program'].map(action=>({type:'atem',label:(action==='preview'?'PVW':'PGM')+' · '+i.name,data:{action,input:i.id}}))),
   {type:'timer.pause',data:{}},{type:'timer.start',data:{}},{type:'poll.visible',label:t('Зняти голосування','Hide poll'),data:{visible:false}},
   ...read().meta.library.filter(r=>r.duration).map(r=>({type:'clip.take',label:r.name.slice(0,48),data:{source:r.asset,duration:r.duration}})),
   ...s.scenes.map(x=>({type:'scene.take',label:x.name,data:{id:x.id}})),
@@ -118,8 +120,12 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
   $('#pad-key').textContent=orig.key||t('Призначити клавішу','Learn shortcut');
   $('#pad-midi').textContent=orig.midi||'MIDI Learn';
   $('#pad-key').dataset.key=orig.key;$('#pad-midi').dataset.key=orig.midi;
+  let readSteps;
   const extra=()=>{
    const o=options[$('#pad-action').value],d=o.data;
+   readSteps=null;
+   if(o.type==='multi'||o.type==='rode'){readSteps=desk.build(o,options,caption);return}
+   $('#pad-extra').onclick=$('#pad-extra').oninput=null;
    $('#pad-extra').innerHTML=['timer.take','slate.set'].includes(o.type)?`<label>${t('Секунди','Seconds')}<input id="pad-sec" type="number" min="1" max="86400" value="${esc(d.seconds||60)}"></label>`:o.type==='ticker.set'?`<label>${t('Текст','Text')}<textarea id="pad-text" maxlength="800">${esc(d.text)}</textarea></label>`:'';
   };extra();
   $('#pad-action').onchange=e=>{$('#pad-label').value=caption(options[e.target.value]).slice(0,50);extra()};
@@ -133,6 +139,10 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
   $('#pad-save').onclick=()=>safe(async()=>{
    unchanged();
    const {type,data}=copy(options[$('#pad-action').value]);
+   if(readSteps){
+     for(const input of document.querySelectorAll('#pad-extra input'))if(!input.reportValidity())return;
+     Object.assign(data,readSteps());
+   }
    if($('#pad-sec')){if(!$('#pad-sec').reportValidity())return;data.seconds=+$('#pad-sec').value}
    if($('#pad-text'))data.text=$('#pad-text').value;
    const to=existing?+$('#pad-position').value:index;
@@ -147,26 +157,29 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
   editPad(pads().length,{...initialPads()[0],...item});
  }
  function mountDeck(){
-  if(!read().meta.demo)safe(async()=>{atemState=await request('/api/atem')});
+  $('#new-multi').onclick=()=>add({type:'multi',label:'Multi Action',data:{steps:[]}});
+  $('#desk-settings').title=t('Назви каналів та клавіші','Channel names and shortcuts');
   $('#keys').onclick=()=>{if(selection>=0)$('#pad-cancel').click();editing=false;$('#configure').textContent='⚙ '+t('Налаштувати','Configure');$('#configure').classList.remove('primary');const list=$('#key-list');list.hidden=!list.hidden;$('#pad-grid').hidden=!list.hidden;$('#keys').classList.toggle('primary',!list.hidden);refresh()};
   $('#key-list').onclick=e=>{const row=e.target.closest('[data-assign]');if(row)editPad(+row.dataset.assign)};
   $('#configure').onclick=e=>{if(!$('#key-list').hidden)$('#keys').click();if(selection>=0){$('#pad-cancel').click();if(!editing)return}editing=!editing;e.target.classList.toggle('primary',editing);e.target.textContent=editing?'✓ '+t('Готово','Done'):'⚙ '+t('Налаштувати','Configure');refresh()};
   $('#more-pad').onclick=()=>add(initialPads()[2]);
-  $('#pad-full').onclick=()=>expand($('.editor-card'));
+  $('#pad-full').onclick=()=>expand($('.desk'));
   $('#pad-window').onclick=()=>{const u=new URL(location.href);u.searchParams.set('panel','quick');u.searchParams.set('solo','1');window.open(u,'_blank','noopener')};
   $('#columns').onchange=e=>{localStorage.cols=e.target.value;refresh()};
-  $('#midi-enable').onclick=()=>safe(enableMidi);
+
   $('#pad-grid').onclick=e=>{const p=e.target.closest('[data-pad]');if(p)(editing||selection>=0?editPad:fire)(+p.dataset.pad)};
   refresh();
  }
  const find=(field,value)=>{if(!read().state||$('#app').hidden)return -1;return pads().findIndex(p=>p[field]===value)};
  document.addEventListener('keydown',e=>{
-  if(e.repeat||e.isComposing||['Control','Shift','Alt','Meta'].includes(e.key)||e.target.closest('input,textarea,select,[contenteditable]'))return;
+  if($('dialog[open]')||e.repeat||e.isComposing||['Control','Shift','Alt','Meta'].includes(e.key)||e.target.closest('input,textarea,select,[contenteditable]'))return;
   if(e.key==='Escape'){if(selection>=0||editing){e.preventDefault();e.stopImmediatePropagation();$('#pad-cancel')?.click()}return}
   const k=(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+(e.metaKey?'Meta+':'')+e.code;
   if(binding&&$('#pad-key')){e.preventDefault();binding=false;$('#pad-key').textContent=$('#pad-key').dataset.key=k;return}
   if($('#drawing')&&e.ctrlKey&&['KeyZ','KeyY'].includes(e.code)){e.preventDefault();historyMove(e.code==='KeyZ'?-1:1);return}
   if(selection>=0||editing||$('#key-list')?.hidden===false)return;
+  if(!read().state||$('#app').hidden)return;
+  if(desk.hotkey(k)){e.preventDefault();return}
   const i=find('key',k);if(i>=0){e.preventDefault();fire(i)}
  },true);
  async function enableMidi(){
@@ -178,7 +191,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
    if(!v||cmd===8){held.delete(id);return}
    if(held.has(id))return;held.add(id);
    if(learn&&$('#pad-midi')){learn=false;$('#pad-midi').textContent=$('#pad-midi').dataset.key=id;return}
-   const i=find('midi',id);if(i>=0&&selection<0&&!editing)fire(i);
+   const i=find('midi',id);if(i>=0&&selection<0&&!editing&&!$('dialog[open]'))fire(i);
   }};
   midi.onstatechange=connect;connect();if($('#midi-enable'))$('#midi-enable').textContent='MIDI ✓';
  }
@@ -363,7 +376,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
     status(f,'OBS · '+result.name+' · '+Math.round(performance.now()-start)+' ms');
    }catch(e){
     if(epoch!==f.epoch)return;
-    f.img.hidden=true;f.root.classList.remove('returning');status(f,'OBS · '+e.message);
+    f.root.querySelector('iframe').contentDocument?.body?.classList.remove('return-bg');f.img.hidden=true;f.root.classList.remove('returning');status(f,'OBS · '+e.message);
    }
    if(epoch===f.epoch)f.timer=setTimeout(frame,document.hidden||f.img.hidden?1500:Math.max(25,1000/rate-(performance.now()-start)));
   }
@@ -520,7 +533,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
    }:null;
   };
  }
- let artKey='',atemTimer,atemState;
+ let artKey='';
  function syncProject(){
   const s=read().state,id=s.projectId||'main',key=id==='main'?'ol-art':'ol-art-'+id;
   if(key===artKey)return;
@@ -552,37 +565,17 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
   };
   $('#project-list').onclick=e=>{if(e.target.dataset.op)op(e.target.dataset.op,e.target.closest('[data-id]').dataset.id)};
  }
- function switcher(){
-  if(read().meta.demo)return t('Для керування ATEM потрібен локальний сервер.','ATEM requires a local server.');
-  return `${isHost?`<label>ATEM · IPv4<input id="atem-ip" placeholder="192.168.0.…" value="${esc(localStorage.atemIP||'')}"></label><div class="studio-tools">${btn('atem-start',t('Підключити','Connect'),'primary')}${btn('atem-stop',t('Відключити','Disconnect'))}</div>`:t('Підключіть ATEM на серверному ПК через 127.0.0.1.','Connect ATEM on the host via 127.0.0.1.')}
-  <div id="atem-status" class="note-box"></div><div id="atem-bus"></div><p class="hint">${t('Preview готує вхід. Program, CUT та AUTO змінюють фізичний вихід ATEM. Кнопки можна призначити в Quick Control.','Preview stages an input. Program, CUT and AUTO change the physical ATEM output. Assign buttons in Quick Control.')}</p>`;
- }
- const switchLabel={off:t('Відключено','Offline'),waiting:t('Очікування ATEM… Перевірте IP та Ethernet.','Waiting for ATEM… Check IP and Ethernet.'),ready:t('Підключено','Connected'),error:t('Помилка ATEM','ATEM error')};
- function mountAtem(){
-  const bus=$('#atem-bus');if(!bus)return;
-  let last='';
-  const update=async data=>{
-   const a=await request('/api/atem',data);
-   if(bus!==$('#atem-bus'))return;
-   atemState=a;
-   $('#atem-status').textContent=[switchLabel[a.status],a.model,a.ip].filter(Boolean).join(' · ');
-   if(last===JSON.stringify(a))return;
-   last=JSON.stringify(a);
-   bus.innerHTML=a.status==='ready'?['preview','program'].map(k=>`<h3>${k.toUpperCase()} · ${a[k]}</h3><div class="studio-tools">${a.inputs.map(i=>`<button data-bus="${k}" data-input="${i.id}" class="${a[k]===i.id?k+'-lit':''}">${esc(i.name)}</button>`).join('')}</div>`).join('')+'<div class="studio-tools"><button data-bus="cut">CUT</button><button data-bus="auto">AUTO</button></div>':'';
-  };
-  if(isHost){
-   $('#atem-start').onclick=()=>safe(()=>update({action:'connect',ip:localStorage.atemIP=$('#atem-ip').value.trim()}));
-   $('#atem-stop').onclick=()=>safe(()=>update({action:'disconnect'}));
-  }
-  bus.onclick=e=>{const {bus:action,input}=e.target.dataset;if(action&&(action!=='program'||confirm(t('Змінити ефірний вхід ATEM?','Switch ATEM Program?'))))safe(()=>update({action,input:Number(input)}))};
-  const tick=async()=>{if(bus!==$('#atem-bus'))return;
-    if(!document.hidden)try{await update()}catch{$('#atem-status')?.replaceChildren('ATEM · —')}
-    if(bus===$('#atem-bus'))atemTimer=setTimeout(tick,700);
-  };tick();
- }
+ const remote=new URLSearchParams(location.search).has('remote');
+ document.body.classList.toggle('remote',remote);
+ const desk=production({$,t,esc,act,request,safe,toast,read,choices,btn,isHost,pads,remote,expand});
+ $('#pin-pad').insertAdjacentHTML('afterend',btn('pin-preset',t('Пресети / Оновити','Presets / Update')));
+ bar.insertAdjacentHTML('beforeend','<div class="deck-panels">'+btn('toggle-a','ATEM')+btn('toggle-r','RØDE')+'<input id="deck-split" aria-label="Quick Control" type="range" min="42" max="76"></div>');
  return {addAsset:asset=>addLayer(asset.endsWith('.woff2')?'text':'image',asset),
- inDraft:asset=>layers.some(l=>l.asset===asset||l.font===asset),syncProject,placement:()=>position,refresh,shutdown,onSignal:e=>safe(()=>onSignal(e)),pin:fn=>$('#pin-pad').onclick=()=>safe(()=>add(fn(layers))),
- views:{projects,atem:switcher,quick:deck,canvas:editor,monitor:monitorPanel},
+ inDraft:asset=>layers.some(l=>l.asset===asset||l.font===asset),syncProject,placement:()=>position,refresh,shutdown,onSignal:e=>safe(()=>onSignal(e)),pin:fn=>{
+   $('#pin-pad').onclick=()=>safe(()=>add(fn(layers)));
+   $('#pin-preset').onclick=()=>safe(()=>desk.preset(fn(layers)));
+ },
+ views:{projects,quick:deck,canvas:editor,monitor:monitorPanel},
  enter(tab){
    $('#drawing')?.cleanup();$('#drawing')?.remove();
    const wrap=$('.rehearsal .preview-wrap');
@@ -590,14 +583,13 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
    place(tab);
    editing=binding=learn=false;selection=-1;
    document.body.dataset.workspace=tab;
-   document.body.classList.toggle('solo',tab==='quick'&&new URLSearchParams(location.search).has('solo'));
-   $('#pin-pad').hidden=!['canvas','clip','slate','timer','ticker','effects','speakers','logo'].includes(tab);
+   document.body.classList.toggle('solo',tab==='quick'&&(remote||new URLSearchParams(location.search).has('solo')));
+   $('#pin-preset').hidden=$('#pin-pad').hidden=!['canvas','clip','slate','timer','ticker','effects','speakers','logo'].includes(tab);
    if(['canvas','clip','logo'].includes(tab)&&['output','hidden'].includes(document.body.dataset.panels))mode('both');
-   if(tab==='connect'&&!read().meta.demo&&read().meta.lan.length){
-    $('#editor').insertAdjacentHTML('beforeend','<div class="studio-tools"><select id="qr-ip">'+choices(read().meta.lan.map(url=>[new URL(url).hostname,url]))+'</select>'+btn('qr-open','QR · LAN')+'</div><img id="lan-qr" hidden alt="QR" style="max-width:100%">');
-    $('#qr-open').onclick=()=>safe(async()=>{const {png}=await request('/api/operator-qr?ip='+$('#qr-ip').value);$('#lan-qr').src=png;$('#lan-qr').hidden=false});
-   }
-   clearTimeout(atemTimer);if(tab==='atem')mountAtem();if(tab==='projects')mountProjects();
+   if(tab==='quick')$('#editor').insertAdjacentHTML('beforeend',btn('remote-full','⛶'));
+   desk.enter(tab,add,()=>editing&&selection<0);
+   if($('#midi-enable'))$('#midi-enable').onclick=()=>safe(enableMidi);
+   if(tab==='projects')mountProjects();
    if(tab==='quick')mountDeck();if(tab==='canvas')mountCanvas();if(tab==='monitor')mountMonitor();
    requestAnimationFrame(fit);
  }};

@@ -200,3 +200,80 @@ main>.studio-tools button,.monitors button,#editor .studio-tools :is(button,sele
  .monitors .card-heading #replay{font-size:0;line-height:1}
  .monitors .card-heading #replay::before{content:'↻';font-size:15px}
 }
+
+/* Production desk */
+.deck-panels,#remote-full,.remote .deck-tools,.remote #pad-grid small,.remote .desk>section:last-child>:not(#hardware),#running[hidden],#hardware[hidden]{display:none!important}
+body[data-workspace=quick]:not(.solo) .deck-panels{display:flex!important;align-items:center;gap:5px}
+body[data-workspace=quick] #editor{padding:7px 9px}
+#editor .deck-tools{margin:0 0 6px;gap:4px}
+#editor .deck-tools :is(button,select),.deck-panels button{font-size:11px;padding:4px 7px;min-height:30px;height:30px}
+#pad-grid.reorder button{touch-action:none;cursor:grab;user-select:none}
+#pad-grid.reorder .moving{opacity:.5}
+#pad-grid.reorder .target{outline:2px dashed var(--accent)}
+#pad-settings:not(:empty){padding:12px 0 20px}
+#pad-extra ol{padding-left:22px}
+#running:not([hidden]),.cue-step,.binding,.bus{display:flex;align-items:center;gap:5px;margin:5px 0}
+.cue-step b,.binding b,#running span{flex:1;font-size:12px}
+.cue-step label,.cue-step input{display:inline;width:76px;margin:0}
+.cue-step button,.binding button,.bus button,.strip button{padding:5px;min-height:32px;font-size:12px}
+.desk-dialog{margin:auto;border:1px solid var(--border);border-radius:14px;padding:22px;color:inherit;background:var(--panel);width:min(480px,96vw);max-height:90dvh;overflow:auto}
+.desk-dialog::backdrop{background:#05070caa}
+.desk-dialog h3{margin:0 0 12px}
+.binding input:not([type=checkbox]){width:46%}
+.binding button{min-width:78px}
+.connections,#hardware{display:grid;gap:8px;margin-bottom:8px;min-width:0}
+.connections{grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr))}
+.connections article,#hardware article{padding:11px;border:1px solid var(--border);border-radius:11px;background:var(--panel);min-width:0;font-size:13px}
+.connections article output{display:block;color:var(--accent);font-size:11px;margin:4px 0}
+.connections :is(input,select,button){padding:6px;min-height:32px;font-size:12px}
+#remote-url{color:var(--accent);font-size:12px;overflow-wrap:anywhere}
+#hardware{container-type:inline-size}
+#hardware.dual{grid-template-columns:1fr 1fr}
+#hardware.offline{opacity:.65}
+#hardware article{padding:8px;overflow:auto}
+#hardware details,#hardware summary{margin-top:7px;font-size:11px;cursor:pointer}
+#hardware fieldset{border:0;min-width:0;margin:0;padding:0}
+#hardware fieldset:disabled{opacity:.65}
+.bus :is(button,select,input){flex:1 1 0;min-width:0;min-height:35px;padding:4px 2px;font-size:11px;white-space:normal;overflow-wrap:anywhere}
+.bus small{font-size:10px;width:25px}
+.bus .lit,.strip .lit{color:white;background:#a52f43;border-color:#f0707c}
+.bus-preview .lit,.strip [data-rode=cue].lit{background:#17624c;border-color:#57cd9a}
+.transitions button{min-height:40px;font-size:14px;font-weight:bold}
+.strips{display:flex;overflow-x:auto;gap:4px;scrollbar-width:thin;margin-top:6px}
+.strip{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:40px;flex:1}
+.strip b,.strip output{width:100%;text-align:center;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip button{width:100%;min-height:27px}
+.strip input[type=range]{writing-mode:vertical-lr;direction:rtl;appearance:auto;width:30px;height:clamp(85px,15dvh,185px);touch-action:none;padding:0;accent-color:var(--accent)}
+#hardware [type=range]:disabled{opacity:.5}
+body[data-workspace=quick] .desk:fullscreen{background:var(--bg);overflow:auto;height:100dvh;display:grid;grid-template-columns:var(--deck-split) 1fr}
+@media(min-width:901px){
+ body:not(.solo)[data-workspace=quick] .desk{grid-template-columns:var(--deck-split) minmax(0,1fr)}
+ body:not(.solo)[data-workspace=quick] .desk>section{min-width:0}
+ body:not(.solo)[data-workspace=quick] #pad-grid{gap:5px;grid-template-columns:repeat(var(--cols),minmax(0,1fr))}
+ body:not(.solo)[data-workspace=quick] #pad-grid button{min-height:clamp(48px,8.3dvh,84px);padding:4px 7px;gap:1px;overflow:hidden}
+ body:not(.solo)[data-padsize=S] #pad-grid button{min-height:44px}
+ body:not(.solo)[data-padsize=L] #pad-grid button{min-height:clamp(70px,11dvh,112px)}
+ body:not(.solo)[data-padsize=S] #pad-grid small{font-size:9px}
+ body:not(.solo)[data-padsize=S] #pad-grid b{font-size:12px}
+ body:not(.solo)[data-padsize=L] #pad-grid b{font-size:16px}
+ body:not(.solo)[data-workspace=quick] .monitors .preview-card:not(:fullscreen) .preview-wrap{height:min(var(--screen),31dvh)}
+}
+@media(max-height:700px) and (min-width:901px){
+ body:not(.solo)[data-workspace=quick] .monitors .preview-card:not(:fullscreen) .preview-wrap{height:min(var(--screen),21dvh)}
+ body:not(.solo)[data-workspace=quick] #pad-grid button{min-height:44px}
+ #editor .deck-tools :is(button,select){height:25px;min-height:25px;font-size:10px;padding:3px}
+}
+body.solo .desk>section:last-child:has(#hardware:not([hidden])){display:block}
+body.solo .desk>section:last-child>:not(#hardware){display:none}
+body.solo main{padding:6px}
+body.remote #pad-grid{gap:6px;padding:0;grid-template-columns:repeat(auto-fit,minmax(min(130px,43%),1fr))}
+body.remote #pad-grid button{min-height:clamp(65px,14dvh,144px);padding:6px;justify-content:center;align-items:center;text-align:center}
+body.remote #pad-grid b{font-size:clamp(14px,1.8vw,22px)}
+body.remote .desk{margin:0;gap:6px}
+body.remote #remote-full{display:block!important;position:fixed;bottom:5px;right:5px;opacity:.7;padding:5px;min-height:26px}
+.remote #app.disconnected #pad-grid,.remote #app.disconnected #hardware{opacity:.4;pointer-events:none}
+@media(min-width:930px){body.solo[data-workspace=quick] .desk:has(#hardware:not([hidden])){grid-template-columns:var(--deck-split) minmax(0,1fr)}}
+@media(max-width:600px){#hardware.dual{grid-template-columns:1fr}body.remote #pad-grid{grid-template-columns:1fr 1fr}body.remote #pad-grid button{min-height:clamp(56px,10dvh,90px)}}
+body[data-workspace=quick]:not(.solo) .toast{top:5px;bottom:auto;padding:8px 14px}
+#hardware.offline{pointer-events:none}
+.desk-dialog .dialog-error{color:#ff8d91;white-space:normal}

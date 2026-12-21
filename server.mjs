@@ -1,3 +1,5 @@
+import {Mixer} from './lib/mixer.mjs';
+import {Sequence} from './lib/sequence.mjs';
 import {nearby} from './lib/lan.mjs';
 import {Switcher} from './lib/atem.mjs';
 import http from 'node:http';
@@ -60,11 +62,22 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
       let name=source;
       if(source==='@program'||source==='@preview'){
         const program=source==='@program';
-        const scene=await obs.request(program?'GetCurrentProgramScene':'GetCurrentPreviewScene');
+        const scene=await obs.request(program?'GetCurrentProgramScene':'GetCurrentPreviewScene').catch(e=>{
+          if(!program&&obs.connected)throw new InputError('Preview · увімкніть Studio Mode / enable Studio Mode');
+          throw e;
+        });
         name=scene.sceneName||scene.currentProgramSceneName||scene.currentPreviewSceneName;
       }
+      try{
       const {imageData}=await obs.request('GetSourceScreenshot',{sourceName:name,imageFormat:'jpg',imageWidth:width,imageCompressionQuality:72});
       return {name,imageData};
+      }catch(error){
+        if(!obs.connected)throw error;
+        try{
+          const {imageData}=await obs.request('GetSourceScreenshot',{sourceName:name,imageFormat:'png',imageWidth:Math.min(width,640)});
+          return {name,imageData};
+        }catch{throw new InputError(source==='@preview'?'Preview · перевірте Studio Mode / check Studio Mode':'OBS · немає кадру / frame unavailable')}
+      }
     })();
     frames.set(key,{promise,until:Date.now()+200});
     return promise;
@@ -73,11 +86,27 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   const keyPath=path.join(dataDir,'deck.key');
   const deckKey=fs.existsSync(keyPath)?fs.readFileSync(keyPath,'utf8'):token();
   if(!fs.existsSync(keyPath))fs.writeFileSync(keyPath,deckKey,{mode:0o600});
-  const atem=new Switcher();
+  const atem=new Switcher(),mixer=new Mixer();
+  const prefsPath=path.join(dataDir,'connections.json');
+  let prefs={};
+  try{prefs=JSON.parse(fs.readFileSync(prefsPath,'utf8'))}catch{}
+  function remember(key,value){
+    prefs[key]=value;fs.writeFileSync(prefsPath,JSON.stringify(prefs),{mode:0o600});
+  }
+  if(prefs.atem)atem.connect(prefs.atem).catch(()=>{});
+  if(prefs.rode)mixer.connect(prefs.rode).catch(()=>{});
+  const sequence=new Sequence(()=>state,execute);
+  async function execute(action,signal){
+    if(action?.type==='atem')return atem.run(action.data);
+    if(action?.type==='rode')return mixer.run(action.data,signal);
+    dispatch(action);
+  }
   async function runAction(action){
     const pad=action?.type==='deck.fire'&&Number.isInteger(action.data?.index)&&state.pads?.[action.data.index];
-    if(pad?.type==='atem')await atem.run(pad.data);
-    else dispatch(action);
+    if(pad?.type==='multi')return sequence.start(pad);
+    if(['live.clear','project.load','project.new','project.copy'].includes(pad?.type||action?.type))sequence.cancel();
+    if(pad&&['atem','rode'].includes(pad.type))return execute(pad);
+    dispatch(action);
   }
   async function trigger(index){
     if(!Number.isInteger(index)||index<1||index>32)throw new InputError('Pad');
@@ -201,7 +230,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
       const unlocked=easy&&!publicUrl&&nearby(req.socket.remoteAddress.replace(/^::ffff:/,''));
       // 1.5.x Windows clients compare the original, unversioned response byte for byte.
       if(route==='/api/access')return json(res,200,{app:url.searchParams.get('client')==='lazycue'?'LazyCue':'Overlazy',easy:unlocked});
-      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.6.0' });
+      if (route === '/api/health') return json(res, 200, { ok: true, version: '1.7.0' });
       if (route === '/api/auth' && req.method === 'POST') {
         limit(`login:${req.socket.remoteAddress}`, 12, 60000);
         const input = await body(req);
@@ -249,9 +278,28 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
         if (route === '/api/state' && req.method === 'GET') return json(res, 200, { ...payload('control'), meta: meta(req) });
         if (route === '/api/action' && req.method === 'POST') {
           limit(`action:${req.socket.remoteAddress}`, 240, 60000);
-          const action = await body(req);
+          const action = await body(req,220000);
           if (action.type === 'poll.vote') throw new InputError('Голосуйте через сторінку учасника');
           await runAction(action); return json(res, 200, payload('control'));
+        }
+        if(route==='/api/desk'&&req.method==='GET'){
+          return json(res,200,{atem:atem.read(),rode:mixer.read(),obs:obs.connected,sequence:sequence.status});
+        }
+        if(route==='/api/sequence/stop'&&req.method==='POST'){
+          sequence.cancel();return json(res,200,{ok:true});
+        }
+        if(route==='/api/rode'&&req.method==='POST'){
+          limit('rode',1500,60000);
+          const command=await body(req,1024);
+          if(['connect','disconnect','lock'].includes(command.action)){
+            if(!local(req))return json(res,403,{error:'Connect from localhost'});
+            if(command.action==='lock')mixer.locked=command.value!==false;
+            else if(command.action==='connect'){
+              await mixer.connect(command);
+              remember('rode',command.remember?{mix:command.mix,mode:command.mode}:null);
+            }else{remember('rode',null);await mixer.close()}
+          }else await mixer.run(command);
+          return json(res,200,mixer.read());
         }
         if(route==='/api/atem'){
           if(req.method==='POST'){
@@ -259,8 +307,8 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
             const command=await body(req,1024);
             if(['connect','disconnect'].includes(command.action)){
               if(!local(req))return json(res,403,{error:'Connect from localhost'});
-              if(command.action==='connect')await atem.connect(command.ip);
-              else await atem.close();
+              if(command.action==='connect'){await atem.connect(command.ip);remember('atem',command.remember?command.ip:null)}
+              else{remember('atem',null);await atem.close()}
             }else await atem.run(command);
           }
           return json(res,200,atem.read());
@@ -269,7 +317,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           const host=url.searchParams.get('ip');
           if(!addresses.includes(host))throw new InputError('LAN IP');
           const qr=(await import('qrcode')).default;
-          return json(res,200,{png:await qr.toDataURL('http://'+host+':'+server.address().port+'/control',{width:280})});
+          return json(res,200,{png:await qr.toDataURL('http://'+host+':'+server.address().port+'/control'+(url.searchParams.has('remote')?'?panel=quick&remote=1':''),{width:280})});
         }
         if(route==='/api/library'){
           if(req.method==='GET')return json(res,200,library.list());
@@ -315,7 +363,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           const width=Number(url.searchParams.get('width'));
           return json(res,200,await snapshot(text(url.searchParams.get('source'),200),[480,640,960,1280].includes(width)?width:640));
         }
-        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.6.0',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
+        if(route==='/api/diagnostics')return json(res,200,{uptime:process.uptime(),version:'1.7.0',clients:clients.size,memory:process.memoryUsage(),errors:recentErrors});
         if(route==='/api/monitor/levels')return json(res,200,{inputs:obs.levels()});
         if(route==='/api/monitor/stats'){
           const stats=obs.connected?await obs.request('GetStats'):{};
@@ -395,7 +443,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   return {
     server, secrets, getState: () => structuredClone(state),
     async start() { await enableHardware();await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); }); return server.address(); },
-    async close() { await atem.close();hardware?.clients.forEach(ws=>ws.terminate());clearTimeout(deadline);clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
+    async close() { sequence.cancel();await mixer.close();await atem.close();hardware?.clients.forEach(ws=>ws.terminate());clearTimeout(deadline);clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
     addresses,refreshAddresses
   };
 }

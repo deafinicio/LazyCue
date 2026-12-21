@@ -30,6 +30,6 @@ try{
  await p.click('[data-tab="projects"]');await p.click('#project-copy');
  await p.locator('.project-row').filter({hasText:'Show B'}).waitFor();
  await p.click('[data-op="load"]');await p.waitForFunction(()=>document.querySelector('[data-id="main"] small')?.textContent==='Active');
- await p.click('[data-tab="atem"]');await p.locator('#atem-ip').waitFor();
+ await p.click('[data-tab="connect"]');await p.locator('#atem-ip').waitFor();
  assert.deepEqual(errors,[]);console.log('Access, shortcuts, reorder, removal, project switch and ATEM panel OK');
 }finally{await browser.close();await app.close();fs.rmSync(dir,{recursive:true,force:true})}

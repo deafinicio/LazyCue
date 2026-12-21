@@ -12,7 +12,6 @@ const en=language==='en';
 const tabs={
   quick:['Quick Control',en?'Control surface':'Пульт оператора',en?'Tap to fire. Configure to assign controls.':'Натисніть, щоб запустити. Для зміни призначень виберіть «Налаштувати».'],
   projects:[en?'Projects':'Проєкти',en?'Library':'Бібліотека',en?'One active project for all operators':'Один активний проєкт для всіх операторів'],
-  atem:['ATEM','ATEM · M/E 1',en?'Ethernet switcher control':'Керування відеомікшером через Ethernet'],
   clip:[en?'Clip':'Відео','',''],
   canvas:[en?'Editor & media':'Редактор і медіа',en?'Layers':'Шари',en?'Edit in Preview. Take the layout when ready.':'Редагуйте макет у репетиції. Виведіть його в ефір, коли будете готові.'],
   monitor:[en?'Video return':'Моніторинг','OBS · WebRTC',en?'Operator monitors only':'Відео лише на моніторах оператора'],
@@ -31,11 +30,18 @@ const tabs={
   connect:[tr("Підключення"),tr("Адреси та доступ"),tr("Підключення OBS, оператора й аудиторії.")]
 };
 const params=new URLSearchParams(location.search);
+const remote=params.has('remote');
 const recovery=params.get('safe')==='1';
 const lite=params.has('lite')||matchMedia('(max-width: 900px), (pointer: coarse)').matches;
 let proofSerial=0,previewDelay,lastSample,effectRefresh;
-let state, meta, activeTab=Object.hasOwn(tabs,params.get('panel'))?params.get('panel'):'slate', events, offset=0, toastTimer, connected=false;
-function toast(message, error=false) { $('#toast').textContent=message; $('#toast').className=`toast show${error?' error':''}`; clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4000); }
+let state, meta, activeTab=remote?'quick':params.get('panel')==='atem'?'connect':Object.hasOwn(tabs,params.get('panel'))?params.get('panel'):'slate', events, offset=0, toastTimer, connected=false;
+function toast(message, error=false) {
+  const dialog=$('dialog[open]');
+  if(error&&dialog){
+    const node=dialog.querySelector('.dialog-error')||dialog.appendChild(document.createElement('p'));
+    node.className='dialog-error';node.textContent=message;node.scrollIntoView({block:'nearest'});return;
+  }
+  $('#toast').textContent=message; $('#toast').className=`toast show${error?' error':''}`; clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4000); }
 async function request(url, data, method) {
   const res=await fetch(url,{method:method || (data === undefined?'GET':'POST'),headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
   const result=await res.json();
@@ -163,7 +169,13 @@ function clipPanel(){
    <p class="hint">${en?'Plays once over the full frame. To start automatically, select it under Starting screen → After countdown.':'Один показ на весь екран. Для автоматичного запуску виберіть ролик у «Заставка → Після відліку».'}</p>
    <button type="submit">${en?'Play on output':'В ефір · відео'}</button></form>`;
 }
+const drafts=new Map();
+let draftKey;
 function nav(tab) {
+  if(remote)tab='quick';
+  if(draftKey&&$('#editor form'))drafts.set(draftKey,[...$('#editor form').elements].filter(x=>x.name&&x.type!=='file').map(x=>[x.name,x.type==='checkbox'?x.checked:x.value]));
+  draftKey=['slate','timer','speakers','effects'].includes(tab)?(state.projectId||'main')+'/'+tab:'';
+
   if(tab==='clip'&&!library.current())tab='canvas';
   const editing=['canvas','logo','clip'].includes(tab);
   const section=editing?'canvas':tab;
@@ -185,6 +197,11 @@ function nav(tab) {
     $('#proof-footer').append(button);
   }
   if(tab==='effects')$('#effect-form').elements.kind.value='confetti';
+  for(const [key,v] of drafts.get(draftKey)||[]){
+    const input=$('#editor form').elements.namedItem(key);
+    if(input)if(input.type==='checkbox')input.checked=v;else input.value=v;
+  }
+  if(drafts.has(draftKey))$('#editor form').dispatchEvent(new Event('change',{bubbles:true}));
   rehearse();
   const active=$('#nav .active');
   if(innerWidth<=900)$('#nav').scrollLeft=active.offsetLeft-40;
@@ -287,8 +304,8 @@ function renderTickers(){
 
 function pollsPanel() { return `<div class="note-box">${meta.demo?`${tr("Додайте пробні голоси кнопками")} <strong>＋ / −</strong> ${tr("або відкрийте форму відповіді в новій вкладці. Це демонстрація: дані не передаються іншим пристроям чи віддаленій аудиторії.")}`:`${tr("Оператор може додавати голоси з чату кнопками")} <strong>＋ / −</strong>${tr(". Голосування за окремим посиланням працює в локальній мережі; для віддалених учасників потрібна публічна HTTPS-адреса сервера.")}`}</div><div id="poll-current"></div><details><summary>${tr("Нове голосування")}</summary><form id="poll-form"><label>${tr("Запитання")}<input name="question" maxlength="180" required placeholder="${tr("Що розберемо наступним?")}"></label><label>${tr("Варіанти — кожен із нового рядка")}<textarea name="options" required placeholder="${tr("Практичний приклад&#10;Поширені помилки&#10;Відповіді на запитання")}"></textarea></label><button type="submit" class="primary full">${tr("Створити голосування")}</button></form></details><div class="section-label">${tr("ЗБЕРЕЖЕНІ ГОЛОСУВАННЯ")}</div><div id="poll-list"></div>`; }
 function scenesPanel() { return `<div class="note-box">${tr("Сцена зберігає")} <strong>${tr("поточну композицію графіки")}</strong> ${tr("та оформлення. Сцена не перемикає відеоджерела. Таймер і голосування не запускаються з пресету.")}</div><form id="scene-form"><label>${tr("Назва композиції")}<input name="name" maxlength="80" required placeholder="${tr("Вступ / Ведучий / Запитання")}"></label><button class="primary full" type="submit">${tr("Зберегти поточну композицію")}</button></form><div id="scenes-list"></div><div class="section-label">${tr("ОСТАННІ КОМАНДИ")}</div><div id="history-list"></div>`; }
-function obsPanel() { return `<div class="note-box"><strong>${tr("LUT змінює відео в OBS.")}</strong> ${tr("Прозорий Browser Source сам не може перефарбувати камеру під ним. Ця панель керує вже доданими фільтрами через OBS WebSocket 5.")}</div><form id="obs-form"><div class="two"><label>${tr("Порт")}<input name="port" type="number" value="4455" min="1024" max="65535" required></label><label>${tr("Сервер")}<input value="127.0.0.1" disabled></label></div><label>${tr("Пароль OBS WebSocket")}<input name="password" type="password" autocomplete="off" placeholder="${tr("З налаштувань OBS")}"></label><button class="primary full" type="submit">${tr("Підключити OBS")}</button></form><div id="obs-state" class="hint">${meta.obs.connected?tr("OBS підключено"):tr("OBS не підключено")}</div><div class="buttons"><button id="load-obs">${tr("Оновити джерела")}</button><button id="disconnect-obs">${tr("Відключити")}</button></div><label style="margin-top:16px">${tr("Джерело відео")}<select id="obs-source"><option value="">${tr("Спочатку підключіть OBS")}</option></select></label><div id="obs-filters"></div><details><summary>${tr("Як підготувати LUT")}</summary><p>${tr("В OBS: Tools → WebSocket Server Settings → Enable WebSocket server. Залиште автентифікацію ввімкненою. Сервер цієї програми й OBS мають працювати на одному комп’ютері.")}</p><p>${tr("На потрібному джерелі відкрийте Filters → Effect Filters → Apply LUT та оберіть свій LUT. Потім оновіть джерела в панелі. Можна вмикати фільтр та змінювати його інтенсивність.")}</p><p>${tr("Фільтр діє на все зображення вибраного джерела.")}</p></details>`; }
-function connectPanel() { return `<div class="status-bar"><span class="dot green"></span> ${tr("Сервер синхронізує оверлей наживо")}</div><div class="section-label">1 / OBS STUDIO</div><div class="note-box">Sources → + → <strong>Browser</strong>${tr(". Розмір")} <strong>${dims(state.output||"1920x1080")}</strong>${tr(". Розмістіть вище за відеоджерела.")}<code class="code-url">${escape(meta.overlayUrl)}</code><button id="copy-overlay-panel" class="full">${tr("Копіювати адресу оверлею")}</button></div><div class="section-label">${tr("2 / ПАНЕЛЬ ОПЕРАТОРА")}</div><div class="note-box">${tr("Відкрийте одну з адрес у тій самій мережі:")}${meta.lan.map(url=>`<code class="code-url">${escape(url)}/control</code>`).join('') || `<p>${tr("Мережеву адресу не знайдено. Підключіть пристрій до локальної мережі.")}</p>`}${tr("Код доступу:")} <details><summary>${tr("Показати код оператора")}</summary><code class="code-url">${escape(meta.operatorCode)}</code></details></div><div class="section-label">${tr("3 / ВІДЕОКОНФЕРЕНЦІЇ")}</div><div class="note-box">${tr("В OBS натисніть")} <strong>Start Virtual Camera</strong>${tr(". У застосунку для відеозустрічей виберіть")} <strong>OBS Virtual Camera</strong>${tr(". Звук налаштуйте окремо.")}</div><details><summary>${tr("Якщо панель недоступна через мережу")}</summary><p>${tr("Сервер запускається на комп’ютері з OBS. Windows Firewall має дозволяти Node.js у приватній мережі. Пристрої мають бути в одній мережі без ізоляції клієнтів.")}</p><p>${tr("Не передавайте аудиторії код оператора або адресу оверлею. Для голосування існує окреме посилання з обмеженим доступом.")}</p></details>`; }
+function obsPanel() { return `<div class="note-box"><strong>${tr("LUT змінює відео в OBS.")}</strong> ${tr("Прозорий Browser Source сам не може перефарбувати камеру під ним. Ця панель керує вже доданими фільтрами через OBS WebSocket 5.")}</div><div class="buttons"><button id="load-obs">${tr("Оновити джерела")}</button></div><label style="margin-top:16px">${tr("Джерело відео")}<select id="obs-source"><option value="">${tr("Спочатку підключіть OBS")}</option></select></label><div id="obs-filters"></div><details><summary>${tr("Як підготувати LUT")}</summary><p>${tr("В OBS: Tools → WebSocket Server Settings → Enable WebSocket server. Залиште автентифікацію ввімкненою. Сервер цієї програми й OBS мають працювати на одному комп’ютері.")}</p><p>${tr("На потрібному джерелі відкрийте Filters → Effect Filters → Apply LUT та оберіть свій LUT. Потім оновіть джерела в панелі. Можна вмикати фільтр та змінювати його інтенсивність.")}</p><p>${tr("Фільтр діє на все зображення вибраного джерела.")}</p></details>`; }
+function connectPanel() { return `<div id="obs-controls"><form id="obs-form"><div class="two"><label>${tr("Порт")}<input name="port" type="number" value="${Number(localStorage.obsPort)||4455}" min="1024" max="65535" required></label><label>${tr("Сервер")}<input value="127.0.0.1" disabled></label></div><label>${tr("Пароль OBS WebSocket")}<input name="password" type="password" autocomplete="off" placeholder="${tr("З налаштувань OBS")}"></label><label><input type="checkbox" name="reconnect" checked>${en?'Reconnect during session':'Відновлювати зв’язок протягом сесії'}</label><button class="primary full" type="submit">${tr("Підключити OBS")}</button></form><div id="obs-state" class="hint">${meta.obs.connected?tr("OBS підключено"):tr("OBS не підключено")}</div><div class="buttons"><button id="disconnect-obs">${tr("Відключити")}</button></div></div><div class="status-bar"><span class="dot green"></span> ${tr("Сервер синхронізує оверлей наживо")}</div><div class="section-label">1 / OBS STUDIO</div><div class="note-box">Sources → + → <strong>Browser</strong>${tr(". Розмір")} <strong>${dims(state.output||"1920x1080")}</strong>${tr(". Розмістіть вище за відеоджерела.")}<code class="code-url">${escape(meta.overlayUrl)}</code><button id="copy-overlay-panel" class="full">${tr("Копіювати адресу оверлею")}</button></div><div class="section-label">${tr("2 / ПАНЕЛЬ ОПЕРАТОРА")}</div><div class="note-box">${tr("Відкрийте одну з адрес у тій самій мережі:")}${meta.lan.map(url=>`<code class="code-url">${escape(url)}/control</code>`).join('') || `<p>${tr("Мережеву адресу не знайдено. Підключіть пристрій до локальної мережі.")}</p>`}${tr("Код доступу:")} <details><summary>${tr("Показати код оператора")}</summary><code class="code-url">${escape(meta.operatorCode)}</code></details></div><div class="section-label">${tr("3 / ВІДЕОКОНФЕРЕНЦІЇ")}</div><div class="note-box">${tr("В OBS натисніть")} <strong>Start Virtual Camera</strong>${tr(". У застосунку для відеозустрічей виберіть")} <strong>OBS Virtual Camera</strong>${tr(". Звук налаштуйте окремо.")}</div><details><summary>${tr("Якщо панель недоступна через мережу")}</summary><p>${tr("Сервер запускається на комп’ютері з OBS. Windows Firewall має дозволяти Node.js у приватній мережі. Пристрої мають бути в одній мережі без ізоляції клієнтів.")}</p><p>${tr("Не передавайте аудиторії код оператора або адресу оверлею. Для голосування існує окреме посилання з обмеженим доступом.")}</p></details>`; }
 function dynamic() {
   $('#app').dataset.revision=state.revision;
   const q=state.live.question, showDone=$('#show-done').checked;
@@ -342,9 +359,9 @@ function bindForms() {
   onForm('poll-form',async(d,f)=>{await act('poll.create',{question:d.question,options:d.options.split('\n').map(s=>s.trim()).filter(Boolean)});f.reset();f.closest('details').open=false;toast(tr("Голосування створено без показу в ефірі"));});
   onForm('scene-form',async(d,f)=>{await act('scene.save',d);f.reset();toast(tr("Композицію збережено"));});
   onForm('slate-form',async(d,f)=>{const data=slateData(f);await act('slate.set',data);if(data.background==='youtube'&&f.isConnected)rehearse();toast(tr("Заставка на виході"));});
-  onForm('obs-form',async(d,f)=>{$('#obs-state').textContent=tr("Підключення до OBS…");let r;try{r=await request('/api/obs/connect',{port:Number(d.port),password:d.password});}catch(error){$('#obs-state').textContent=error.message;throw error;}f.elements.password.value='';meta.obs=r;$('#obs-state').textContent=tr("OBS підключено");await loadObs();toast(tr("OBS підключено"));});
+  onForm('obs-form',async(d,f)=>{$('#obs-state').textContent=tr("Підключення до OBS…");let r;try{r=await request('/api/obs/connect',{port:Number(d.port),password:d.password,reconnect:!!d.reconnect});}catch(error){$('#obs-state').textContent=error.message;throw error;}f.elements.password.value='';localStorage.obsPort=d.port;meta.obs=r;$('#obs-state').textContent=tr("OBS підключено");if($('#obs-source'))await loadObs();toast(tr("OBS підключено"));});
   if($('#load-obs')) $('#load-obs').onclick=()=>safe(loadObs);
-  if($('#disconnect-obs')) $('#disconnect-obs').onclick=()=>safe(async()=>{await request('/api/obs/disconnect',{});$('#obs-state').textContent=tr("OBS відключено");$('#obs-filters').replaceChildren();});
+  if($('#disconnect-obs')) $('#disconnect-obs').onclick=()=>safe(async()=>{await request('/api/obs/disconnect',{});$('#obs-state').textContent=tr("OBS відключено");meta.obs.connected=false;$('#obs-filters')?.replaceChildren();});
   if($('#obs-source')) $('#obs-source').onchange=()=>safe(loadFilters);
 }
 async function loadObs(){const data=await request('/api/obs/inputs');$('#obs-source').innerHTML=`<option value="">${tr("Оберіть джерело")}</option>`+data.inputs.map(i=>`<option value="${escape(i.inputName)}">${escape(i.inputName)}</option>`).join('');}
@@ -383,7 +400,7 @@ document.addEventListener('change',e=>{
   if(e.target.dataset.lut)safe(async()=>{await request('/api/obs/filter',{sourceName:$('#obs-source').value,filterName:e.target.dataset.lut,amount:Number(e.target.value)/100});toast(tr("Інтенсивність LUT змінено"));});
 });
 $('#clear-live').onclick=()=>safe(async()=>{await act('live.clear');toast(tr("Усю графіку приховано"));});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.fullscreenElement&&!e.target.closest('input,textarea,select')&&state&&!$('#app').hidden){e.preventDefault();$('#clear-live').click();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dialog[open]')&&!document.fullscreenElement&&!e.target.closest('input,textarea,select')&&state&&!$('#app').hidden){e.preventDefault();$('#clear-live').click();}});
 $('#show-done').onchange=dynamic;
 $('#editor').addEventListener('input',draftChanged);
 $('#editor').addEventListener('keydown',e=>{
@@ -408,7 +425,7 @@ async function boot(){const data=await request('/api/state');state=data.state;me
 for(const field of ['overlayUrl','audienceUrl']){
   const url=new URL(meta[field]);url.searchParams.set('lang',language);meta[field]=url.href;
 }
-offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;if(recovery){
+offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;if(remote){$('.monitors').hidden=true}else if(recovery){
   $('.monitors').hidden=true;
   $('#recovery').hidden=false;
 }else{
@@ -448,7 +465,7 @@ setInterval(()=>{$('#clock').textContent=new Date().toLocaleTimeString(language=
 
 
 function monitor(frame,size){
-  if(recovery)return;
+  if(recovery||remote)return;
   const [width,height]=size.split('x').map(Number);
   const ratio=Math.min(1,(lite?480:1280)/Math.max(width,height));
   const w=Math.round(width*ratio),h=Math.round(height*ratio);
@@ -512,7 +529,7 @@ async function rehearse(sample){
   let label=`${tr("Зразок ·")} `+tabs[activeTab][0];
   try{
     setupDraft();
-    if(recovery)return;
+    if(recovery||remote)return;
     const form=$('#editor form'),d=form?values(form):{};
     if(activeTab==='clip'){
       const clip=library.clip(library.current(),false);

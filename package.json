@@ -1,8 +1,10 @@
 {
   "name": "lazycue",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "dependencies": {
+    "@julusian/midi": "3.9.0",
+    "node-hid": "3.5.0",
     "atem-connection": "3.11.1",
     "lottie-web": "5.13.0",
     "qrcode": "1.5.4",
@@ -17,7 +19,7 @@
   "scripts": {
     "start": "node server.mjs --open",
     "test": "node --test test/*.test.mjs",
-    "check": "node --check server.mjs && node --check public/app.js && node --check public/overlay.js && node --check public/vote.js",
+    "check": "node --check server.mjs && node --check public/app.js && node --check public/desk.js && node --check public/studio.js && node --check lib/mixer.mjs && node --check lib/sequence.mjs && node --check public/overlay.js && node --check public/vote.js",
     "build:demo": "node scripts/build-demo.mjs"
   }
 }

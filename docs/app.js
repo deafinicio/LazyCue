@@ -1,8 +1,8 @@
-import {demoRequest,DemoEvents} from './demo-transport.js?v=a9b5ba2d4757';
-import {createLibrary} from './library.js?v=a9b5ba2d4757';
-import {createStudio} from './studio.js?v=a9b5ba2d4757';
-import { tr, language } from './locale.js?v=a9b5ba2d4757';
-import { expireLayers, presetBox, sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=a9b5ba2d4757';
+import {demoRequest,DemoEvents} from './demo-transport.js?v=c617d78f5ce1';
+import {createLibrary} from './library.js?v=c617d78f5ce1';
+import {createStudio} from './studio.js?v=c617d78f5ce1';
+import { tr, language } from './locale.js?v=c617d78f5ce1';
+import { expireLayers, presetBox, sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=c617d78f5ce1';
 const $ = s => document.querySelector(s);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
 const paths = { question:'M5 5h14v10H9l-4 4V5zm4 4h6m-6 3h4', speakers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m10-13a3 3 0 1 1-6 0 3 3 0 0 1 6 0m4 6a4 4 0 0 1 4 4v3', timer:'M12 8v5l3 2M9 2h6m3 3 2 2M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0', graphics:'M3 4h18v16H3V4zm0 11 5-5 5 5 4-3 4 4M15 8h.01', polls:'M4 20V11h4v9m3 0V4h4v16m3 0v-6h4v6', scenes:'M3 4h18v12H3zM7 20h10m-5-4v4', effects:'m12 2 2.8 6.2L22 11l-7.2 2.8L12 21l-2.8-7.2L2 11l7.2-2.8L12 2z', obs:'M4 4h16v12H4zM8 20h8m-4-4v4m-4-9 3 3 5-6', connect:'M8 8 4 12l4 4m8-8 4 4-4 4m-3-11-2 22' };
@@ -13,7 +13,6 @@ const en=language==='en';
 const tabs={
   quick:['Quick Control',en?'Control surface':'Пульт оператора',en?'Tap to fire. Configure to assign controls.':'Натисніть, щоб запустити. Для зміни призначень виберіть «Налаштувати».'],
   projects:[en?'Projects':'Проєкти',en?'Library':'Бібліотека',en?'One active project for all operators':'Один активний проєкт для всіх операторів'],
-  atem:['ATEM','ATEM · M/E 1',en?'Ethernet switcher control':'Керування відеомікшером через Ethernet'],
   clip:[en?'Clip':'Відео','',''],
   canvas:[en?'Editor & media':'Редактор і медіа',en?'Layers':'Шари',en?'Edit in Preview. Take the layout when ready.':'Редагуйте макет у репетиції. Виведіть його в ефір, коли будете готові.'],
   monitor:[en?'Video return':'Моніторинг','OBS · WebRTC',en?'Operator monitors only':'Відео лише на моніторах оператора'],
@@ -32,11 +31,18 @@ const tabs={
   connect:[tr("Підключення"),tr("Адреси та доступ"),tr("Підключення OBS, оператора й аудиторії.")]
 };
 const params=new URLSearchParams(location.search);
+const remote=params.has('remote');
 const recovery=params.get('safe')==='1';
 const lite=params.has('lite')||matchMedia('(max-width: 900px), (pointer: coarse)').matches;
 let proofSerial=0,previewDelay,lastSample,effectRefresh;
-let state, meta, activeTab=Object.hasOwn(tabs,params.get('panel'))?params.get('panel'):'slate', events, offset=0, toastTimer, connected=false;
-function toast(message, error=false) { $('#toast').textContent=message; $('#toast').className=`toast show${error?' error':''}`; clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4000); }
+let state, meta, activeTab=remote?'quick':params.get('panel')==='atem'?'connect':Object.hasOwn(tabs,params.get('panel'))?params.get('panel'):'slate', events, offset=0, toastTimer, connected=false;
+function toast(message, error=false) {
+  const dialog=$('dialog[open]');
+  if(error&&dialog){
+    const node=dialog.querySelector('.dialog-error')||dialog.appendChild(document.createElement('p'));
+    node.className='dialog-error';node.textContent=message;node.scrollIntoView({block:'nearest'});return;
+  }
+  $('#toast').textContent=message; $('#toast').className=`toast show${error?' error':''}`; clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),4000); }
 async function request(url,data,method){return demoRequest(url,data,method);}
 function receive(message) {
   // HTTP command responses and SSE can arrive in a different order across two operators.
@@ -159,7 +165,13 @@ function clipPanel(){
    <p class="hint">${en?'Plays once over the full frame. To start automatically, select it under Starting screen → After countdown.':'Один показ на весь екран. Для автоматичного запуску виберіть ролик у «Заставка → Після відліку».'}</p>
    <button type="submit">${en?'Play on output':'В ефір · відео'}</button></form>`;
 }
+const drafts=new Map();
+let draftKey;
 function nav(tab) {
+  if(remote)tab='quick';
+  if(draftKey&&$('#editor form'))drafts.set(draftKey,[...$('#editor form').elements].filter(x=>x.name&&x.type!=='file').map(x=>[x.name,x.type==='checkbox'?x.checked:x.value]));
+  draftKey=['slate','timer','speakers','effects'].includes(tab)?(state.projectId||'main')+'/'+tab:'';
+
   if(tab==='clip'&&!library.current())tab='canvas';
   const editing=['canvas','logo','clip'].includes(tab);
   const section=editing?'canvas':tab;
@@ -181,6 +193,11 @@ function nav(tab) {
     $('#proof-footer').append(button);
   }
   if(tab==='effects')$('#effect-form').elements.kind.value='confetti';
+  for(const [key,v] of drafts.get(draftKey)||[]){
+    const input=$('#editor form').elements.namedItem(key);
+    if(input)if(input.type==='checkbox')input.checked=v;else input.value=v;
+  }
+  if(drafts.has(draftKey))$('#editor form').dispatchEvent(new Event('change',{bubbles:true}));
   rehearse();
   const active=$('#nav .active');
   if(innerWidth<=900)$('#nav').scrollLeft=active.offsetLeft-40;
@@ -338,9 +355,9 @@ function bindForms() {
   onForm('poll-form',async(d,f)=>{await act('poll.create',{question:d.question,options:d.options.split('\n').map(s=>s.trim()).filter(Boolean)});f.reset();f.closest('details').open=false;toast(tr("Голосування створено без показу в ефірі"));});
   onForm('scene-form',async(d,f)=>{await act('scene.save',d);f.reset();toast(tr("Композицію збережено"));});
   onForm('slate-form',async(d,f)=>{const data=slateData(f);await act('slate.set',data);if(data.background==='youtube'&&f.isConnected)rehearse();toast(tr("Заставка на виході"));});
-  onForm('obs-form',async(d,f)=>{$('#obs-state').textContent=tr("Підключення до OBS…");let r;try{r=await request('/api/obs/connect',{port:Number(d.port),password:d.password});}catch(error){$('#obs-state').textContent=error.message;throw error;}f.elements.password.value='';meta.obs=r;$('#obs-state').textContent=tr("OBS підключено");await loadObs();toast(tr("OBS підключено"));});
+  onForm('obs-form',async(d,f)=>{$('#obs-state').textContent=tr("Підключення до OBS…");let r;try{r=await request('/api/obs/connect',{port:Number(d.port),password:d.password,reconnect:!!d.reconnect});}catch(error){$('#obs-state').textContent=error.message;throw error;}f.elements.password.value='';localStorage.obsPort=d.port;meta.obs=r;$('#obs-state').textContent=tr("OBS підключено");if($('#obs-source'))await loadObs();toast(tr("OBS підключено"));});
   if($('#load-obs')) $('#load-obs').onclick=()=>safe(loadObs);
-  if($('#disconnect-obs')) $('#disconnect-obs').onclick=()=>safe(async()=>{await request('/api/obs/disconnect',{});$('#obs-state').textContent=tr("OBS відключено");$('#obs-filters').replaceChildren();});
+  if($('#disconnect-obs')) $('#disconnect-obs').onclick=()=>safe(async()=>{await request('/api/obs/disconnect',{});$('#obs-state').textContent=tr("OBS відключено");meta.obs.connected=false;$('#obs-filters')?.replaceChildren();});
   if($('#obs-source')) $('#obs-source').onchange=()=>safe(loadFilters);
 }
 async function loadObs(){const data=await request('/api/obs/inputs');$('#obs-source').innerHTML=`<option value="">${tr("Оберіть джерело")}</option>`+data.inputs.map(i=>`<option value="${escape(i.inputName)}">${escape(i.inputName)}</option>`).join('');}
@@ -379,7 +396,7 @@ document.addEventListener('change',e=>{
   if(e.target.dataset.lut)safe(async()=>{await request('/api/obs/filter',{sourceName:$('#obs-source').value,filterName:e.target.dataset.lut,amount:Number(e.target.value)/100});toast(tr("Інтенсивність LUT змінено"));});
 });
 $('#clear-live').onclick=()=>safe(async()=>{await act('live.clear');toast(tr("Усю графіку приховано"));});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.fullscreenElement&&!e.target.closest('input,textarea,select')&&state&&!$('#app').hidden){e.preventDefault();$('#clear-live').click();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dialog[open]')&&!document.fullscreenElement&&!e.target.closest('input,textarea,select')&&state&&!$('#app').hidden){e.preventDefault();$('#clear-live').click();}});
 $('#show-done').onchange=dynamic;
 $('#editor').addEventListener('input',draftChanged);
 $('#editor').addEventListener('keydown',e=>{
@@ -404,7 +421,7 @@ async function boot(){const data=await request('/api/state');state=data.state;me
 for(const field of ['overlayUrl','audienceUrl']){
   const url=new URL(meta[field]);url.searchParams.set('lang',language);meta[field]=url.href;
 }
-offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;if(recovery){
+offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;if(remote){$('.monitors').hidden=true}else if(recovery){
   $('.monitors').hidden=true;
   $('#recovery').hidden=false;
 }else{
@@ -445,7 +462,7 @@ setInterval(()=>{$('#clock').textContent=new Date().toLocaleTimeString(language=
 
 
 function monitor(frame,size){
-  if(recovery)return;
+  if(recovery||remote)return;
   const [width,height]=size.split('x').map(Number);
   const ratio=Math.min(1,(lite?480:1280)/Math.max(width,height));
   const w=Math.round(width*ratio),h=Math.round(height*ratio);
@@ -509,7 +526,7 @@ async function rehearse(sample){
   let label=`${tr("Зразок ·")} `+tabs[activeTab][0];
   try{
     setupDraft();
-    if(recovery)return;
+    if(recovery||remote)return;
     const form=$('#editor form'),d=form?values(form):{};
     if(activeTab==='clip'){
       const clip=library.clip(library.current(),false);

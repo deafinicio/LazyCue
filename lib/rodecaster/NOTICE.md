@@ -1,0 +1,1 @@
+USB device and transport from https://github.com/gcdkgrnvle/companion-module-rode-rodecaster2 at 6631204c91471355c9ab36bb01278c269abe9eef. MIT, see LICENSE and protocol/LICENSE. The optional filesystem tracing hook has been removed. LazyCue does not borrow faders or detach sends.
