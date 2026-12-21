@@ -1,6 +1,12 @@
 ![LazyCue](brand/banner.png)
 
-# LazyCue · Графіка для OBS Studio та керування ATEM
+# LazyCue Studio 2 · Настільна студія для Windows
+
+[Інструкція Studio 2.0.0-alpha.3](STUDIO2.md#uk) · [Тестові збірки](https://github.com/deafinicio/LazyCue/actions/workflows/studio2.yml)
+
+Відео з ATEM, камери, вікна чи екрана, графіка, PiP, запис WebM і віртуальна камера в одній програмі. Мережевий доступ вмикається за потреби. Нижче описано окрему гілку 1.x для роботи з OBS.
+
+## LazyCue 1.x · Графіка для OBS Studio та керування ATEM
 
 *Менше клопоту. Більше шоу.*
 

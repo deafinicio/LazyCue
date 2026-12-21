@@ -32,8 +32,10 @@ jobs:
           & $compiler /Qp studio2/setup.iss
           if ($LASTEXITCODE) { throw 'Packaging failed' }
           Get-FileHash dist/*.exe | Format-List
+      - name: Install, verify a real title on the camera, and uninstall
+        run: ./studio2/test-install.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: LazyCue-Studio-2.0.0-alpha.2-x64
+          name: LazyCue-Studio-2.0.0-alpha.3-x64
           path: dist/*.exe
           if-no-files-found: error

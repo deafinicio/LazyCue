@@ -29,6 +29,15 @@
     document.querySelector('#lc-input').value='black:';
     document.querySelector('#lc-take').click();
     await until((a,b)=>[...a,...b].every(x=>x<35));
-    return 'DirectShow readback and CUT OK';
+    const title=await fetch('/api/action',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({type:'title.take',data:{name:'LazyCue Studio',role:'Camera test'}})});
+    if(!title.ok)throw Error('Title command');
+    await until(()=>{
+      const pixels=ctx.getImageData(0,0,160,90).data;
+      let bright=0;
+      for(let i=0;i<pixels.length;i+=4)if(pixels[i]>80)bright++;
+      return bright>10;
+    });
+    return 'DirectShow readback, CUT and title over black OK';
   }finally{stream.getTracks().forEach(t=>t.stop())}
 })()

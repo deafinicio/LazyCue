@@ -27,9 +27,9 @@ for (const [file, values] of Object.entries(markers)) {
 }
 
 const files = ['server.mjs'];
-for (const dir of ['lib','public','scripts','windows','test']) {
+for (const dir of ['lib','public','scripts','windows','test','studio2']) {
   for (const file of readdirSync(dir, {recursive:true})) {
-    if (/\.m?js$/.test(file)) files.push(path.join(dir, file));
+    if (/\.[cm]?js$/.test(file)) files.push(path.join(dir, file));
   }
 }
 for (const file of files) {

@@ -1,6 +1,12 @@
 ![LazyCue](brand/banner.png)
 
-# LazyCue · Live graphics for OBS Studio and ATEM control
+# LazyCue Studio 2 · Desktop studio for Windows
+
+[Studio 2.0.0-alpha.3 guide](STUDIO2.md#en) · [Test builds](https://github.com/deafinicio/LazyCue/actions/workflows/studio2.yml)
+
+Compose ATEM, camera or screen capture with graphics, PiP, WebM recording and a virtual camera in one desktop app. LAN access is optional. The following instructions describe the separate OBS-based 1.x workflow.
+
+## LazyCue 1.x · Live graphics for OBS Studio and ATEM control
 
 *Less work. More show.*
 

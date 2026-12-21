@@ -22,7 +22,7 @@ app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required');
 app.setAppUserModelId('LazyCue.Studio2');
 
 let recorder, panel, program, studio, desktop, output, closing=false, pendingScreen;
-const frames = {};
+const frames = {previewId:0};
 const trusted = (event,win)=>win && !win.isDestroyed() && event.sender===win.webContents &&
   event.senderFrame===win.webContents.mainFrame && new URL(event.senderFrame.url).origin===origin;
 function notify(channel,value){
@@ -38,7 +38,7 @@ function createWindow(preload,options){
   const web=win.webContents;
   web.setWindowOpenHandler(()=>({action:'deny'}));
   web.on('will-navigate',(event,url)=>{
-    const next=new URL(url);
+    const next=new URL(event.url??url);
     if(win!==panel||next.origin!==origin||next.pathname!=='/control')event.preventDefault();
   });
   web.on('render-process-gone',(_,details)=>fail(new Error('Renderer: '+details.reason)));
@@ -100,7 +100,10 @@ async function main(){
     if(trusted(e,program))void recorder.finish(result);
   });
   ipcMain.on('clean',(e,bytes)=>{
-    if(trusted(e,program)&&bytes instanceof Uint8Array&&bytes.length<500000)frames.preview=Buffer.from(bytes);
+    if(trusted(e,program)&&bytes instanceof Uint8Array&&bytes.length<500000){
+      frames.preview=Buffer.from(bytes);
+      frames.previewId++;
+    }
   });
   ipcMain.on('source-info',(e,value)=>{if(trusted(e,program))notify('source-info',value)});
   ipcMain.handle('studio',async(event,cmd,arg)=>{
@@ -123,8 +126,11 @@ async function main(){
         if(arg)await studio.start();
         else await studio.stopRemote();
         return networkInfo();
-      case 'frames':return frames;
-      case 'offline':return !studio.server.listening;
+      case 'frames':return {
+        preview:frames.previewId!==arg.previewId?frames.preview:null,
+        program:frames.programId!==arg.programId?frames.program:null,
+        previewId:frames.previewId,programId:frames.programId
+      };
     }
     throw Error('Command');
   });
@@ -170,6 +176,18 @@ async function smokeTest(){
   for(let i=0;i<50&&recorder.file;i++)await sleep(100);
   if(recorder.file||fs.statSync(recorder.path).size<200)throw Error('Empty WebM');
   report('WebM '+fs.statSync(recorder.path).size);
+  await run('document.querySelector("#lc-lan").click()');
+  for(let i=0;i<40&&!studio.server.listening;i++)await sleep(100);
+  if(!studio.server.listening)throw Error('No operator listener');
+  const remote='http://127.0.0.1:'+studio.server.address().port;
+  const forbidden=await fetch(remote+'/api/state');
+  if(forbidden.status!==401)throw Error('Missing operator login');
+  const page=await fetch(remote+'/control?panel=quick&remote=1');
+  if(!page.ok)throw Error('Quick Control page');
+  await run('document.querySelector("#lc-lan").click()');
+  for(let i=0;i<40&&studio.server.listening;i++)await sleep(100);
+  if(studio.server.listening)throw Error('LAN stop');
+  report('LAN and Quick Control OK');
   report('PASS');
   await quit();
 }

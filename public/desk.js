@@ -101,6 +101,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
     $('#rode-lock').onclick=()=>send('rode',{action:'lock',value:!hw.rode.locked});
     for(const id of ['atem','rode'])$('#'+id+'-stop').onclick=()=>send(id,{action:'disconnect'});
    }
+   if(read().meta.desktop)$('#obs-link').closest('article').hidden=true;
    const lan=read().meta.lan;
    if(lan.length){
      $('.connections').insertAdjacentHTML('afterend',`<div class="studio-tools"><b>Quick Control · LAN</b><select id="qr-ip">${choices(lan.map(url=>[new URL(url).hostname,url]))}</select>${btn('qr-open','QR · '+t('Пульт','Remote'))}<a id="remote-url" target="_blank" rel="noopener"></a></div><img id="lan-qr" hidden alt="QR" width="220">`);

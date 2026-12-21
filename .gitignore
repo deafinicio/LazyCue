@@ -5,3 +5,9 @@ runtime/
 .env
 .DS_Store
 test-results/
+
+/bundle/
+/dist/
+/camera-src/
+/electron-v*-win32-x64.zip
+/sums.txt

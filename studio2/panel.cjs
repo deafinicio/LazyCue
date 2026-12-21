@@ -14,17 +14,18 @@ window.addEventListener('DOMContentLoaded',()=>{
     '#lc-strip small[data-error=true]{color:#ec6262} #lc-net{margin-bottom:10px;overflow-wrap:anywhere;font-size:12px;line-height:1.7;user-select:text}',
     '.lc-feed{position:absolute;width:100%;height:100%;inset:0;object-fit:contain;pointer-events:none}',
     '#preview,#logout,#open-overlay,.local-badge{display:none!important}.rehearsal .preview-wrap iframe{z-index:1}',
-    '.program .preview-wrap:after{display:none}#lc-strip b{font:700 11px Segoe UI;letter-spacing:1.2px;padding:0 5px}'
-    ,'#lc-options{margin-bottom:10px;display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:12px}',
+    '.program .preview-wrap:after{display:none}#lc-strip b{font:700 11px Segoe UI;letter-spacing:1.2px;padding:0 5px}',
+    '#lc-options{margin-bottom:10px;display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:12px}',
     '#lc-options[hidden]{display:none}#lc-options select{max-width:260px;font-size:12px;padding:6px}',
     '#lc-options label{display:flex;align-items:center;gap:5px;margin:0}#lc-options output{overflow-wrap:anywhere}',
     '#lc-strip #lc-record[aria-pressed=true]{background:#fa5950;color:white}#lc-strip #lc-record{color:#ff776e}',
     '#lc-strip small{overflow:hidden;max-width:160px}#lc-net{background:#87909c15;padding:12px;border-radius:8px}',
+    'body:has(#lc-strip[data-lan=off]) #editor .studio-tools:has(#qr-ip),body:has(#lc-strip[data-lan=off]) #lan-qr{display:none}',
     '#lc-input{min-width:145px;max-width:240px}#lc-strip b{font-family:inherit}'
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · α2';
+  $('about').textContent='LazyCue Studio 2 · α3';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<b>STUDIO 2</b><select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-more">•••</button><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -108,6 +109,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   action('lc-take',async()=>{
     const source=sources.get(input.value);
     if(!source)return;
+    if(source.id?.startsWith('screen:')&&!confirm(t('Показувати весь екран разом зі сповіщеннями?','Share the entire screen, including notifications?')))return;
     message(t('Підключення…','Connecting…'));
     if(pip.value===input.value)throw Error(t('Вибери різні джерела','Select different sources'));
     await call('input',{...source,pip:sources.get(pip.value),fade:Number($('lc-transition').value)});
@@ -122,8 +124,12 @@ window.addEventListener('DOMContentLoaded',()=>{
   ipc.on('status',(_,r)=>status(r));
   action('lc-camera',async()=>status(await call('camera',cam.getAttribute('aria-pressed')!=='true')));
   lan.textContent=t('Оператор / телефон','Operator / phone');
-  action('lc-lan',async()=>networkStatus(await call('network',net.hidden)));
+  action('lc-lan',async()=>{
+    const network=await call('network',net.hidden);
+    networkStatus(network);
+  });
   function networkStatus(network){
+    strip.dataset.lan=network?'on':'off';
     net.replaceChildren();
     net.hidden=!network;
     lan.setAttribute('aria-pressed',String(!!network));
@@ -135,7 +141,13 @@ window.addEventListener('DOMContentLoaded',()=>{
         line('Quick Control  '+url+'?panel=quick&remote=1');
       }
       if(!network.urls.length)line(t('Немає адреси LAN','No LAN address'));
-      line(t('Код оператора  ','Operator code  ')+network.code);
+      const reveal=document.createElement('details');
+      const label=document.createElement('summary');
+      label.textContent=t('Показати код оператора','Show operator code');
+      const code=document.createElement('code');
+      code.textContent=network.code;
+      reveal.append(label,code);
+      net.append(reveal);
     }
   }
   void handle(async()=>{
@@ -155,10 +167,12 @@ window.addEventListener('DOMContentLoaded',()=>{
   const ready=()=>proof.contentDocument?.body?.classList.add('return-bg');
   proof.addEventListener('load',ready);
   ready();
+  const cursor={};
   const update=async()=>{
     try{
       if(!document.hidden){
-        const {preview,program}=await call('frames');
+        const {preview,program,previewId,programId}=await call('frames',cursor);
+        Object.assign(cursor,{previewId,programId});
         [preview,program].forEach((bytes,i)=>{
           if(!bytes)return;
           const img=feeds[i];

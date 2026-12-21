@@ -1,5 +1,7 @@
 # LazyCue · Local buttons / Локальні кнопки
 
+Studio 2 · [Камера, ATEM, звук / camera, ATEM and audio](STUDIO2.md). HTTP / WebSocket only while LAN is on. Ключ локальних кнопок Studio 2 зберігається у %LOCALAPPDATA%\LazyCueStudio2\Data\deck.key.
+
 **Stream Deck** → System → Hotkey. Match a Quick Control shortcut and focus LazyCue. MIDI Note On and nonzero CC trigger on the rising edge. Release with Note Off or CC 0. Web MIDI needs a compatible browser on localhost or HTTPS.
 
 Для Stream Deck задайте ту саму комбінацію в Hotkey, що й у Quick Control. Вікно студії має бути активним. MIDI спрацьовує при натисканні. Відпустіть кнопку перед повтором. Для фонового керування з цього ж ПК можна надіслати запит із Companion або іншого клієнта.

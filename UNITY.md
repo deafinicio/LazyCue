@@ -1,5 +1,7 @@
 # LazyCue-Unity · перевірка гілки / branch review
 
+Для настільної версії див. [Studio 2](STUDIO2.md). Ця сторінка стосується 1.8.0.
+
 Збірка 1.8.0 об’єднує виправлення 1.7.1 і керування студією. Номер збірки не свідчить про її публікацію. Перед роботою з обладнанням зробіть копію проєкту й налаштувань пульта та перевірте команди поза ефіром.
 
 This branch combines the 1.7.1 stability and 1.8.0 studio work. The build version is 1.8.0. Check Releases for the published version. Back up your show and console settings before rehearsing with real hardware.

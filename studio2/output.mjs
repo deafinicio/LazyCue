@@ -8,6 +8,7 @@ export class VideoOutput{
     this.frames=frames;
     this.sent=0;
     this.last=0;
+    this.frames.programId=0;
     this.timer=setInterval(()=>this.tick(),1000/30);
   }
   paint(image){
@@ -15,7 +16,12 @@ export class VideoOutput{
     if(!width||!height)return;
     this.image=width===1280&&height===720?image:image.resize({width:1280,height:720});
     this.bitmap=null;
-    if(Date.now()-this.last>=100){
+    this.dirty=true;
+  }
+  refreshMonitor(){
+    if(this.dirty&&Date.now()-this.last>=100){
+      this.dirty=false;
+      this.frames.programId++;
       this.last=Date.now();
       this.frames.program=this.image.resize({width:640,quality:'good'}).toJPEG(80);
     }
@@ -44,6 +50,7 @@ export class VideoOutput{
     return {camera:this.active};
   }
   tick(){
+    this.refreshMonitor();
     const ready=this.child&&!this.child.stdin.writableNeedDrain;
     if((!ready&&!this.record)||!this.image)return;
     this.bitmap??=this.image.toBitmap();

@@ -1,5 +1,7 @@
 # Windows release signing
 
+[Studio 2 alpha](../STUDIO2.md) uses a separate unsigned workflow. A future signed build must cover the camera DLL, Sender.exe, desktop executable and installer. The following workflow is for 1.x.
+
 The default LazyCue build is unsigned. Hashes detect mismatched downloads but do not authenticate the publisher. For a future release, the [installer workflow](../.github/workflows/windows.yml) supports [Microsoft Artifact Signing](https://github.com/Azure/artifact-signing-action) with GitHub OIDC.
 
 1. Check [service availability and onboarding requirements](https://learn.microsoft.com/azure/artifact-signing/). Complete identity validation and create a public trust certificate profile. This is a separate service and may involve charges.
