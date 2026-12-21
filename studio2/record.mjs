@@ -1,3 +1,4 @@
+import {broadcast,destination} from './broadcast.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -10,7 +11,8 @@ export class Recording {
     this.send=send;
     this.notify=notify;
   }
-  start(device){
+  start(device,url){
+    if(url)destination(url);
     if(this.file)throw Error('Recording busy');
     const stamp=new Date().toISOString().replaceAll(':','-');
     this.path=path.join(this.folder,'LazyCue-'+stamp+'.webm');
@@ -23,7 +25,9 @@ export class Recording {
       else void this.finish({id:this.id,error:e.code});
     });
     this.owned=false;
-    this.file.once('open',()=>{this.owned=true;this.send('record-start',{device,id:this.id})});
+    this.file.once('open',()=>{this.owned=true;
+      if(url)this.stream=broadcast(url,this.warn);
+      this.send('record-start',{device,id:this.id})});
   }
   stop(){
     if(this.file)this.send('record-stop',this.id);
@@ -31,10 +35,13 @@ export class Recording {
   async chunk({bytes,id}){
     if(id!==this.id || !this.file || this.failure || !(bytes instanceof Uint8Array) || bytes.length>16*1024*1024)
       throw Error('Recording stream closed');
+    this.stream?.push(bytes);
     await new Promise((resolve,reject)=>this.file.write(bytes,err=>err?reject(err):resolve()));
   }
   async finish({id,error}){
     if(id!==this.id || !this.file)return;
+    this.stream?.stop();
+    this.stream=null;
     this.file.end();
     await this.done;
     const failed=this.failure||error;

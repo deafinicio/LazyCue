@@ -2,7 +2,7 @@ name: Windows installer
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/lazycue-unity]
+    branches: [feature/lazycue-unity]
     paths: ['windows/**', '.github/workflows/windows.yml']
 permissions:
   contents: read
@@ -110,7 +110,7 @@ jobs:
           retention-days: 7
   release:
     needs: install
-    if: github.ref == 'refs/heads/main'
+    if: false
     runs-on: ubuntu-24.04
     permissions:
       contents: write

@@ -1,3 +1,4 @@
+import {parseCube} from './cube.mjs';
 import {copyProjects} from './migrate.mjs';
 import {Recording} from './record.mjs';
 import {app, BrowserWindow, desktopCapturer, dialog, ipcMain, session} from 'electron';
@@ -74,7 +75,7 @@ async function main(){
       cb(source?{video:source}:{});
     }catch{cb({})}
   });
-  program=createWindow('program.cjs',{offscreen:true,width:1280,height:720,frame:false,useContentSize:true});
+  program=createWindow('program.cjs',{offscreen:true,width:1920,height:1080,frame:false,useContentSize:true});
   panel=createWindow('panel.cjs',{width:1480,height:930,minWidth:1000,minHeight:680,icon:path.join(root,'lazycue.ico')});
   app.on('second-instance',()=>{if(panel.isMinimized())panel.restore();panel.focus()});
   panel.on('close',e=>{if(!closing){e.preventDefault();void quit()}});
@@ -86,6 +87,7 @@ async function main(){
     output.record=null;
     notify('record',result);
   });
+  recorder.warn=error=>notify('source-info',{error});
   ipcMain.handle('record-chunk',(e,packet)=>{
     if(!trusted(e,program))throw Error('Window');
     return recorder.chunk(packet);
@@ -114,11 +116,13 @@ async function main(){
         pendingScreen=arg.kind==='display'?arg.id:null;
         program.webContents.send('input',arg);
         return;
+      case 'mix': send('mix',arg);return;
+      case 'lut': send('lut',arg===null?null:parseCube(arg));return;
       case 'camera': return output.camera(arg);
       case 'record':
         if(arg.start){
           recorder.started=false;
-          recorder.start(arg.device);
+          recorder.start(arg.device,arg.url);
         }else recorder.stop();
         return;
       case 'state': return {camera:output.active,recording:!!recorder.file,network:networkInfo()};

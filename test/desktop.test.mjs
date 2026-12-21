@@ -51,3 +51,18 @@ test('first launch imports project data and assets only once without sharing sec
   assert.equal(fs.readFileSync(path.join(old,'assets','0123.png'),'utf8'),'a');
   assert.equal(fs.existsSync(path.join(next,'secrets.json')),false);
 });
+
+import {parseCube} from '../studio2/cube.mjs';
+import {destination} from '../studio2/broadcast.mjs';
+test('3D LUT requires a complete, bounded, numeric grid',()=>{
+  const cube='LUT_3D_SIZE 2\n'+'0 0.5 1\n'.repeat(8);
+  assert.deepEqual([...parseCube(cube).bytes.slice(0,3)],[0,128,255]);
+  for(const bad of [cube+'1 1 1',cube.slice(0,-4),cube.replace('0.5','NaN'),'LUT_3D_SIZE 99999'])
+    assert.throws(()=>parseCube(bad));
+});
+test('stream target is a caller URL, never a file or private key in diagnostics',()=>{
+  assert.equal(destination('rtmps://example.net/live/key'),'flv');
+  assert.equal(destination('srt://example.net:9000?mode=caller'),'mpegts');
+  for(const bad of ['file:///tmp/key','srt://example.net:9000?mode=listener','-i key'])
+    assert.throws(()=>destination(bad),e=>!e.message.includes('key'));
+});

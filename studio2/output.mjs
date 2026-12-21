@@ -14,7 +14,7 @@ export class VideoOutput{
   paint(image){
     const {width,height}=image.getSize();
     if(!width||!height)return;
-    this.image=width===1280&&height===720?image:image.resize({width:1280,height:720});
+    this.image=width===1920&&height===1080?image:image.resize({width:1920,height:1080});
     this.bitmap=null;
     this.dirty=true;
   }
@@ -54,7 +54,7 @@ export class VideoOutput{
     const ready=this.child&&!this.child.stdin.writableNeedDrain;
     if((!ready&&!this.record)||!this.image)return;
     this.bitmap??=this.image.toBitmap();
-    if(this.bitmap.length!==1280*720*4)return;
+    if(this.bitmap.length!==1920*1080*4)return;
     if(this.record){
       const deliver=this.record;
       this.record=null;

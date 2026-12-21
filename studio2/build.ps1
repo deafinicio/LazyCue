@@ -19,5 +19,16 @@ $manifest = Get-Content "$dest/package.json" -Raw | ConvertFrom-Json
 $manifest | Add-Member -NotePropertyName main -NotePropertyValue 'studio2/main.mjs'
 $manifest | Add-Member -NotePropertyName productName -NotePropertyValue 'LazyCue Studio 2'
 $manifest.name = 'lazycue-studio-2'
-$manifest.version = '2.0.0-alpha.3'
+$manifest.version = '2.0.0'
 $manifest | ConvertTo-Json -Depth 8 | Set-Content "$dest/package.json" -Encoding utf8NoBOM
+$encoder = 'https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1'
+New-Item -Type Directory bundle/encoder | Out-Null
+Invoke-WebRequest "$encoder/ffmpeg-win32-x64" -OutFile bundle/encoder/ffmpeg.exe
+if ((Get-FileHash bundle/encoder/ffmpeg.exe).Hash -ne '04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00') { throw 'FFmpeg checksum mismatch' }
+foreach ($notice in 'LICENSE','README') {
+    Invoke-WebRequest "$encoder/win32-x64.$notice" -OutFile "bundle/encoder/$notice.txt"
+}
+$protocols = & bundle/encoder/ffmpeg.exe -hide_banner -protocols
+foreach ($proto in 'rtmp','rtmps','srt') {
+    if (!($protocols -match "^\s+$proto$")) {throw "Missing protocol $proto"}
+}

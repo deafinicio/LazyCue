@@ -25,7 +25,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · α3';
+  $('about').textContent='LazyCue Studio 2 · 2.0.0';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<b>STUDIO 2</b><select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-more">•••</button><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -37,7 +37,25 @@ window.addEventListener('DOMContentLoaded',()=>{
   options.hidden=true;
   options.innerHTML='<label><span></span><select id="lc-audio"></select></label><label><span></span><select id="lc-transition"><option value="0">Cut</option><option value="400">Fade · 400 ms</option><option value="900">Fade · 900 ms</option></select></label><label><span></span><select id="lc-pip"></select></label><output id="lc-saved"></output>';
   document.querySelector('.monitors').before(strip,options,net);
+  const controls=document.createElement('div');
+  controls.style.cssText='display:flex;flex-wrap:wrap;gap:12px;align-items:center;width:100%';
+  controls.innerHTML='<label>Mix B <select id="lc-b"></select></label><label>A <input type="range" id="gain-a" min="0" max="150" value="100"></label><label>B <input type="range" id="gain-b" min="0" max="150" value="100"></label><label>Delay (ms) <input type="number" style="width:72px" id="delay" min="0" max="1500" value="0"></label><label>LUT <input type="file" accept=".cube" id="lut" style="width:182px"></label><button id="lut-clear">× LUT</button><label>RTMP(S) / SRT <input id="stream" type="password" autocomplete="off" placeholder="rtmps://…"></label><button id="broadcast">REC + LIVE</button>';
+  options.append(controls);
+  const second=$('lc-b');
+  function mix(){
+    return {a:+$('gain-a').value/100,b:+$('gain-b').value/100,delay:Math.max(0,Math.min(1500,+$('delay').value||0))/1000};
+  }
+  for(const key of ['gain-a','gain-b','delay'])$(key).oninput=()=>handle(()=>call('mix',mix()));
+  $('lut').onchange=()=>handle(async()=>{
+    const file=$('lut').files[0];
+    if(!file)return;
+    if(file.size>12000000)throw Error('LUT > 12 MB');
+    await call('lut',await file.text());
+    message(file.name);
+  });
+  $('lut-clear').onclick=()=>handle(async()=>{await call('lut',null);$('lut').value='';message('LUT OFF')});
   const audio=$('lc-audio'),pip=$('lc-pip'),rec=$('lc-record');
+  audio.onchange=()=>localStorage.setItem('studio.mic',audio.value);
   audio.previousElementSibling.textContent=t('Аудіо запису','Recording audio');
   pip.previousElementSibling.textContent=t('У кутку','Picture in picture');
   $('lc-transition').previousElementSibling.textContent=t('Перехід','Transition');
@@ -48,18 +66,24 @@ window.addEventListener('DOMContentLoaded',()=>{
     rec.disabled=false;
     rec.setAttribute('aria-pressed',String(r.recording));
     rec.textContent=r.recording?'■ REC':'● REC';
-    audio.disabled=r.recording;
+    second.disabled=audio.disabled=r.recording;
+    $('broadcast').disabled=r.recording;
+    $('stream').disabled=r.recording;
     if(r.path||r.error){
       options.hidden=false;
       $('lc-saved').textContent=r.error||r.path;
     }
   }
   ipc.on('record',(_,r)=>recordStatus(r));
-  rec.onclick=()=>handle(async()=>{
+  $('broadcast').onclick=()=>{if($('stream').value&&confirm(t('Почати запис та інтернет-трансляцію?','Record and start network broadcast?')))begin($('stream').value)};
+  rec.onclick=()=>begin('');
+  function begin(url){return handle(async()=>{
+    if(rec.disabled)return;
+    if(second.value&&audio.value===second.value)throw Error(t('Вибери різні входи','Select different inputs'));
     rec.disabled=true;
-    try{await call('record',{start:rec.getAttribute('aria-pressed')!=='true',device:audio.value})}
+    try{await call('record',{start:rec.getAttribute('aria-pressed')!=='true',device:{inputs:[audio.value,second.value],mix:mix()},url});$('stream').value=''}
     catch(e){rec.disabled=false;throw e}
-  });
+  })}
   const input=$('lc-input'),info=$('lc-info'),cam=$('lc-camera'),lan=$('lc-lan');
   function message(value,error=false){
     info.dataset.error=String(error);
@@ -81,14 +105,20 @@ window.addEventListener('DOMContentLoaded',()=>{
     sources.set(key,{kind,id});
   }
   async function refresh(){
-    const last=input.value,lastMic=audio.value,lastPip=pip.value;
+    const last=input.value,lastMic=localStorage.getItem("studio.mic"),lastB=second.value,lastPip=pip.value;
     const devices=await navigator.mediaDevices.enumerateDevices();
     input.replaceChildren();
     audio.replaceChildren(new Option(t('Без звуку','Silent'),''));
     pip.replaceChildren(new Option(t('Вимкнено','Off'),''));
     for(const d of devices)if(d.kind==='audioinput'&&d.deviceId)
       audio.add(new Option(d.label||'Mic '+audio.length,d.deviceId));
-    if([...audio.options].some(o=>o.value===lastMic))audio.value=lastMic;
+    second.replaceChildren(...Array.from(audio.options,o=>o.cloneNode(true)));
+    if([...second.options].some(o=>o.value===lastB))second.value=lastB;
+    const preferred=[...audio.options].find(o=>lastMic===null?
+      /blackmagic/i.test(o.text)&&!['default','communications'].includes(o.value):o.value===lastMic);
+    if(preferred)audio.value=preferred.value;
+    else if(lastMic)message(t('Вхід недоступний · вибери мікрофон','Input missing · select microphone'),true);
+    audio.options[0].text=t('Вхід A вимкнено','Input A disabled');
     sources.clear();
     add('bars','','▥  '+t('Тестовий сигнал','Test bars'));
     add('black','','■  '+t('Чорний кадр','Black'));
@@ -184,5 +214,6 @@ window.addEventListener('DOMContentLoaded',()=>{
     }finally{setTimeout(update,100)}
   };
   void update();
+  navigator.mediaDevices.addEventListener('devicechange',()=>{if(!audio.disabled)void handle(refresh)});
   void handle(refresh);
 });

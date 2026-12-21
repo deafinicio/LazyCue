@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-constexpr int width = 1280, height = 720;
+constexpr int width = 1920, height = 1080;
 static uint32_t input[height][width], output[height][width];
 
 int main() {

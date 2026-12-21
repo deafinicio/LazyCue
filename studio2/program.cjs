@@ -3,8 +3,8 @@
 const {ipcRenderer:ipc}=require('electron');
 window.addEventListener('DOMContentLoaded',()=>{
   const surface=document.createElement('canvas');
-  surface.width=1280;
-  surface.height=720;
+  surface.width=1920;
+  surface.height=1080;
   surface.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
   document.body.prepend(surface);
   const ctx=surface.getContext('2d',{alpha:false});
@@ -15,26 +15,34 @@ window.addEventListener('DOMContentLoaded',()=>{
   let video,inset,transition,epoch=0,kind='bars',busy=false;
   const bars=['#eee','#dfdb16','#15dce1','#1cd454','#e227e3','#e73538','#3135ce','#121318'];
   const close=v=>v?.srcObject?.getTracks().forEach(t=>t.stop());
+  let grade;
+  ipc.on('lut',(_,lut)=>{
+    try{
+      const next=lut?grader(lut):null;
+      grade?.close();
+      grade=next;
+    }catch(e){ipc.send('source-info',{error:e.message})}
+  });
   function draw(){
     ctx.fillStyle='black';
-    ctx.fillRect(0,0,1280,720);
+    ctx.fillRect(0,0,1920,1080);
     if(video && video.readyState>=2){
-      const ratio=Math.min(1280/video.videoWidth,720/video.videoHeight);
+      const ratio=Math.min(1920/video.videoWidth,1080/video.videoHeight);
       const w=video.videoWidth*ratio,h=video.videoHeight*ratio;
-      ctx.drawImage(video,(1280-w)/2,(720-h)/2,w,h);
+      ctx.drawImage(grade?grade.apply(video):video,(1920-w)/2,(1080-h)/2,w,h);
     }else if(kind==='bars'){
       bars.forEach((color,i)=>{
         ctx.fillStyle=color;
-        ctx.fillRect(i*160,0,160,560);
+        ctx.fillRect(i*240,0,240,840);
       });
       ctx.fillStyle='white';
-      ctx.font='bold 40px Segoe UI';
-      ctx.fillText('LazyCue   /   TEST     1280 × 720',60,652);
+      ctx.font='bold 60px Segoe UI';
+      ctx.fillText('LazyCue   /   TEST     1920 × 1080',90,978);
     }
     if(inset?.readyState>=2){
-      const w=320,h=Math.min(320,Math.round(w*inset.videoHeight/inset.videoWidth));
+      const w=480,h=Math.min(480,Math.round(w*inset.videoHeight/inset.videoWidth));
       const width=h*inset.videoWidth/inset.videoHeight;
-      ctx.drawImage(inset,1240-width,680-h,width,h);
+      ctx.drawImage(inset,1860-width,1020-h,width,h);
     }
     if(transition){
       const remaining=1-(performance.now()-transition.time)/transition.duration;
@@ -65,7 +73,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     next.key=source.kind+source.id;
     next.muted=true;
     next.playsInline=true;
-    const size={width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}};
+    const size={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}};
     try{
       next.srcObject=source.kind==='display'
         ?await navigator.mediaDevices.getDisplayMedia({video:size,audio:false})
@@ -118,19 +126,34 @@ ipc.on('record-start',async(_,{device,id})=>{
   const s=session={id,stopping:false,chain:Promise.resolve(),pending:0};
   try{
     const canvas=document.createElement('canvas');
-    canvas.width=1280;
-    canvas.height=720;
+    canvas.width=1920;
+    canvas.height=1080;
     s.ctx=canvas.getContext('2d',{alpha:false});
     s.stream=canvas.captureStream(30);
-    if(device){
-      const audio={deviceId:{exact:device},echoCancellation:false,noiseSuppression:false,autoGainControl:false};
-      const mic=await navigator.mediaDevices.getUserMedia({audio,video:false});
-      const track=mic.getAudioTracks()[0];
-      track.onended=()=>stopRecording(s,'Audio disconnected');
-      s.stream.addTrack(track);
+    const channels=device.inputs;
+    if(channels.some(Boolean)){
+      s.audio=new AudioContext({sampleRate:48000});
+      const dest=s.audio.createMediaStreamDestination();
+      s.delay=s.audio.createDelay(2);
+      s.delay.connect(dest);
+      s.gains=[];
+      s.mics=[];
+      for(const [i,key] of channels.entries()){
+        if(!key)continue;
+        const mic=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:key},
+          echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
+        s.mics.push(mic);
+        mic.getAudioTracks()[0].onended=()=>stopRecording(s,'Audio disconnected');
+        const gain=s.audio.createGain();
+        s.gains[i]=gain;
+        s.audio.createMediaStreamSource(mic).connect(gain).connect(s.delay);
+      }
+      applyMix(device.mix);
+      await s.audio.resume();
+      s.stream.addTrack(dest.stream.getAudioTracks()[0]);
     }
-    const mimeType=device?'video/webm;codecs=vp8,opus':'video/webm;codecs=vp8';
-    const recorder=s.recorder=new MediaRecorder(s.stream,{mimeType,videoBitsPerSecond:5000000});
+    const mimeType=s.audio?'video/webm;codecs=vp8,opus':'video/webm;codecs=vp8';
+    const recorder=s.recorder=new MediaRecorder(s.stream,{mimeType,videoBitsPerSecond:8000000});
     recorder.ondataavailable=e=>{
       if(!e.data.size)return;
       if(++s.pending>5){stopRecording(s,'Disk too slow');return}
@@ -153,6 +176,8 @@ function stopRecording(s,error){
   if(s.recorder?.state==='recording')s.recorder.stop();
 }
 async function finishRecording(s){
+  s.mics?.forEach(m=>m.getTracks().forEach(t=>t.stop()));
+  if(s.audio)await s.audio.close();
   s.stream?.getTracks().forEach(t=>t.stop());
   await s.chain;
   session=null;
@@ -168,7 +193,60 @@ ipc.on('record-frame',(_,id,bytes)=>{
       const p=pixels[i];
       pixels[i]=(p&0xff00ff00)|((p&255)<<16)|((p>>>16)&255);
     }
-    session.ctx.putImageData(new ImageData(rgba,1280,720),0,0);
+    session.ctx.putImageData(new ImageData(rgba,1920,1080),0,0);
     ipc.send('record-ready',id);
   }catch(err){stopRecording(session,err.name)}
 });
+
+function applyMix({a,b,delay}){
+  if(!session?.audio)return;
+  const time=session.audio.currentTime;
+  session.gains.forEach((g,i)=>g.gain.setTargetAtTime(i?b:a,time,0.015));
+  session.delay.delayTime.setTargetAtTime(delay,time,0.02);
+}
+ipc.on('mix',(_,settings)=>applyMix(settings));
+
+// Color grading occurs before picture-in-picture and text composition.
+function grader({size,bytes}){
+  const canvas=document.createElement('canvas');
+  canvas.width=1920;
+  canvas.height=1080;
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false});
+  if(!gl)throw Error('WebGL 2 unavailable');
+  const program=gl.createProgram();
+  function shader(type,source){
+    const sh=gl.createShader(type);
+    gl.shaderSource(sh,'#version 300 es\n'+source);
+    gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(program,sh);
+    gl.deleteShader(sh);
+  }
+  shader(gl.VERTEX_SHADER,'out vec2 uv; void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=vec2(p.x,1.-p.y);gl_Position=vec4(p*2.-1.,0.,1.);}');
+  shader(gl.FRAGMENT_SHADER,'precision highp float;in vec2 uv;uniform sampler2D src;uniform highp sampler3D lut;uniform float n;out vec4 color;void main(){vec3 x=texture(src,uv).rgb;color=vec4(texture(lut,(x*(n-1.)+0.5)/n).rgb,1.);}');
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('LUT shader');
+  gl.useProgram(program);
+  gl.uniform1i(gl.getUniformLocation(program,'lut'),1);
+  gl.uniform1f(gl.getUniformLocation(program,'n'),size);
+  function texture(target){
+    gl.bindTexture(target,gl.createTexture());
+    gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  }
+  gl.activeTexture(gl.TEXTURE1);
+  texture(gl.TEXTURE_3D);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+  gl.texImage3D(gl.TEXTURE_3D,0,gl.RGB8,size,size,size,0,gl.RGB,gl.UNSIGNED_BYTE,bytes);
+  gl.activeTexture(gl.TEXTURE0);
+  texture(gl.TEXTURE_2D);
+  return {
+    apply(video){
+      if(gl.isContextLost())return video;
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,video);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      return canvas;
+    },
+    close(){gl.getExtension('WEBGL_lose_context')?.loseContext()}
+  };
+}

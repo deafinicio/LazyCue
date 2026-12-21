@@ -1,7 +1,7 @@
 [Setup]
 AppId=LazyCue.Studio2
 AppName=LazyCue Studio 2
-AppVersion=2.0.0-alpha.3
+AppVersion=2.0.0
 AppPublisher=LazyCue
 AppPublisherURL=https://github.com/deafinicio/LazyCue
 DefaultDirName={autopf}\LazyCue Studio 2
@@ -9,7 +9,7 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=LazyCue-Studio-2.0.0-alpha.3-x64
+OutputBaseFilename=LazyCue-Studio-2.0.0-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern

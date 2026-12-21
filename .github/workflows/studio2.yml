@@ -2,7 +2,7 @@ name: LazyCue Studio 2
 on:
   workflow_dispatch:
   push:
-    branches: [feature/lazycue-studio-2]
+    branches: [main, feature/lazycue-studio-2]
 permissions:
   contents: read
 jobs:
@@ -31,11 +31,35 @@ jobs:
           if (!(Test-Path $compiler)) { choco install innosetup --yes --no-progress }
           & $compiler /Qp studio2/setup.iss
           if ($LASTEXITCODE) { throw 'Packaging failed' }
+          $hash = (Get-FileHash dist/*.exe).Hash.ToLower()
+          "$hash  LazyCue-Studio-2.0.0-x64.exe" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
           Get-FileHash dist/*.exe | Format-List
       - name: Install, verify a real title on the camera, and uninstall
         run: ./studio2/test-install.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: LazyCue-Studio-2.0.0-alpha.3-x64
-          path: dist/*.exe
+          name: LazyCue-Studio-2.0.0-x64
+          path: dist/*
           if-no-files-found: error
+  publish:
+    needs: studio
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: LazyCue-Studio-2.0.0-x64
+          path: dist
+      - name: Publish tested installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          if ! gh release view v2.0.0 >/dev/null 2>&1; then
+            gh release create v2.0.0 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "LazyCue Studio 2.0.0 · Windows x64" --notes-file studio2/RELEASE.md --latest
+          fi
