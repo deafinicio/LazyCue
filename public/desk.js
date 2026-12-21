@@ -40,6 +40,17 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
     const mode=$('#rode-mode'),mix=$('#rode-mix'),ip=$('#atem-ip'),obs=$('#obs-form').elements;
     mode.value=prefs.rode.mode;mix.value=prefs.rode.mix;
     mix.disabled=mode.value==='midi';
+    if(read().meta.passwordStorage){
+      const form=$('#obs-form');
+      form.querySelector('[type=submit]').insertAdjacentHTML('beforebegin',`<label><input type="checkbox" name="rememberPassword" ${read().meta.passwordSaved?'checked':''}>${t('Зберегти пароль у Windows після підключення','Save password in Windows on connect')}</label>`);
+      form.elements.rememberPassword.onchange=e=>{
+        const check=e.target;
+        if(!check.checked)safe(async()=>{
+          try{await request('/api/obs/forget',{});read().meta.passwordSaved=false}
+          catch(error){check.checked=true;throw error}
+        });
+      };
+    }
     const fields={
       obs:()=>({port:+obs.port.value,reconnect:obs.reconnect.checked}),
       atem:()=>({ip:ip.value.trim()}),
@@ -50,12 +61,12 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
       const panel=$('#'+key+(key==='obs'?'-slot':'-status')).closest('article');
       const check=(name,label)=>`<label><input type="checkbox" id="${key}-${name}" ${prefs[key][name]?'checked':''}> ${label}</label>`;
       panel.insertAdjacentHTML('beforeend',check('auto',t('Підключати при запуску','Connect on startup'))+
-        (key==='obs'?'<p class="hint">'+t('Пароль зберігається лише в пам’яті до перезапуску.','Passwords stay in memory for this session only.')+'</p>':
+        (key==='obs'?'<p class="hint">'+(read().meta.passwordStorage?t('За замовчуванням пароль діє лише до перезапуску.','By default passwords stay in memory for this session only.'):t('Пароль зберігається лише в пам’яті до перезапуску.','Passwords stay in memory for this session only.'))+'</p>':
           check('reconnect',t('Повторювати після втрати зв’язку','Retry on disconnect'))));
       const settings=()=>({...fields[key](),auto:$('#'+key+'-auto').checked,
         ...(key==='obs'?{}:{reconnect:$('#'+key+'-reconnect').checked})});
       panel.addEventListener('change',event=>{
-        if(event.target.type==='password')return;
+        if(event.target.type==='password'||event.target.name==='rememberPassword')return;
         mix.disabled=mode.value==='midi';
         const patch=settings();
         saving=saving.then(()=>safe(async()=>{

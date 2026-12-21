@@ -50,6 +50,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: node --test test/obs-password.test.mjs
       - name: Compile and exercise the Windows launch path with isolated data
         shell: pwsh
         run: |

@@ -367,6 +367,7 @@ class Studio : Form {
             "LazyCue",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         try{
             string file=Path.Combine(data,"connections.json");
+            File.Delete(Path.Combine(data,"obs.dpapi"));
             if(File.Exists(file))File.Move(file,file+"."+DateTime.UtcNow.Ticks+".bak");
             info.Text=L("Підключення скинуто. Запустіть сервер.","Connections reset. Start the server.");
         }catch(Exception error){info.Text=error.Message;}

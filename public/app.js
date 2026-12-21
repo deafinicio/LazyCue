@@ -201,6 +201,14 @@ function nav(tab) {
     const input=$('#editor form').elements.namedItem(key);
     if(input)if(input.type==='checkbox')input.checked=v;else input.value=v;
   }
+  // Persist draft switches per project without taking the draft to air.
+  if(['timer','slate'].includes(tab)){
+    for(const field of document.querySelectorAll('#editor form input[type=checkbox][name]')){
+      const key='lazycue.switch/'+draftKey+'/'+field.name;
+      if(!drafts.has(draftKey)&&localStorage[key]!=null)field.checked=localStorage[key]==='1';
+      field.addEventListener('change',()=>localStorage[key]=+field.checked);
+    }
+  }
   if(drafts.has(draftKey))$('#editor form').dispatchEvent(new Event('change',{bubbles:true}));
   rehearse();
   const active=$('#nav .active');
@@ -359,7 +367,7 @@ function bindForms() {
   onForm('poll-form',async(d,f)=>{await act('poll.create',{question:d.question,options:d.options.split('\n').map(s=>s.trim()).filter(Boolean)});f.reset();f.closest('details').open=false;toast(tr("Голосування створено без показу в ефірі"));});
   onForm('scene-form',async(d,f)=>{await act('scene.save',d);f.reset();toast(tr("Композицію збережено"));});
   onForm('slate-form',async(d,f)=>{const data=slateData(f);await act('slate.set',data);if(data.background==='youtube'&&f.isConnected)rehearse();toast(tr("Заставка на виході"));});
-  onForm('obs-form',async(d,f)=>{$('#obs-state').textContent=tr("Підключення до OBS…");let r;try{r=await request('/api/obs/connect',{port:Number(d.port),password:d.password,reconnect:!!d.reconnect});}catch(error){$('#obs-state').textContent=error.message;throw error;}f.elements.password.value='';meta.obs=r;$('#obs-state').textContent=tr("OBS підключено");if($('#obs-source'))await loadObs();toast(tr("OBS підключено"));});
+  onForm('obs-form',async(d,f)=>{$('#obs-state').textContent=tr("Підключення до OBS…");let r;try{r=await request('/api/obs/connect',{port:Number(d.port),password:d.password,rememberPassword:!!d.rememberPassword,reconnect:!!d.reconnect});}catch(error){$('#obs-state').textContent=error.message;throw error;}f.elements.password.value='';meta.obs=r;meta.passwordSaved=r.passwordSaved;$('#obs-state').textContent=tr("OBS підключено");if($('#obs-source'))await loadObs();toast(tr("OBS підключено"));});
   if($('#load-obs')) $('#load-obs').onclick=()=>safe(loadObs);
   if($('#disconnect-obs')) $('#disconnect-obs').onclick=()=>safe(async()=>{await request('/api/obs/disconnect',{});$('#obs-state').textContent=tr("OBS відключено");meta.obs.connected=false;$('#obs-filters')?.replaceChildren();});
   if($('#obs-source')) $('#obs-source').onchange=()=>safe(loadFilters);

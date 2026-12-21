@@ -1,4 +1,5 @@
 import {DeviceLink,preferences,diagnostics} from './lib/connections.mjs';
+import {obsPassword} from './lib/obs-password.mjs';
 import {playAudio} from './lib/obs-audio.mjs';
 import {Sequence} from './lib/sequence.mjs';
 import {nearby} from './lib/lan.mjs';
@@ -86,18 +87,28 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
   const keyPath=path.join(dataDir,'deck.key');
   const deckKey=fs.existsSync(keyPath)?fs.readFileSync(keyPath,'utf8'):token();
   if(!fs.existsSync(keyPath))fs.writeFileSync(keyPath,deckKey,{mode:0o600});
-  const log=diagnostics(dataDir);
+  const log=diagnostics(dataDir),credentials=obsPassword(dataDir);
   const {prefs,save}=preferences(dataDir,log);
   const atem=new DeviceLink('atem',log),mixer=new DeviceLink('rode',log);
   const devices={atem,rode:mixer,obs};
   obs.log=log;
-  let startup;
+  let startup,obsAttempt=0;
+  async function autoObs(){
+    const {port}=prefs.obs;
+    try{
+      const password=await credentials.read(port);
+      if(!manual.has('obs')&&prefs.obs.auto&&prefs.obs.port===port)await obs.connect({...prefs.obs,password});
+    }catch(error){
+      if(!manual.has('obs')&&error instanceof InputError)obs.error=error.message;
+      log('obs','check port and password');
+    }
+  }
   const manual=new Set();
   function autoConnect(){
     for(const key of Object.keys(devices)){
       if(manual.has(key)||!prefs[key].auto)continue;
       log(key,'auto-connect');
-      if(key==='obs')obs.connect(prefs.obs).catch(()=>log('obs','check port and password'));
+      if(key==='obs')void autoObs();
       else devices[key].connect(prefs[key]);
     }
   }
@@ -218,7 +229,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
     const p = server.address()?.port || port;
     const base = `http://${req.headers.host}`;
     const audienceBase = publicUrl?.origin || (addresses[0] ? `http://${addresses[0]}:${p}` : base);
-    return { connections:local(req)?prefs:undefined,library:library.list(), base, lan: addresses.map(ip => `http://${ip}:${p}`), overlayUrl: `${base}/overlay?key=${secrets.overlay}`, audienceUrl: `${audienceBase}/vote?key=${secrets.audience}`, audiencePublic: !!publicUrl, mediaList:fs.readdirSync(path.join(dataDir,'assets')).filter(n=>/^[a-f0-9-]+\.(webm|mp4|woff2|json|svg)$/.test(n)).map(n=>'/assets/'+n),operatorCode: easy?'—':secrets.control, obs: obs.status(), assetList: fs.readdirSync(path.join(dataDir, 'assets')).filter(n => /^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(n)).map(n => `/assets/${n}`) };
+    return { passwordStorage:local(req)&&credentials.available,passwordSaved:local(req)&&credentials.saved,connections:local(req)?prefs:undefined,library:library.list(), base, lan: addresses.map(ip => `http://${ip}:${p}`), overlayUrl: `${base}/overlay?key=${secrets.overlay}`, audienceUrl: `${audienceBase}/vote?key=${secrets.audience}`, audiencePublic: !!publicUrl, mediaList:fs.readdirSync(path.join(dataDir,'assets')).filter(n=>/^[a-f0-9-]+\.(webm|mp4|woff2|json|svg)$/.test(n)).map(n=>'/assets/'+n),operatorCode: easy?'—':secrets.control, obs: obs.status(), assetList: fs.readdirSync(path.join(dataDir, 'assets')).filter(n => /^[a-f0-9-]+\.(png|jpg|webp|gif)$/.test(n)).map(n => `/assets/${n}`) };
   }
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -294,6 +305,11 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
         }
         if(route==='/api/sequence/stop'&&req.method==='POST'){
           sequence.cancel();return json(res,200,{ok:true});
+        }
+        if(route==='/api/obs/forget'&&req.method==='POST'){
+          if(!local(req))return json(res,403,{error:'localhost'});
+          credentials.clear();
+          return json(res,200,{ok:true});
         }
         if(route==='/api/connections'&&req.method==='POST'){
           if(!local(req))return json(res,403,{error:'Set up on localhost'});
@@ -388,9 +404,15 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
           manual.add('obs');
           const input=await body(req,4096);
           const settings=local(req)?save('obs',input):input;
-          return json(res,200,await obs.connect({...settings,password:input.password}));
+          const attempt=++obsAttempt;
+          const remember=local(req)&&credentials.available&&input.rememberPassword===true;
+          const password=input.password||(remember?await credentials.read(settings.port):'');
+          if(attempt!==obsAttempt)throw new InputError('OBS · cancelled');
+          const status=await obs.connect({...settings,password});
+          if(remember&&input.password&&attempt===obsAttempt)await credentials.save(settings.port,password);
+          return json(res,200,{...status,passwordSaved:local(req)&&credentials.saved});
         }
-        if (route === '/api/obs/disconnect' && req.method === 'POST') { manual.add('obs');obs.disconnect(); return json(res, 200, obs.status()); }
+        if (route === '/api/obs/disconnect' && req.method === 'POST') { manual.add('obs');obsAttempt++;obs.disconnect(); return json(res, 200, obs.status()); }
         if (route === '/api/obs/inputs' && req.method === 'GET') return json(res, 200, await obs.request('GetInputList'));
         if (route === '/api/obs/filters' && req.method === 'GET') return json(res, 200, await obs.request('GetSourceFilterList', { sourceName: text(url.searchParams.get('source'), 200) }));
         if (route === '/api/obs/filter' && req.method === 'POST') {
@@ -460,7 +482,7 @@ export function createOverlayServer({ easy=false, dataDir = path.join(root, 'dat
       startup=setTimeout(autoConnect,350);
       return server.address();
     },
-    async close() { clearTimeout(startup);sequence.cancel();await mixer.close();await atem.close();hardware?.clients.forEach(ws=>ws.terminate());clearTimeout(deadline);clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
+    async close() { manual.add('obs');obsAttempt++;clearTimeout(startup);sequence.cancel();await mixer.close();await atem.close();hardware?.clients.forEach(ws=>ws.terminate());clearTimeout(deadline);clearInterval(heartbeat); obs.disconnect(); for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); },
     addresses,refreshAddresses
   };
 }
