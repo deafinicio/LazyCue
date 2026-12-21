@@ -87,14 +87,14 @@ async function main(){
     output.record=null;
     notify('record',result);
   });
-  recorder.warn=error=>notify('source-info',{error});
+  recorder.warn=error=>notify('stream-error',error);
   ipcMain.handle('record-chunk',(e,packet)=>{
     if(!trusted(e,program))throw Error('Window');
     return recorder.chunk(packet);
   });
   ipcMain.on('record-ready',(e,id)=>{
     if(trusted(e,program)&&id===recorder.id){
-      if(!recorder.started){notify('record',{recording:true});recorder.started=true}
+      if(!recorder.started){notify('record',{recording:true,streaming:!!recorder.stream});recorder.started=true}
       output.record=bytes=>send('record-frame',id,bytes);
     }
   });
@@ -125,7 +125,7 @@ async function main(){
           recorder.start(arg.device,arg.url);
         }else recorder.stop();
         return;
-      case 'state': return {camera:output.active,recording:!!recorder.file,network:networkInfo()};
+      case 'state': return {camera:output.active,recording:!!recorder.file,streaming:!!recorder.stream,network:networkInfo()};
       case 'network':
         if(arg)await studio.start();
         else await studio.stopRemote();

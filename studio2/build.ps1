@@ -32,3 +32,6 @@ $protocols = & bundle/encoder/ffmpeg.exe -hide_banner -protocols
 foreach ($proto in 'rtmp','rtmps','srt') {
     if (!($protocols -match "^\s+$proto$")) {throw "Missing protocol $proto"}
 }
+$choice = Get-Content studio2/audio-choice.js -Raw
+$panel = Get-Content studio2/panel.cjs -Raw
+Set-Content "$dest/studio2/panel.cjs" -Value ($choice + [Environment]::NewLine + $panel) -Encoding utf8NoBOM

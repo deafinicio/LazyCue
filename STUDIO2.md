@@ -1,12 +1,12 @@
-# LazyCue Studio 2.0.0-alpha.3 · Windows x64
+# LazyCue Studio 2.0.0 · Windows x64
 
-[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/actions/workflows/studio2.yml)
+[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.0.0)
 
 <a id="uk"></a>
 
 ## Перший запуск
 
-Це тестова настільна гілка. Для випробування візьми артефакт LazyCue-Studio-2.0.0-alpha.3-x64 з успішної збірки **LazyCue Studio 2** у GitHub Actions. Розпакуй ZIP. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
+Завантаж LazyCue-Studio-2.0.0-x64.exe зі сторінки релізу v2.0.0. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
 
 Застосунок працює поруч із 1.x і зберігає дані в %LOCALAPPDATA%\LazyCueStudio2\Data. За першого запуску, якщо знайдено збережений проєкт у %LOCALAPPDATA%\OverlayStudio\Data, можна скопіювати його разом з архівом проєктів, медіа й даними голосувань. Перед цим збережи чернетки й закрий стару програму. Копіювання потребує додаткового місця. Коди доступу, автоматичні підключення, стан браузера та його локальні чернетки залишаються в 1.x. Якщо обрано чистий старт, повторний запуск не замінить дані.
 
@@ -17,7 +17,7 @@
 3. **Звук / PiP** дозволяє додати іншу камеру в правий нижній кут, вибрати Cut або Fade (400 чи 900 мс). Для застосування натисни **В ефір →**. Для двох ракурсів одного ATEM використовуй його власний PiP. USB дає один зведений сигнал.
 4. У «Репетиції» видно поточне відео під чернеткою графіки. Відкрий «Ефекти» і постав стрілку на слайді. Перевір, що вона з’являється в **Program** тільки після команди показу. Заставка на весь екран перекриває камеру. «Зняти все» прибирає графіку, відеоджерело працює далі.
 5. Натисни **Віртуальна камера**. У Meet вибери **LazyCue Virtual Camera** та окремо мікрофон RØDECaster або аудіовхід ATEM. Перевір зображення й синхронізацію на другому пристрої з вимкненим мікрофоном. Program показує кадр до передавання у Meet.
-6. **REC** пише Program у WebM у системній папці «Відео». Типово запис без звуку. Аудіовхід вибирається до старту в **Звук / PiP**. Повторне натискання завершує файл і показує шлях. Звук кліпів, системний звук і мікрофон автоматично не змішуються. Віртуальна камера передає тільки відео.
+6. **REC** пише Program у WebM у системній папці «Відео». Якщо є вхід Blackmagic, його буде вибрано автоматично до першої ручної зміни. Аудіовхід вибирається до старту в **Звук / PiP**. Повторне натискання завершує файл і показує шлях. Звук кліпів, системний звук і мікрофон автоматично не змішуються. Віртуальна камера передає тільки відео.
 7. Заверши запис, зупини камеру. Якщо джерело зникло, перевір кабель і вибери вхід повторно. Для відкату закрий Studio 2, видали її через «Установлені програми» і запусти 1.x з попередніми налаштуваннями. Видалення знімає реєстрацію камери. Особисті дані залишаються окремо.
 
 ### Оператор і Quick Control
@@ -26,9 +26,13 @@
 
 Доступ використовує HTTP на порту 3000 на всіх IPv4-інтерфейсах. Використовуй довірену приватну мережу. Не відкривай порт в інтернет. Голосування з інших пристроїв також потребує мережі. Учасникам передавай лише посилання голосування. **Вимкнути LAN** розриває мережеві сесії. Локальна панель продовжує роботу.
 
-### Межі альфа-версії
+### Режими роботи й обмеження
 
-Кадр 1280 × 720, цільова частота 30 кадрів/с. Розмір макета графіки не підвищує роздільну здатність відео. Прев’ю зменшені для економії ресурсів. Плавний перехід використовує останній кадр попереднього джерела. Збережені сцени містять графіку. Після запуску відеовхід слід обрати вручну. Команди, які керували самим OBS, не мають вбудованого відповідника. Власні LUT, багатоканальний мікшер, віртуальний мікрофон, кодування RTMP/SRT та сумісність із плагінами OBS до цієї збірки не входять.
+Кадр 1920 × 1080, цільова частота 30 кадрів/с. Розмір макета графіки не підвищує роздільну здатність відео. Прев’ю зменшені для економії ресурсів. Плавний перехід використовує останній кадр попереднього джерела. Збережені сцени містять графіку. Після запуску відеовхід слід обрати вручну. Команди, які керували самим OBS, не мають вбудованого відповідника. Віртуальний мікрофон і плагіни OBS не підтримуються.
+
+- У «Звук / PiP» обери мікрофон A та за потреби другий вхід B. Ручний вибір A зберігається, включно з вимкненням. За відсутності збереженого пристрою вибери інший. Перед REC перевір обидва входи. Регулятори A/B задають підсилення, Delay додає затримку звуку до 1500 мс. Ці параметри діють на запис і трансляцію. У Meet обери Blackmagic Design або інший мікрофон окремо.
+- LUT приймає 3D .cube з сіткою 2–65 і діапазоном 0–1. Потрібен WebGL 2. Корекція стосується основного відео, графіка та PiP зберігають свої кольори.
+- Для передавання введи повну адресу RTMP, RTMPS або SRT у режимі caller. Натисни REC + LIVE. Локальний запис зберігається паралельно. Для зупинки натисни ■ REC. Перевір приймання на сервісі. Адреса з ключем потрапляє до командного рядка FFmpeg і може бути видимою локальним адміністраторам. Ключ у проєкті не зберігається. Під час трансляції заклади ресурс CPU на додаткове кодування H.264 і місце для WebM.
 
 Перед робочим ефіром проведи окрему репетицію на своєму обладнанні. Перевір 90 хвилин роботи, синхронізацію на початку й наприкінці, живий слайд з анотаціями, перепідключення USB, втрату LAN, керування ATEM і запис із потрібним мікрофоном. Автоматична перевірка на Windows використовує тестове зображення й локального споживача DirectShow.
 
@@ -36,9 +40,9 @@
 
 ## Windows desktop quick start
 
-Download the artifact from a successful **LazyCue Studio 2** branch build. Extract and run the unsigned installer as administrator. It registers a separate x64 DirectShow camera. A first-run prompt can copy saved 1.x projects, library and ballots to %LOCALAPPDATA%\LazyCueStudio2\Data. Close 1.x and save browser drafts first. No passwords or hardware startup preferences are imported. To roll back, close and uninstall Studio 2, then reopen 1.x.
+Download the EXE from Releases and run the unsigned installer as administrator. It registers a separate x64 DirectShow camera. A first-run prompt can copy saved 1.x projects, library and ballots to %LOCALAPPDATA%\LazyCueStudio2\Data. Close 1.x and save browser drafts first. No passwords or hardware startup preferences are imported. To roll back, close and uninstall Studio 2, then reopen 1.x.
 
-Select a USB camera, display or window and press **Take**. Start with bars, then try an ATEM program feed over USB. Ethernet controls the switcher. **Audio / PiP** offers a second camera, Cut or a frozen-frame fade, and a recording input. Rehearse graphics over clean video. Program shows the result. Start **Virtual camera**, select **LazyCue Virtual Camera** in Meet and select audio separately. **REC** writes WebM to Videos, silently unless you choose a microphone. Audio from clips is not mixed into the recording.
+Select a USB camera, display or window and press **Take**. Start with bars, then try an ATEM program feed over USB. Ethernet controls the switcher. **Audio / PiP** offers a second camera, Cut or a frozen-frame fade, and a recording input. Rehearse graphics over clean video. Program shows the result. Start **Virtual camera**, select **LazyCue Virtual Camera** in Meet and select audio separately. **REC** writes WebM to Videos, using Blackmagic when available until you select an input or disable A. Audio from clips is not mixed into the recording.
 
 **Operator / phone** enables HTTP on port 3000. Use the separate Quick Control URL for mobile. Both interfaces have operator privileges. Use a trusted private network. Share only voting links with the audience. Disabling LAN revokes remote sessions. Physical hardware, conferencing compatibility and long-running A/V sync require a separate rehearsal.
 
@@ -47,4 +51,4 @@ Select a USB camera, display or window and press **Take**. Start with bars, then
 - Electron hosts two sandboxed renderers. The offscreen renderer captures sources and composes video beneath the existing graphic layers. Only Program reaches the camera or WebM encoder. A bounded recording path drops frames under load. The local UI uses the existing HTTP handlers over in-memory duplex streams. A separate listening socket exists only in LAN mode.
 - The native sender converts top-down BGRA to bottom-up RGBA. The build compiles a pinned [UnityCapture](https://github.com/schellingb/UnityCapture/tree/3ed54c325e0ad71afcf4f246c07e5e17b3d7f2d2) DirectShow filter with private class IDs, device name and shared-object names. Modified filter sources and notices ship in the camera directory. Electron notices ship alongside the runtime.
 - Use Node 24, Windows x64, Visual Studio 2022 C++ tools and Inno Setup 6. From a clean checkout in an x64 Developer PowerShell 7 session run npm ci --ignore-scripts, npm run check, npm test, ./studio2/camera.ps1 and ./studio2/build.ps1, then compile studio2/setup.iss. Use a disposable machine for the device tests. See [.github/workflows/studio2.yml](.github/workflows/studio2.yml). The root npm start, Pages demo and legacy Windows manager remain the 1.x entry points.
-- Current output targets 720p30. The layout setting controls graphics. This build does not provide full OBS feature parity, native LUT processing, a multibus audio mixer, virtual microphone, RTMP/SRT encoder or OBS plugin support.
+- Output targets 1080p30. Load a 3D .cube LUT (2–65, normalized domain, WebGL 2) for the main video. Use inputs A/B with gain and shared audio delay. REC + LIVE sends the local WebM through the bundled [FFmpeg build](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) as H.264/AAC over RTMP(S) or SRT caller. Stop using REC. Verify reception at the destination. The URL is visible in the local encoder process arguments. OBS plugins and virtual microphone are unsupported.

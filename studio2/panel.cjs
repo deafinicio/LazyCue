@@ -65,7 +65,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   function recordStatus(r){
     rec.disabled=false;
     rec.setAttribute('aria-pressed',String(r.recording));
-    rec.textContent=r.recording?'■ REC':'● REC';
+    rec.textContent=r.recording?(r.streaming?'■ REC + LIVE':'■ REC'):'● REC';
     second.disabled=audio.disabled=r.recording;
     $('broadcast').disabled=r.recording;
     $('stream').disabled=r.recording;
@@ -75,11 +75,16 @@ window.addEventListener('DOMContentLoaded',()=>{
     }
   }
   ipc.on('record',(_,r)=>recordStatus(r));
+  ipc.on('stream-error',(_,error)=>{
+    rec.textContent='■ REC';
+    options.hidden=false;
+    $('lc-saved').textContent=error;
+  });
   $('broadcast').onclick=()=>{if($('stream').value&&confirm(t('Почати запис та інтернет-трансляцію?','Record and start network broadcast?')))begin($('stream').value)};
   rec.onclick=()=>begin('');
   function begin(url){return handle(async()=>{
     if(rec.disabled)return;
-    if(second.value&&audio.value===second.value)throw Error(t('Вибери різні входи','Select different inputs'));
+    if(!audio.disabled&&second.value&&audio.value===second.value)throw Error(t('Вибери різні входи','Select different inputs'));
     rec.disabled=true;
     try{await call('record',{start:rec.getAttribute('aria-pressed')!=='true',device:{inputs:[audio.value,second.value],mix:mix()},url});$('stream').value=''}
     catch(e){rec.disabled=false;throw e}
@@ -114,10 +119,8 @@ window.addEventListener('DOMContentLoaded',()=>{
       audio.add(new Option(d.label||'Mic '+audio.length,d.deviceId));
     second.replaceChildren(...Array.from(audio.options,o=>o.cloneNode(true)));
     if([...second.options].some(o=>o.value===lastB))second.value=lastB;
-    const preferred=[...audio.options].find(o=>lastMic===null?
-      /blackmagic/i.test(o.text)&&!['default','communications'].includes(o.value):o.value===lastMic);
-    if(preferred)audio.value=preferred.value;
-    else if(lastMic)message(t('Вхід недоступний · вибери мікрофон','Input missing · select microphone'),true);
+    audio.value=chooseInput([...audio.options],lastMic);
+    if(lastMic&&!audio.value)message(t('Вхід недоступний · вибери мікрофон','Input missing · select microphone'),true);
     audio.options[0].text=t('Вхід A вимкнено','Input A disabled');
     sources.clear();
     add('bars','','▥  '+t('Тестовий сигнал','Test bars'));

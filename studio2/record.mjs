@@ -26,7 +26,7 @@ export class Recording {
     });
     this.owned=false;
     this.file.once('open',()=>{this.owned=true;
-      if(url)this.stream=broadcast(url,this.warn);
+      if(url)this.stream=broadcast(url,error=>{this.stream=null;this.warn(error)});
       this.send('record-start',{device,id:this.id})});
   }
   stop(){

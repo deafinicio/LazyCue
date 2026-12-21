@@ -5,13 +5,14 @@
   const camera=devices.find(d=>d.kind==='videoinput' && d.label.includes('LazyCue Virtual Camera'));
   if(!camera)throw Error('Camera missing: '+devices.map(d=>d.label).join(','));
   const stream=await navigator.mediaDevices.getUserMedia({
-    video:{deviceId:{exact:camera.deviceId},width:{ideal:1280},height:{ideal:720}},audio:false
+    video:{deviceId:{exact:camera.deviceId},width:{ideal:1920},height:{ideal:1080}},audio:false
   });
   try{
     const v=document.createElement('video');
     v.srcObject=stream;
     v.muted=true;
     await v.play();
+    if(v.videoWidth!==1920||v.videoHeight!==1080)throw Error("Expected 1080p camera");
     const canvas=document.createElement('canvas');
     canvas.width=160;
     canvas.height=90;

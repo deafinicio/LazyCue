@@ -2,7 +2,7 @@
 
 # LazyCue Studio 2 · Desktop studio for Windows
 
-[Studio 2.0.0-alpha.3 guide](STUDIO2.md#en) · [Test builds](https://github.com/deafinicio/LazyCue/actions/workflows/studio2.yml)
+[Studio 2.0.0 guide](STUDIO2.md#en) · [Windows installer](https://github.com/deafinicio/LazyCue/releases/tag/v2.0.0)
 
 Compose ATEM, camera or screen capture with graphics, PiP, WebM recording and a virtual camera in one desktop app. LAN access is optional. The following instructions describe the separate OBS-based 1.x workflow.
 

@@ -66,3 +66,14 @@ test('stream target is a caller URL, never a file or private key in diagnostics'
   for(const bad of ['file:///tmp/key','srt://example.net:9000?mode=listener','-i key'])
     assert.throws(()=>destination(bad),e=>!e.message.includes('key'));
 });
+
+import vm from 'node:vm';
+test('audio defaults prefer a physical Blackmagic input and preserve manual or silent selection',async()=>{
+  const select=vm.runInNewContext(fs.readFileSync(new URL('../studio2/audio-choice.js',import.meta.url),'utf8')+'\nchooseInput');
+  const list=[{value:'default',text:'Blackmagic Design'},{value:'usb',text:'USB Mic'},{value:'atem',text:'Microphone (Blackmagic Design)'}];
+  assert.equal(select(list,null),'atem');
+  assert.equal(select(list,'usb'),'usb');
+  assert.equal(select(list,''),'');
+  assert.equal(select(list,'gone'),'');
+  assert.equal(select(list.slice(0,2),null),'');
+});
