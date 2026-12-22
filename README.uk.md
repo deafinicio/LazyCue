@@ -2,7 +2,9 @@
 
 # LazyCue Studio 2 · Настільна студія для Windows
 
-[Інструкція Studio 2.2.2](STUDIO2.md#uk) · [Інсталятор Windows](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.2)
+[Інструкція Studio 2.2.3](STUDIO2.md#uk) · [Інсталятор Windows](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.3)
+
+**2.2.3** · Відеопрофілі 720p / 1080p, 25–60 FPS, тестова шкала, BT.709 для LIVE та експорту MP4.
 
 **2.2.1** · Індикація піків і захист аудіосуми під час запису, передавання кадрів віртуальної камери за запитом.
 

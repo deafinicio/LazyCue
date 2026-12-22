@@ -458,7 +458,7 @@ if(meta.desktop){
   if(activeTab==='obs')activeTab='connect';
   delete tabs.obs;
   tabs.output[2]=en?'Graphics layout inside the 16:9 camera frame.':'Макет графіки всередині кадру камери 16:9.';
-  $('#about').textContent='LazyCue Studio 2 · 2.2.2';
+  $('#about').textContent='LazyCue Studio 2 · 2.2.3';
 }
 library.update(meta.library||[]);
 for(const field of ['overlayUrl','audienceUrl']){
@@ -670,7 +670,7 @@ function summary(){
   $('#layer-count').textContent=n+' '+(n===1?tr("шар"):n>1&&n<5?tr("шари"):tr("шарів"));
   $('#live-label').textContent=meta.desktop?'PROGRAM':(meta.demo?`${tr("ДЕМО ·")} `:'')+(n?tr("НА ВИХОДІ"):tr("ВИХІД ПОРОЖНІЙ"));
   $('.program').classList.toggle('has-layers',n>0);
-  $('#resolution').textContent=meta.desktop?'1920 × 1080':dims(state.output||'1920x1080');
+  $('#resolution').textContent=meta.desktop?(document.body.dataset.studioOutput||'1920 × 1080'):dims(state.output||'1920x1080');
   monitor($('#preview'),state.output||'1920x1080');
   $('#output-note').textContent=hidden?tr("Заставка перекриває цей елемент. Спочатку зніміть її з виходу."):meta.desktop?(en?'Program shows the composed image. Choose the microphone separately in Meet.':'Program показує готовий кадр. У Meet вибери мікрофон окремо.'):meta.demo?tr("Другий монітор показує демовихід. Ваші зміни видно тільки у цьому браузері."):tr("Вихід показує графіку для OBS. Статус трансляції перевіряйте у програмі, яка веде ефір.");
   const row=([name,type,data])=>`<div class="live-row">

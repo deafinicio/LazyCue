@@ -23,6 +23,22 @@ function compositor(ipc){
   });
   test.fillStyle='white';test.font='bold 60px Segoe UI';
   test.fillText('LazyCue   /   TEST     1920 × 1080',90,978);
+  const chart=canvas();
+  const patches=chart.getContext('2d',{alpha:false,colorSpace:'srgb'});
+  ['#fff','#ff0','#0ff','#0f0','#f0f','#f00','#00f','#000'].forEach((color,i)=>{
+    patches.fillStyle=color;patches.fillRect(i*240,0,240,650);
+  });
+  for(let i=0;i<1920;i++){
+    const value=Math.round(i*255/1919);
+    patches.fillStyle='rgb('+[value,value,value].join(',')+')';
+    patches.fillRect(i,650,1,160);
+  }
+  [0,4,8,16,32,64,128,192,224,235,247,255].forEach((value,i)=>{
+    patches.fillStyle='rgb('+[value,value,value].join(',')+')';
+    patches.fillRect(i*160,810,160,270);
+    patches.fillStyle=value<128?'white':'black';patches.font='34px Segoe UI';
+    patches.fillText(String(value),i*160+40,1030);
+  });
   const pool=new Map();
   const key=l=>l.kind+':'+l.id;
   const visible=s=>s?.layers.filter(l=>!l.hidden)||[];
@@ -46,9 +62,9 @@ function compositor(ipc){
     for(const [i,l] of scene.layers.entries()){
       if(l.hidden)continue;
       const v=pool.get(key(l));
-      if(!v&&!['bars','black'].includes(l.kind))continue;
+      if(!v&&!['bars','black','chart'].includes(l.kind))continue;
       if(v&&v.readyState<2)continue;
-      const image=v?(grade&&i===0?grade.apply(v):v):bars;
+      const image=v?(grade&&i===0?grade.apply(v):v):l.kind==='chart'?chart:bars;
       const width=image.videoWidth||image.width,height=image.videoHeight||image.height;
       const sw=width*(100-l.left-l.right)/100,sh=height*(100-l.top-l.bottom)/100;
       let {x,y,w,h}=l;
@@ -117,13 +133,32 @@ function compositor(ipc){
     }
     v.requestVideoFrameCallback(frame);
   }
-  setInterval(()=>{
+  let target=30,watchdog;
+  function checkFrames(){
     const age=performance.now()-lastDraw;
     if(transition&&age>=15||live.layers.some(l=>{
       const v=!l.hidden&&pool.get(key(l));
       return v&&age>=(v.requestVideoFrameCallback?85:15);
     }))draw();
-  },1000/30);
+  }
+  function setRate(fps){
+    target=fps;
+    clearInterval(watchdog);
+    watchdog=setInterval(checkFrames,1000/fps);
+    for(const v of pool.values()){
+      const track=v.srcObject.getVideoTracks()[0];
+      const constraints=track.getConstraints();
+      track.applyConstraints({...constraints,frameRate:{ideal:fps,max:fps}})
+        .catch(()=>ipc.send('source-info',{error:'FPS · '+track.label}));
+    }
+    test.fillStyle='black';test.fillRect(0,840,1920,240);
+    test.fillStyle='white';test.fillText('LazyCue   /   TEST     '+format.width+' × '+format.height+'   '+fps+' FPS',90,978);
+    draw();
+  }
+  let format={width:1920,height:1080,fps:30};
+  setRate(format.fps);
+  ipc.on('profile',(_,p)=>{format=p;setRate(p.fps)});
+
   setInterval(()=>{
     const sources=new Set();
     for(const l of visible(live)){
@@ -136,10 +171,10 @@ function compositor(ipc){
   },1000);
   setInterval(preview,100);
   async function acquire(l){
-    if(['black','bars'].includes(l.kind)||pool.has(key(l)))return;
+    if(['black','bars','chart'].includes(l.kind)||pool.has(key(l)))return;
     const v=document.createElement('video');
     v.muted=true;v.playsInline=true;
-    const size={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}};
+    const size={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:target,max:target}};
     try{
       if(l.kind==='display')await ipc.invoke('choose-display',l.id);
       const request=l.kind==='display'?navigator.mediaDevices.getDisplayMedia({video:size,audio:false}):
@@ -180,10 +215,10 @@ function compositor(ipc){
       try{
         for(const l of visible(scene)){
           if(job.cancelled)break;
-          if(!['bars','black'].includes(l.kind)&&!pool.has(key(l)))await acquire(l);
+          if(!['bars','black','chart'].includes(l.kind)&&!pool.has(key(l)))await acquire(l);
         }
         if(job.cancelled)continue;
-        if(visible(scene).some(l=>!['bars','black'].includes(l.kind)&&!pool.has(key(l))))throw Error('Signal lost');
+        if(visible(scene).some(l=>!['bars','black','chart'].includes(l.kind)&&!pool.has(key(l))))throw Error('Signal lost');
         if(slot==='draft')draft=scene;
         else{
           if(scene.transition!=='cut'){
@@ -231,11 +266,11 @@ function compositor(ipc){
 window.addEventListener('DOMContentLoaded',()=>compositor(ipc));
 // Electron sends top-down BGRA. A full-screen triangle swizzles the channels
 // without scanning two million pixels in JS. Reuse storage on static scenes.
-function recordingSurface(gpu){
+function recordingSurface(gpu,{width=1920,height=1080}={}){
   function surface(){
     const c=document.createElement('canvas');
-    c.width=1920;
-    c.height=1080;
+    c.width=width;
+    c.height=height;
     return c;
   }
   if(gpu){
@@ -251,17 +286,17 @@ function recordingSurface(gpu){
         gl.deleteShader(shader);
       }
       attach(gl.VERTEX_SHADER,'void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}');
-      attach(gl.FRAGMENT_SHADER,'precision highp float; uniform highp sampler2D src; out vec4 color; void main(){ivec2 p=ivec2(gl_FragCoord.xy);color=vec4(texelFetch(src,ivec2(p.x,1079-p.y),0).bgr,1.);}');
+      attach(gl.FRAGMENT_SHADER,'precision highp float; uniform highp sampler2D src; out vec4 color; void main(){ivec2 p=ivec2(gl_FragCoord.xy);color=vec4(texelFetch(src,ivec2(p.x,textureSize(src,0).y-1-p.y),0).bgr,1.);}');
       gl.linkProgram(pipeline);
       if(!gl.getProgramParameter(pipeline,gl.LINK_STATUS))throw Error('Shader');
       gl.useProgram(pipeline);
       gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
-      gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,1920,1080);
+      gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,width,height);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
       if(gl.getError()!==gl.NO_ERROR)throw Error('Texture');
       return {canvas,mode:'WebGL 2',draw(bytes){
         if(gl.isContextLost())throw new Error('GPU');
-        if(bytes)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1920,1080,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+        if(bytes)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
         gl.drawArrays(gl.TRIANGLES,0,3);
       },close(){gl.getExtension('WEBGL_lose_context')?.loseContext()}};
     }catch{gl.getExtension('WEBGL_lose_context')?.loseContext()}
@@ -272,7 +307,7 @@ function recordingSurface(gpu){
   return {canvas,mode:'Canvas 2D',draw(bytes){
     if(bytes){
       frame?.close();
-      frame=new VideoFrame(bytes,{format:'BGRX',codedWidth:1920,codedHeight:1080,timestamp:0});
+      frame=new VideoFrame(bytes,{format:'BGRX',codedWidth:width,codedHeight:height,timestamp:0});
     }
     ctx.drawImage(frame,0,0);
   },close(){frame?.close()}};
@@ -284,8 +319,8 @@ let session=null;
 ipc.on('record-start',async(_,{device,id})=>{
   const s=session={id,stopping:false,chain:Promise.resolve(),pending:0};
   try{
-    s.surface=recordingSurface(device.gpu);
-    s.stream=s.surface.canvas.captureStream(30);
+    s.surface=recordingSurface(device.gpu,device.profile);
+    s.stream=s.surface.canvas.captureStream(device.profile?.fps||30);
     const channels=device.inputs;
     if(channels.some(Boolean)){
       s.audio=new AudioContext({sampleRate:48000,latencyHint:device.latency||'balanced'});

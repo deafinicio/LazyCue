@@ -7,10 +7,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-constexpr int width = 1920, height = 1080;
-static uint32_t input[height][width], output[height][width];
-
-int main() {
+template<int width, int height>
+static int run() {
+    static uint32_t input[height][width], output[height][width];
     if (_setmode(_fileno(stdin), _O_BINARY) == -1) return 1;
     SharedImageMemory channel(0);
     if (_setmode(_fileno(stdout), _O_BINARY) == -1) return 1;
@@ -55,4 +54,10 @@ int main() {
         requested = status == SharedImageMemory::SENDRES_OK;
     }
     return ferror(stdin) ? 3 : 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc == 2 && strcmp(argv[1], "720") == 0) return run<1280,720>();
+    if (argc == 1 || (argc == 2 && strcmp(argv[1], "1080") == 0)) return run<1920,1080>();
+    return 5;
 }

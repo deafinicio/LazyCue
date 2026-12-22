@@ -1,4 +1,18 @@
-# LazyCue Studio 2.2.2 · Windows x64
+# LazyCue Studio 2.2.3 · Windows x64
+
+## 2.2.3 · Профілі та колір
+
+- У «Формат виходу → Відеовихід студії» обери 720p або 1080p з 25, 30, 50 чи 60 FPS. Зупини CAM та REC / LIVE перед застосуванням. Профіль зберігається на ПК. Типовий режим — 1080p30. Для 50/60 FPS перевір значення IN, CAM та REC на своєму обладнанні. Програма відеозв’язку може вибрати іншу роздільну здатність та частоту.
+- Макет графіки й координати сцен залишаються незалежними від профілю. Композиція формується на полотні 1920 × 1080. У режимі 720p готовий кадр зменшується до 1280 × 720. Для перевірки діапазону обери «Шкала кольорів та сірого» як джерело.
+- Віртуальна камера отримує RGB з полотна sRGB. LIVE передає H.264 у BT.709 з телевізійним діапазоном. Для WebM із міткою BT.709 матриця зберігається. Для непозначеного VP8 використано припущення BT.601 limited за результатами тестів Chromium.
+- Після завершення REC натисни «Створити MP4 · BT.709» у «Звук / PiP» до наступного запису. FFmpeg перекодує останній запис у H.264 з AAC за наявності звуку. Копія .bt709.mp4 створюється поруч із WebM. Дочекайся появи шляху до файлу перед закриттям студії.
+
+## 2.2.3 · Profiles and colour
+
+- Stop CAM and REC / LIVE, then use Output format → Studio video output to select 720p or 1080p at 25/30/50/60 fps. The selection persists locally. Default is 1080p30. Actual rates depend on inputs, hardware and client negotiation.
+- The 1920 × 1080 composite is downscaled for 720p. Overlay dimensions remain independent. Use the colour and grey chart source to examine levels.
+- The camera receives RGB from sRGB canvases. LIVE targets limited-range BT.709 H.264. Tagged BT.709 matrices are preserved. Untagged Chromium VP8 is treated as limited-range BT.601 based on software-renderer tests.
+- After REC use Audio / PiP → Export MP4 · BT.709 before starting another recording. FFmpeg transcodes the last recording into a separate H.264 MP4 beside the original WebM with AAC when audio is present. Wait for the output path before exiting.
 
 ## 2.2.2 · DirectShow
 
@@ -79,13 +93,13 @@ LAN addresses, QR, PIN and operator code appear only in Connections while LAN is
 
 
 
-[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.2)
+[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.3)
 
 <a id="uk"></a>
 
 ## Перший запуск
 
-Завантаж LazyCue-Studio-2.2.2-x64.exe зі сторінки релізу v2.2.2. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
+Завантаж LazyCue-Studio-2.2.3-x64.exe зі сторінки релізу v2.2.3. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
 
 Застосунок працює поруч із 1.x і зберігає дані в %LOCALAPPDATA%\LazyCueStudio2\Data. За першого запуску, якщо знайдено збережений проєкт у %LOCALAPPDATA%\OverlayStudio\Data, можна скопіювати його разом з архівом проєктів, медіа й даними голосувань. Перед цим збережи чернетки й закрий стару програму. Копіювання потребує додаткового місця. Коди доступу, автоматичні підключення, стан браузера та його локальні чернетки залишаються в 1.x. Якщо обрано чистий старт, повторний запуск не замінить дані.
 
@@ -107,7 +121,7 @@ LAN addresses, QR, PIN and operator code appear only in Connections while LAN is
 
 ### Режими роботи й обмеження
 
-Кадр 1920 × 1080, цільова частота 30 кадрів/с. Розмір макета графіки не підвищує роздільну здатність відео. Прев’ю зменшені для економії ресурсів. Плавний перехід використовує останній кадр попереднього джерела. Збережені сцени містять графіку. Після запуску відеовхід слід обрати вручну. Команди, які керували самим OBS, не мають вбудованого відповідника. Віртуальний мікрофон і плагіни OBS не підтримуються.
+Типовий профіль 1080p30. Розмір макета графіки не підвищує роздільну здатність відео. Прев’ю зменшені для економії ресурсів. Плавний перехід використовує останній кадр попереднього джерела. Збережені сцени містять графіку. Після запуску відеовхід слід обрати вручну. Команди, які керували самим OBS, не мають вбудованого відповідника. Віртуальний мікрофон і плагіни OBS не підтримуються.
 
 - У «Звук / PiP» обери мікрофон A та за потреби другий вхід B. Ручний вибір A зберігається, включно з вимкненням. За відсутності збереженого пристрою вибери інший. Перед REC перевір обидва входи. Регулятори A/B задають підсилення, Delay додає затримку звуку до 1500 мс. Ці параметри діють на запис і трансляцію. У Meet обери Blackmagic Design або інший мікрофон окремо.
 - LUT приймає 3D .cube з сіткою 2–65 і діапазоном 0–1. Потрібен WebGL 2. Корекція стосується основного відео, графіка та PiP зберігають свої кольори.
@@ -130,4 +144,4 @@ Select a USB camera, display or window and press **Take**. Start with bars, then
 - Electron hosts two sandboxed renderers. The offscreen renderer captures sources and composes video beneath the existing graphic layers. Only Program reaches the camera or WebM encoder. A bounded recording path drops frames under load. The local UI uses the existing HTTP handlers over in-memory duplex streams. A separate listening socket exists only in LAN mode.
 - The native sender converts top-down BGRA to bottom-up RGBA. The build compiles a pinned [UnityCapture](https://github.com/schellingb/UnityCapture/tree/3ed54c325e0ad71afcf4f246c07e5e17b3d7f2d2) DirectShow filter with private class IDs, device name and shared-object names. Modified filter sources and notices ship in the camera directory. Electron notices ship alongside the runtime.
 - Use Node 24, Windows x64, Visual Studio 2022 C++ tools and Inno Setup 6. From a clean checkout in an x64 Developer PowerShell 7 session run npm ci --ignore-scripts, npm run check, npm test, ./studio2/camera.ps1 and ./studio2/build.ps1, then compile studio2/setup.iss. Use a disposable machine for the device tests. See [.github/workflows/studio2.yml](.github/workflows/studio2.yml). The root npm start, Pages demo and legacy Windows manager remain the 1.x entry points.
-- Output targets 1080p30. Load a 3D .cube LUT (2–65, normalized domain, WebGL 2) for the main video. Use inputs A/B with gain and shared audio delay. REC + LIVE sends the local WebM through the bundled [FFmpeg build](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) as H.264/AAC over RTMP(S) or SRT caller. Stop using REC. Verify reception at the destination. The URL is visible in the local encoder process arguments. OBS plugins and virtual microphone are unsupported.
+- Output defaults to 1080p30. Load a 3D .cube LUT (2–65, normalized domain, WebGL 2) for the main video. Use inputs A/B with gain and shared audio delay. REC + LIVE sends the local WebM through the bundled [FFmpeg build](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) as H.264/AAC over RTMP(S) or SRT caller. Stop using REC. Verify reception at the destination. The URL is visible in the local encoder process arguments. OBS plugins and virtual microphone are unsupported.

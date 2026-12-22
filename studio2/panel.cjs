@@ -26,7 +26,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 2.2.2';
+  $('about').textContent='LazyCue Studio 2 · 2.2.3';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<b>STUDIO 2</b><select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-more">•••</button><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -176,7 +176,72 @@ window.addEventListener('DOMContentLoaded',()=>{
     unknown:t('Причину не визначено','Unknown cause')
   };
   $('lc-saved').setAttribute('role','status');
+  // Keep desktop format distinct from the existing overlay canvas size.
+  const block=document.createElement('section');
+  block.style.cssText='margin:0 0 16px;padding-bottom:16px;border-bottom:1px solid var(--border)';
+  const title=document.createElement('strong');
+  title.textContent=t('Відеовихід студії','Studio video output');
+  const line=document.createElement('div');
+  line.style.cssText='display:flex;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap';
+  const mode=document.createElement('select');
+  mode.id='lc-profile';
+  mode.setAttribute('aria-label',title.textContent);
+  mode.style.width='auto';
+  const apply=document.createElement('button');
+  apply.type='button';apply.className='primary';apply.id='lc-apply';
+  apply.textContent=t('Застосувати профіль','Apply profile');
+  const current=document.createElement('span');
+  const note=document.createElement('div');
+  note.className='note-box';
+  note.textContent=t('CAM · RGB/sRGB. LIVE · H.264 BT.709. REC · WebM з можливістю експорту в MP4 BT.709. Частота залежить від джерела, ПК та програми відеозв’язку.',
+    'CAM · RGB/sRGB. LIVE · H.264 BT.709. REC · WebM with optional BT.709 MP4 export. Actual FPS depends on the source, computer and video client.');
+  const overlayTitle=document.createElement('strong');
+  overlayTitle.textContent=t('Полотно графіки','Graphics canvas');
+  line.append(mode,apply,current);block.append(title,line,note,overlayTitle);
+  function mountProfile(){
+    const form=$('output-form');
+    if(form&&!block.isConnected)form.before(block);
+  }
+  new MutationObserver(mountProfile).observe(document.body,{attributes:true,attributeFilter:['data-workspace']});
+  mountProfile();
+  let selected,camOn=false,recordOn=false,applying=false;
+  function lockMode(){
+    mode.disabled=apply.disabled=!selected||camOn||recordOn||applying;
+    current.textContent=camOn||recordOn?t('Спершу зупини CAM / REC / LIVE','Stop CAM / REC / LIVE first'):
+      selected?t('Активний · ','Active · ')+selected.id:'';
+  }
+  function showProfile(p){
+    selected=p;mode.value=p.id;
+    const value=p.width+' × '+p.height+' · '+p.fps+' FPS';
+    document.body.dataset.studioOutput=value;
+    if($('resolution'))$('resolution').textContent=value;
+    lockMode();
+  }
+  lockMode();
+  apply.onclick=async()=>{
+    applying=true;lockMode();
+    try{showProfile(await call('profile',mode.value))}
+    catch(e){mode.value=selected.id;message(e.message,true)}
+    finally{applying=false;lockMode()}
+  };
+  const exportButton=document.createElement('button');
+  exportButton.type='button';exportButton.hidden=true;
+  exportButton.textContent=t('Створити MP4 · BT.709','Export MP4 · BT.709');
+  options.append(exportButton);
+  exportButton.onclick=async()=>{
+    exportButton.disabled=true;
+    const original=$('lc-saved').textContent;
+    $('lc-saved').textContent=t('Експорт MP4…','Exporting MP4…');
+    try{
+      const file=await call('export709');
+      if(!exportButton.hidden){$('lc-saved').textContent=file;exportButton.hidden=true}
+    }catch{
+      if(!exportButton.hidden)$('lc-saved').textContent=t('Помилка експорту. Оригінал · ','Export failed. Original · ')+original;
+    }finally{exportButton.disabled=false}
+  };
   function recordStatus(r){
+    recordOn=!!r.recording;lockMode();
+    exportButton.hidden=!r.path||!!r.error;
     rec.disabled=false;
     rec.setAttribute('aria-pressed',String(r.recording));
     rec.textContent=r.starting?t('■ Скасувати','■ Cancel'):r.recording?(r.streaming?'■ REC + LIVE':'■ REC'):'● REC';
@@ -243,6 +308,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     audio.options[0].text=t('Вхід A вимкнено','Input A disabled');
     sources.clear();
     add('bars','','▥  '+t('Тестовий сигнал','Test bars'));
+    add('chart','','▥  '+t('Шкала кольорів та сірого','Colour and grey chart'));
     add('black','','■  '+t('Чорний кадр','Black'));
     let n=0;
     for(const d of devices){
@@ -268,6 +334,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   });
   ipc.on('source-info',(_,r)=>message(r.error||r.label,!!r.error));
   function status({camera,error}){
+    camOn=!!camera;lockMode();
     cam.setAttribute('aria-pressed',String(camera));
     cam.textContent=camera?t('■ Зупинити камеру','■ Stop camera'):t('▷ Віртуальна камера','▷ Virtual camera');
     if(error)message(error,true);
@@ -330,6 +397,8 @@ window.addEventListener('DOMContentLoaded',()=>{
   }
   void handle(async()=>{
     const state=await call('state');
+    for(const p of state.profiles||[])mode.add(new Option(p.width+' × '+p.height+' · '+p.fps+' FPS',p.id));
+    if(state.selected)showProfile(state.selected);
     status(state);
     networkStatus(state.network);
     recordStatus(state);

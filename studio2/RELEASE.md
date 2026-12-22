@@ -1,4 +1,18 @@
-# LazyCue Studio 2.2.2 · Windows x64
+# LazyCue Studio 2.2.3 · Windows x64
+
+## 2.2.3 · Профілі та колір
+
+- У «Формат виходу → Відеовихід студії» обери 720p або 1080p з 25, 30, 50 чи 60 FPS. Зупини CAM та REC / LIVE перед застосуванням. Профіль зберігається на ПК. Типовий режим — 1080p30. Для 50/60 FPS перевір значення IN, CAM та REC на своєму обладнанні. Програма відеозв’язку може вибрати іншу роздільну здатність та частоту.
+- Макет графіки й координати сцен залишаються незалежними від профілю. Композиція формується на полотні 1920 × 1080. У режимі 720p готовий кадр зменшується до 1280 × 720. Для перевірки діапазону обери «Шкала кольорів та сірого» як джерело.
+- Віртуальна камера отримує RGB з полотна sRGB. LIVE передає H.264 у BT.709 з телевізійним діапазоном. Для WebM із міткою BT.709 матриця зберігається. Для непозначеного VP8 використано припущення BT.601 limited за результатами тестів Chromium.
+- Після завершення REC натисни «Створити MP4 · BT.709» у «Звук / PiP» до наступного запису. FFmpeg перекодує останній запис у H.264 з AAC за наявності звуку. Копія .bt709.mp4 створюється поруч із WebM. Дочекайся появи шляху до файлу перед закриттям студії.
+
+## 2.2.3 · Profiles and colour
+
+- Stop CAM and REC / LIVE, then use Output format → Studio video output to select 720p or 1080p at 25/30/50/60 fps. The selection persists locally. Default is 1080p30. Actual rates depend on inputs, hardware and client negotiation.
+- The 1920 × 1080 composite is downscaled for 720p. Overlay dimensions remain independent. Use the colour and grey chart source to examine levels.
+- The camera receives RGB from sRGB canvases. LIVE targets limited-range BT.709 H.264. Tagged BT.709 matrices are preserved. Untagged Chromium VP8 is treated as limited-range BT.601 based on software-renderer tests.
+- After REC use Audio / PiP → Export MP4 · BT.709 before starting another recording. FFmpeg transcodes the last recording into a separate H.264 MP4 beside the original WebM with AAC when audio is present. Wait for the output path before exiting.
 
 ## 2.2.2 · DirectShow
 
@@ -23,4 +37,4 @@
 
 Close LazyCue and camera clients. Verify the unsigned installer against SHA256SUMS.txt and run as administrator.
 
-[Посібник / Guide](https://github.com/deafinicio/LazyCue/blob/v2.2.2/STUDIO2.md)
+[Посібник / Guide](https://github.com/deafinicio/LazyCue/blob/v2.2.3/STUDIO2.md)

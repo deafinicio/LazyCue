@@ -2,7 +2,9 @@
 
 # LazyCue Studio 2 · Desktop studio for Windows
 
-[Studio 2.2.2 guide](STUDIO2.md#en) · [Windows installer](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.2)
+[Studio 2.2.3 guide](STUDIO2.md#en) · [Windows installer](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.3)
+
+**2.2.3** · 720p / 1080p profiles at 25–60 fps, test chart, BT.709 for LIVE and MP4 export.
 
 **2.2.1** · Recording peak meters, stereo mix protection and on-demand virtual camera frames.
 

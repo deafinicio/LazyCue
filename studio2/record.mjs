@@ -1,4 +1,5 @@
 import {broadcast,destination} from './broadcast.mjs';
+import {matrix} from './profiles.mjs';
 import {probe} from './encoders.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,6 +27,7 @@ export class Recording {
     this.codec=null;
     this.sentStart=false;
     this.url=url;
+    this.profile=device.profile;
     const file=this.file=fs.createWriteStream(this.path,{flags:'wx'});
     this.done=finished(file).catch(e=>{this.failure=e.code||'Write failed'});
     file.once('error',e=>{
@@ -37,7 +39,7 @@ export class Recording {
       this.owned=true;
       if(this.stopping)return void this.finish({id});
       if(url){
-        const codec=await this.select(preference);
+        const codec=await this.select(preference,undefined,this.profile);
         if(id!==this.id||this.stopping||this.finishing)return;
         this.codec=codec;
       }
@@ -67,7 +69,7 @@ export class Recording {
           if(this.id!==id||this.finishing)return;
           this.stream=null;
           this.warn(reason);
-        },undefined,this.codec);
+        },undefined,this.codec,this.profile,matrix(bytes));
       }catch{this.warn('encoder')}
     }
     this.stream?.push(bytes);

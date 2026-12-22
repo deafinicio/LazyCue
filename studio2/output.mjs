@@ -1,3 +1,4 @@
+import {profile} from './profiles.mjs';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 
@@ -16,17 +17,36 @@ export class VideoOutput{
     this.sample={time:this.lastTick,sent:0,delivered:0};
     this.last=0;
     this.frames.programId=0;
-    this.timer=setInterval(()=>this.tick(),1000/30);
+    this.configure(profile());
+  }
+  configure(p){
+    if(this.active||this.recording)throw Error('Output busy');
+    this.profile=p;
+    this.byteLength=p.width*p.height*4;
+    clearInterval(this.timer);
+    this.lastTick=performance.now();
+    this.timer=setInterval(()=>this.tick(),1000/p.fps);
+    if(this.image)this.paint(this.image);
   }
   paint(image){
     const {width,height}=image.getSize();
     if(!width||!height)return;
-    this.image=width===1920&&height===1080?image:image.resize({width:1920,height:1080});
+    this.image=image;
     this.bitmap=null;
     this.cameraFresh=true;
     if(this.requested)this.flushCamera();
     this.fresh=true;
     this.dirty=true;
+  }
+  pixels(){
+    if(!this.bitmap){
+      const {width,height}=this.profile;
+      const size=this.image.getSize();
+      const frame=size.width===width&&size.height===height?this.image:
+        this.image.resize({width,height,quality:'best'});
+      this.bitmap=frame.toBitmap();
+    }
+    return this.bitmap;
   }
   refreshMonitor(){
     if(this.dirty&&Date.now()-this.last>=100){
@@ -48,7 +68,7 @@ export class VideoOutput{
       child?.stdin.end();
       if(child)setTimeout(()=>{if(child.exitCode===null)child.kill()},1200).unref();
     }else if(!this.child){
-      const child=spawn(path.join(this.bin,'camera','Sender.exe'),[],{
+      const child=spawn(path.join(this.bin,'camera','Sender.exe'),[String(this.profile.height)],{
         windowsHide:true,stdio:['pipe','pipe','ignore']});
       this.child=child;
       this.nextCamera=0;
@@ -94,14 +114,14 @@ export class VideoOutput{
       },Math.ceil(wait));
       return;
     }
-    const period=1000/30;
+    const period=1000/this.profile.fps;
     // Keep timer rounding from accumulating. Never burst after a stall.
     this.nextCamera=Math.max(this.nextCamera,now-3)+period;
     const pipe=this.child.stdin;
     this.requested=false;
     if(this.cameraFresh){
-      this.bitmap??=this.image.toBitmap();
-      if(this.bitmap.length!==1920*1080*4){
+      this.pixels();
+      if(this.bitmap.length!==this.byteLength){
         this.dropped++;
         this.camera(false);
         this.notify({camera:false,error:'Invalid camera frame'});
@@ -124,13 +144,13 @@ export class VideoOutput{
       dropped:this.dropped,skipped:this.skipped};
   }
   tick(now=performance.now()){
-    const missed=Math.max(0,Math.round((now-this.lastTick)*30/1000)-1);
+    const missed=Math.max(0,Math.round((now-this.lastTick)*this.profile.fps/1000)-1);
     this.lastTick=now;
     if(this.requested&&!this.cameraTimer)this.dropped+=missed+Number(!this.image||this.child?.stdin.writableNeedDrain);
     if(this.recording)this.skipped+=missed+Number(!this.image||!this.record);
     if(!this.record||!this.image){this.refreshMonitor();return}
-    this.bitmap??=this.image.toBitmap();
-    if(this.bitmap.length!==1920*1080*4)return;
+    this.pixels();
+    if(this.bitmap.length!==this.byteLength)return;
     if(this.record){
       const deliver=this.record;
       this.record=null;

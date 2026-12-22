@@ -22,7 +22,9 @@ try{
   await page.exposeFunction('invoke',async(_,cmd,arg)=>{
     switch(cmd){
       case 'screens':return [];
-      case 'frames':case 'state':return {};
+      case 'state':return {profiles:[{width:1280,height:720,id:'720p25',fps:25}],selected:{width:1920,height:1080,id:'1080p30',fps:30}};
+      case 'profile':return {width:1280,height:720,id:'720p25',fps:25};
+      case 'frames':return {};
       case 'scenes':return server.sceneList();
       case 'save-scene':return server.editScene(arg.project,arg.id,validateScene(arg.scene));
       case 'rehearse-video':if(arg)validateScene(arg);break;
@@ -32,6 +34,10 @@ try{
   const code=['audio-choice.js','scene-editor.cjs','panel.cjs'].map(f=>fs.readFileSync('studio2/'+f,'utf8')).join('\n');
   await page.addInitScript("if(window.top===window){let require=()=>({ipcRenderer:{on(){},invoke:(...args)=>window.invoke(...args)}});"+code+'}');
   await page.goto(root+'/control');
+  await page.click('#nav [data-tab=output]');
+  await page.selectOption('#lc-profile','720p25');
+  await page.click('#lc-apply');
+  await page.waitForFunction(()=>document.body.dataset.studioOutput?.includes('25 FPS'));
   await page.click('#nav [data-tab=scenes]');
   const click=pattern=>page.locator('#vs button').filter({hasText:pattern}).first().click();
   await page.waitForSelector('#vs select option',{state:'attached'});

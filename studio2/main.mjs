@@ -1,3 +1,5 @@
+import {profile,profiles,export709} from './profiles.mjs';
+import {binary} from './encoders.mjs';
 import {validateScene} from './scenes.mjs';
 import {parseCube} from './cube.mjs';
 import {copyProjects} from './migrate.mjs';
@@ -86,8 +88,15 @@ async function main(){
   panel=createWindow('panel.cjs',{width:1480,height:930,minWidth:1000,minHeight:680,icon:path.join(root,'lazycue.ico')});
   app.on('second-instance',()=>{if(panel.isMinimized())panel.restore();panel.focus()});
   panel.on('close',e=>{if(!closing){e.preventDefault();void quit()}});
-  program.webContents.setFrameRate(30);
+  const profilePath=path.join(data,'video-profile.txt');
+  let selected=profile(),lastRecording,exporting=false;
+  if(fs.existsSync(profilePath)){
+    try{selected=profile(fs.readFileSync(profilePath,'utf8').trim())}
+    catch{report('Invalid profile, using 1080p30')}
+  }
+  program.webContents.setFrameRate(selected.fps);
   output=new VideoOutput(bin,status=>notify('status',status),frames);
+  output.configure(selected);
   function cpuTimes(){
     const stats={idle:0,total:0};
     for(const {times} of cpus()){
@@ -146,6 +155,7 @@ async function main(){
   frames.takeScene=(scene,signal)=>compose('live',validateScene(scene),signal);
   recorder=new Recording(smoke?data:app.getPath('videos'),send,result=>{
     output.recording=false;output.record=null;
+    lastRecording=result.error?null:result.path;
     notify('record',result);
   });
   recorder.warn=error=>notify('stream-error',error);
@@ -191,6 +201,22 @@ async function main(){
         for(const l of scene?.layers||[])if(l.kind==='display'&&!l.hidden)allowedDisplays.add(l.id);
         return compose(cmd==='take-video'?'live':'draft',scene);
       }
+      case 'profile': {
+        if(output.active||recorder.file)throw Error('Stop CAM / REC / LIVE');
+        const next=profile(arg);
+        fs.writeFileSync(profilePath+'.tmp',next.id);
+        fs.renameSync(profilePath+'.tmp',profilePath);
+        selected=next;
+        program.webContents.setFrameRate(next.fps);
+        output.configure(next);
+        send('profile',next);
+        return next;
+      }
+      case 'export709':
+        if(!lastRecording||recorder.file||exporting)throw Error('Export unavailable');
+        exporting=true;
+        try{return await export709(binary,lastRecording)}
+        finally{exporting=false}
       case 'screens': return (await screens()).map(({id,name})=>({id,name}));
       case 'input':
         if(arg.kind==='display')allowedDisplays.add(arg.id);
@@ -203,14 +229,14 @@ async function main(){
         if(arg.start){
           if(closing)throw Error('Closing');
           const gpu=app.getGPUFeatureStatus();
-          recorder.start({...arg.device,gpu:gpu.webgl2?.startsWith('enabled')&&arg.gpu!==false},arg.url,arg.encoder||'auto');
+          recorder.start({...arg.device,profile:selected,gpu:gpu.webgl2?.startsWith('enabled')&&arg.gpu!==false},arg.url,arg.encoder||'auto');
           notify('record',{recording:true,starting:true});
         }else{
           output.recording=false;output.record=null;
           recorder.stop();
         }
         return;
-      case 'state': return {camera:output.active,recording:!!recorder.file,streaming:recorder.streaming,network:networkInfo()};
+      case 'state': return {selected,profiles,camera:output.active,recording:!!recorder.file,streaming:recorder.streaming,network:networkInfo()};
       case 'invite': {
         const qr=(await import('qrcode')).default;
         if(!networkInfo()?.urls.includes(arg))throw Error('LAN offline');
@@ -231,6 +257,7 @@ async function main(){
     throw Error('Command');
   });
   await program.loadURL(origin+'/overlay?key='+studio.secrets.overlay);
+  send('profile',selected);
   await panel.loadURL(origin+'/control');
   if(!smoke)panel.show();
   report('loaded');
@@ -274,6 +301,11 @@ async function smokeTest(){
   if(!await run('!!document.querySelector("#vs select option")'))throw Error('Scene editor missing');
   await run('document.querySelector("#nav [data-tab=quick]").click()');
   report('Scene editor loaded');
+  await run('document.querySelector("#nav [data-tab=output]").click()');
+  await run('document.querySelector("#lc-profile").value="720p25";document.querySelector("#lc-apply").click()');
+  for(let i=0;i<40&&output.profile.id!=='720p25';i++)await sleep(100);
+  if(output.profile.id!=='720p25')throw Error('Profile switch failed');
+  report('720p25 selected');
   await run('document.querySelector("#lc-camera").click()');
   for(let i=0;i<40&&!output.active;i++)await sleep(100);
   if(!output.active)throw Error('Camera start');
@@ -285,7 +317,7 @@ async function smokeTest(){
   if(!output.active||output.sent<5||!frames.program)throw Error('No camera frames');
   const elapsed=performance.now()-loopStart;
   report('frames '+output.sent+' in '+Math.round(elapsed)+' ms, repeats '+output.repeated);
-  if(output.sent>Math.ceil(elapsed*30/1000)+2)throw Error('Camera exceeded 30 fps');
+  if(output.sent>Math.ceil(elapsed*output.profile.fps/1000)+2)throw Error('Camera exceeded target rate');
   for(let n=0;n<35&&output.reading;n++)await sleep(100);
   const idle=output.sent;
   await sleep(350);
@@ -302,6 +334,9 @@ async function smokeTest(){
   for(let i=0;i<50&&recorder.file;i++)await sleep(100);
   if(recorder.file||fs.statSync(recorder.path).size<200)throw Error('Empty WebM');
   report('WebM '+fs.statSync(recorder.path).size);
+  const copy=await export709(binary,recorder.path);
+  if(fs.statSync(copy).size<200)throw Error('Empty BT.709 MP4');
+  report('BT.709 MP4 '+fs.statSync(copy).size);
   report('Renderer '+output.renderer);
   if(!output.delivered||!await run('document.querySelector("#lc-perf").textContent.includes("CPU")'))
     throw Error('Missing video telemetry');
