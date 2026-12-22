@@ -46,7 +46,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   document.querySelector('.monitors').before(strip,options,net);
   const controls=document.createElement('div');
   controls.style.cssText='display:flex;flex-wrap:wrap;gap:12px;align-items:center;width:100%';
-  controls.innerHTML='<label>Mix B <select id="lc-b"></select></label><label>A <input type="range" id="gain-a" min="0" max="150" value="100"></label><label>B <input type="range" id="gain-b" min="0" max="150" value="100"></label><label>Delay (ms) <input type="number" style="width:72px" id="delay" min="0" max="1500" value="0"></label><label>LUT <input type="file" accept=".cube" id="lut" style="width:182px"></label><button id="lut-clear">× LUT</button><label>RTMP(S) / SRT <input id="stream" type="password" autocomplete="off" placeholder="rtmps://…"></label><button id="broadcast">REC + LIVE</button>';
+  controls.innerHTML='<label>Mix B <select id="lc-b"></select></label><label>A <input type="range" id="gain-a" min="0" max="150" value="100"></label><label>B <input type="range" id="gain-b" min="0" max="150" value="100"></label><label>Delay (ms) <input type="number" style="width:72px" id="delay" min="-120" max="1500" value="0"></label><label>LUT <input type="file" accept=".cube" id="lut" style="width:182px"></label><button id="lut-clear">× LUT</button><label>RTMP(S) / SRT <input id="stream" type="password" autocomplete="off" placeholder="rtmps://…"></label><button id="broadcast">REC + LIVE</button>';
   options.append(controls);
   const encoder=document.createElement('select');
   encoder.id='lc-encoder';
@@ -85,7 +85,9 @@ window.addEventListener('DOMContentLoaded',()=>{
   preference('channels',t('Запит входу','Input request'),[[2,'Stereo'],[1,'Mono']]);
   preference('audioRate','Opus',[[192000,'192 kbps'],[256000,'256 kbps']]);
   preference('videoRate','VP8',[[8000000,'8 Mbps'],[12000000,'12 Mbps'],[16000000,'16 Mbps']]);
-  $('delay').parentElement.firstChild.textContent=t('Затримка REC / LIVE (мс) ','REC / LIVE delay (ms) ');
+  $('delay').value=localStorage.getItem('lc-sync')||0;
+  $('delay').parentElement.firstChild.textContent=t('Синхронізація REC / LIVE, мс (+ звук, − відео) ','REC / LIVE sync, ms (+ audio, − video) ');
+  $('delay').onchange=()=>localStorage.setItem('lc-sync',String(Math.max(-120,Math.min(1500,+$('delay').value||0))));
   const hint=document.createElement('small');
   hint.textContent=t('У Meet звук іде з обраного там мікрофона. Затримка та лімітер діють лише на REC / LIVE.',
     'Meet uses its own microphone selection. Delay and limiter affect REC / LIVE only.');
@@ -151,7 +153,7 @@ window.addEventListener('DOMContentLoaded',()=>{
 
   const second=$('lc-b');
   function mix(){
-    return {a:+$('gain-a').value/100,b:+$('gain-b').value/100,delay:Math.max(0,Math.min(1500,+$('delay').value||0))/1000};
+    return {videoDelay:Math.min(120,Math.max(0,-$('delay').value||0)),a:+$('gain-a').value/100,b:+$('gain-b').value/100,delay:Math.max(0,Math.min(1500,+$('delay').value||0))/1000};
   }
   for(const key of ['gain-a','gain-b','delay'])$(key).oninput=()=>handle(()=>call('mix',mix()));
   $('lut').onchange=()=>handle(async()=>{
@@ -335,6 +337,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     sources.clear();
     add('bars','','▥  '+t('Тестовий сигнал','Test bars'));
     add('chart','','▥  '+t('Шкала кольорів та сірого','Colour and grey chart'));
+    add('motion','','▶  '+t('Рух і номер кадру','Motion and frame ID'));
     add('black','','■  '+t('Чорний кадр','Black'));
     let n=0;
     for(const d of devices){
@@ -361,7 +364,11 @@ window.addEventListener('DOMContentLoaded',()=>{
     await call('input',{...source,...adjustments,pip:inset?{...inset,position:corner.value,percent:+size.value}:null,fade:Number($('lc-transition').value)});
   });
   ipc.on('source-info',(_,r)=>message(r.error||r.label,!!r.error));
-  function status({camera,error}){
+  let mfAvailable=false;
+  const flags={};
+  function status({camera,error,mf}){
+    for(const [key,box] of Object.entries(flags))box.disabled=!!camera||key==='mf'&&!mfAvailable;
+    if(mf)message('Media Foundation · OK');
     camOn=!!camera;lockMode();
     cam.setAttribute('aria-pressed',String(camera));
     cam.textContent=camera?t('■ Зупинити камеру','■ Stop camera'):t('▷ Віртуальна камера','▷ Virtual camera');
@@ -369,7 +376,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   }
   status({camera:false});
   ipc.on('status',(_,r)=>status(r));
-  action('lc-camera',async()=>status(await call('camera',cam.getAttribute('aria-pressed')!=='true')));
+  action('lc-camera',async()=>status(await call('camera',camOn?false:Object.fromEntries(Object.entries(flags).map(([k,v])=>[k,v.checked&&!v.disabled])))));
   const lanBox=document.createElement('section');
   lanBox.id='lc-lan-box';
   lanBox.innerHTML='<div class="studio-tools"><strong>LAN</strong><label>TCP <input id="lc-port" type="number" min="1024" max="65535" value="3000" required></label><output id="lc-lan-status"></output></div>';
@@ -506,7 +513,75 @@ window.addEventListener('DOMContentLoaded',()=>{
   flat.onclick=()=>{for(const r of Object.values(sliders)){r.value=100;r.oninput()}adjust()};
   correction.append(flat,parent('lut'),$('lut-clear'));
   preference('matrix',t('Матриця входу WebM','WebM input matrix'),[['auto',t('Автоматично','Auto')],['bt709','BT.709'],['bt601','BT.601']]);
-  pane('output',t('Формат, колір і моніторинг','Format, colour & monitoring'),block,parent('lc-matrix'),perf);
+  pane('output',t('Формат, колір і моніторинг','Format, colour & monitoring'),block,parent('lc-matrix'));
+  const extra=pane('output',t('Віртуальна камера · додатково','Virtual camera · advanced'));
+  for(const [key,title] of [
+    ['direct',t('Прямий запис D3D11','Direct D3D11 publish')],
+    ['phase',t('Фазова корекція · тест','Phase correction · experimental')],
+    ['yuv','DirectShow NV12 / YUY2 · β'],
+    ['mf','Media Foundation · Windows 11 · α']
+  ]){
+    const box=flags[key]=document.createElement('input');
+    box.type='checkbox';box.id='lc-'+key;
+    box.checked=(localStorage.getItem(box.id)??String(key==='direct'))==='true';
+    box.onchange=()=>localStorage.setItem(box.id,String(box.checked));
+    const label=document.createElement('label');label.append(box,title);extra.append(label);
+  }
+  const fallback=document.createElement('select');
+  fallback.add(new Option(t('Чорний кадр','Black'),'black'));
+  fallback.add(new Option(t('Заставка «Сигнал перервано»','Signal interrupted slate'),'slate'));
+  fallback.value=localStorage.getItem('lc-signal')==='slate'?'slate':'black';
+  fallback.onchange=()=>handle(async()=>{await call('signal',fallback.value);localStorage.setItem('lc-signal',fallback.value)});
+  fallback.onchange();
+  const labelLost=document.createElement('label');
+  labelLost.append(t('При втраті сигналу','On signal loss'),fallback);extra.append(labelLost);
+  const graph=document.createElement('canvas'),exportStats=document.createElement('button');
+  graph.width=960;graph.height=154;graph.style.cssText='width:100%;max-height:154px;background:#121720;border-radius:8px';
+  const history=[],clients=document.createElement('div'),summary=document.createElement('output');
+  clients.style.cssText='width:100%;line-height:1.7;font-variant-numeric:tabular-nums;white-space:pre-line';
+  exportStats.textContent=t('Зберегти звіт JSON','Save JSON report');
+  exportStats.onclick=()=>handle(async()=>{if(await call('diagnostics'))message(t('Звіт збережено','Report saved'))});
+  pane('stats',t('Відео за останню хвилину · FPS','Video over the last minute · FPS'),perf,graph,summary,exportStats);
+  const explain=document.createElement('small');
+  explain.textContent=t('Вік кадру вимірюємо від публікації до читання. Нерухомий кадр може повторюватися. Для перевірки вибери «Рух і номер кадру» перед ефіром.',
+    'Frame age covers publish to read. Static frames may repeat. Select Motion and frame ID before going live to test.');
+  pane('stats',t('Клієнти камери','Camera clients'),clients,explain);
+  ipc.on('performance',(_,s)=>{
+    const list=s.clients||[],colours=['#aaf570','#50dbea','#ffaa6c'];
+    history.push([s.renderFps,s.monitor?.enabled?s.monitor.fps:null,list.length?Math.max(...list.map(c=>c.unique)):null]);
+    if(history.length>60)history.shift();
+    if(document.body.dataset.workspace!=='stats')return;
+    const ctx=graph.getContext('2d');
+    ctx.clearRect(0,0,960,154);ctx.font='14px sans-serif';
+    for(const n of [0,30,60]){
+      const y=142-1.8*n;
+      ctx.fillStyle='#c1cada';ctx.fillText(n,6,y+4);ctx.fillStyle='#3a434e';ctx.fillRect(34,y,920,1);
+    }
+    ['Render','Program',t('CAM · унікальні, максимум','CAM · unique, highest')].forEach((title,i)=>{
+      ctx.strokeStyle=ctx.fillStyle=colours[i];ctx.lineWidth=2;
+      ctx.fillText(title+'  '+(history.at(-1)[i]??'—'),40+190*i,20);
+      ctx.beginPath();let line=false;
+      history.forEach((row,k)=>{
+        if(row[i]==null){line=false;return}
+        const x=36+(60-history.length+k)*15.5,y=142-Math.min(64,row[i])*1.8;
+        if(line)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+        line=true;
+      });
+      ctx.stroke();
+    });
+    const ms=t(' мс',' ms');
+    const dist=v=>v?[v.p50,v.p95,v.max].join(' / ')+ms:'—';
+    summary.textContent=(s.signalLost?t('⚠ Сигнал втрачено · ','⚠ Signal lost · '):'')+
+      t('Втрати сигналу ','Signal losses ')+(s.losses||0)+' · RAM '+s.memoryMB+' MB · GPU process CPU '+s.gpuProcessCPU+'% · Render '+(s.renderMs??'—')+ms+
+      ' · Readback p50 / p95 / max '+dist(s.readback)+' · D3D11 → CAM '+s.directFrames;
+    clients.textContent=list.map(c=>{
+      const mismatch=c.width!==selected?.width||c.height!==selected?.height||Math.abs(c.requested-selected?.fps)>.02;
+      return (mismatch?'⚠ ':'')+'#'+c.id+' · '+c.format+' · '+c.width+'×'+c.height+' @ '+c.requested+
+        ' → '+c.fps+' FPS · '+t('унікальні ','unique ')+c.unique+' · '+t('повтори ','repeats ')+c.repeats+
+        t(' · пропуски ',' · misses ')+c.missed+t(' · чорні ',' · black ')+c.black+
+        '\np50 / p95 / max · '+t('вік ','age ')+dist(c.age)+' · jitter '+dist(c.jitter)+' · '+t('обробка ','processing ')+dist(c.cost);
+    }).join('\n\n')||t('Немає активних клієнтів','No active clients');
+  });
   pane('audio',t('Входи запису і трансляції','Recording and stream inputs'),parent('lc-audio'),parent('lc-b'),parent('gain-a'),parent('gain-b'),parent('delay'));
   pane('audio',t('Якість звуку','Audio quality'),parent('lc-latency'),parent('lc-channels'),parent('lc-audioRate'),hint);
   // Meter the same mixer as REC without sending microphone audio to speakers.
@@ -589,7 +664,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   const applySettings=()=>{
     const tab=document.body.dataset.workspace;
     for(const group of options.children)group.hidden=!group.dataset.group.split(' ').includes(tab);
-    options.hidden=!['audio','record','pip','output'].includes(tab);
+    options.hidden=!['audio','record','pip','output','stats'].includes(tab);
     lanBox.hidden=tab!=='connect';
     if(tab!=='audio'&&monitor)stopMonitor();
   };
@@ -599,6 +674,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     const state=await call('state');
     for(const p of state.profiles||[])mode.add(new Option(p.width+' × '+p.height+' · '+Number(p.fps.toFixed(2))+' FPS',p.id));
     if(state.selected)showProfile(state.selected);
+    mfAvailable=!!state.mfSupported;
     engine.value=state.programMode||'auto';engine.disabled=false;
     folder.textContent=state.folder||'';port.value=state.port||3000;
     status(state);

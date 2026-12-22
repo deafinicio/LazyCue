@@ -335,14 +335,14 @@ body.remote main{padding-bottom:44px}
 .settings-heading{font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.75;margin:10px 10px 6px}
 [data-menu=icons] .settings-heading{display:none}
 .embedded:is([data-workspace=connect],[data-workspace=record],[data-workspace=audio],[data-workspace=projects]) :is(.monitors,main>.studio-tools),
-.embedded:is([data-workspace=connect],[data-workspace=record],[data-workspace=audio],[data-workspace=projects],[data-workspace=output],[data-workspace=pip]) .desk>section:last-child,
-.embedded:is([data-workspace=record],[data-workspace=audio],[data-workspace=pip]) .editor-card,
+.embedded:is([data-workspace=connect],[data-workspace=record],[data-workspace=audio],[data-workspace=projects],[data-workspace=output],[data-workspace=pip],[data-workspace=stats]) .desk>section:last-child,
+.embedded:is([data-workspace=record],[data-workspace=audio],[data-workspace=pip],[data-workspace=stats]) .editor-card,
 .embedded #output-note,.embedded #device-health,
 .embedded[data-workspace=quick] .desk>section:last-child>:not(#hardware),
 .embedded[data-workspace=quick] .desk>section:last-child:has(#hardware[hidden]),
 .embedded[data-workspace=quick] .monitors .preview-footer,
 .embedded[data-workspace=quick] .deck-tools:not(:has(.primary)) :is(#columns,#pad-size,#more-pad,#new-multi,#desk-settings){display:none!important}
-body.embedded:is([data-workspace=record],[data-workspace=audio],[data-workspace=connect],[data-workspace=pip],[data-workspace=projects],[data-workspace=output]) .desk,
+body.embedded:is([data-workspace=record],[data-workspace=audio],[data-workspace=connect],[data-workspace=pip],[data-workspace=stats],[data-workspace=projects],[data-workspace=output]) .desk,
 body.embedded[data-workspace=quick] .desk:has(#hardware[hidden]){grid-template-columns:minmax(0,1fr)!important}
 body.embedded[data-workspace=quick] #running:not(:has(#cue-stop:not([hidden]))){display:none}
 body.embedded[data-workspace=quick] #running details{display:none}

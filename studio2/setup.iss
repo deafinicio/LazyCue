@@ -26,6 +26,10 @@ Type: files; Name: "{app}\camera\Sender.exe"
 [Files]
 Source: "..\bundle\*"; DestDir: "{app}"; Excludes: "LazyCueCamera.dll,smoke.log"; Flags: recursesubdirs ignoreversion
 Source: "..\bundle\camera\LazyCueCamera.dll"; DestDir: "{app}\camera"; Flags: 64bit regserver ignoreversion
+[Registry]
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{EFE17B07-E470-4544-9989-49A510D0FF05}"; ValueType: string; ValueData: "LazyCue MF"; Flags: uninsdeletekey; MinVersion: 10.0.22000
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{EFE17B07-E470-4544-9989-49A510D0FF05}\InprocServer32"; ValueType: string; ValueData: "{app}\mf\LazyCueMF.dll"; MinVersion: 10.0.22000
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{EFE17B07-E470-4544-9989-49A510D0FF05}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Both"; MinVersion: 10.0.22000
 [Icons]
 Name: "{autoprograms}\LazyCue Studio 2"; Filename: "{app}\LazyCue.exe"
 Name: "{autodesktop}\LazyCue Studio 2"; Filename: "{app}\LazyCue.exe"

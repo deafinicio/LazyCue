@@ -19,7 +19,7 @@ export class ClientSamples {
       }
       sample.last=reads;
       sample.current={id,width,height,limit:frequency(period),requested:frequency(requested),
-        reads,repeats,missed,black,format:({12:'NV12',16:'YUY2',24:'RGB24',32:'RGB32'})[bits]};
+        reads,repeats,missed,black,format:({112:'MF NV12',12:'NV12',16:'YUY2',24:'RGB24',32:'RGB32'})[bits]};
       next.set(id,sample);
     }
     this.#active=next;

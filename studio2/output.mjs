@@ -13,6 +13,7 @@ export class VideoOutput{
     this.bin=bin;
     this.notify=notify;
     this.monitor=monitor;
+    this.delayFrames=[];
     this.sent=0;
     this.repeated=0;
     this.delivered=0;
@@ -130,7 +131,18 @@ export class VideoOutput{
       const deliver=this.record;
       this.record=null;
       // The renderer keeps its previous texture for unchanged frames.
-      deliver(this.fresh?this.bitmap:null);
+      // A negative audio offset delays REC/LIVE video only. Cap retained
+      // references even if the clock stops advancing or delivery stalls.
+      let frame=this.fresh?this.bitmap:null;
+      if(this.videoDelay){
+        const queue=this.delayFrames;
+        if(frame)queue.push({time:now,frame});
+        frame=null;
+        while(queue.length&&(queue[0].time<=now-this.videoDelay||queue.length>8))frame=queue.shift().frame;
+      }else if(this.delayFrames.length){
+        this.delayFrames.length=0;frame=this.bitmap;
+      }
+      deliver(frame);
       this.fresh=false;
       this.delivered++;
     }

@@ -1,8 +1,8 @@
-import {demoRequest,DemoEvents} from './demo-transport.js?v=53d1c44d167a';
-import {createLibrary} from './library.js?v=53d1c44d167a';
-import {createStudio} from './studio.js?v=53d1c44d167a';
-import { tr, language } from './locale.js?v=53d1c44d167a';
-import { expireLayers, presetBox, sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=53d1c44d167a';
+import {demoRequest,DemoEvents} from './demo-transport.js?v=4e0ea3162f7c';
+import {createLibrary} from './library.js?v=4e0ea3162f7c';
+import {createStudio} from './studio.js?v=4e0ea3162f7c';
+import { tr, language } from './locale.js?v=4e0ea3162f7c';
+import { expireLayers, presetBox, sizes, backgrounds, mediaSource, effects, markers, effectDuration } from './formats.js?v=4e0ea3162f7c';
 const $ = s => document.querySelector(s);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s]);
 const paths = { question:'M5 5h14v10H9l-4 4V5zm4 4h6m-6 3h4', speakers:'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m10-13a3 3 0 1 1-6 0 3 3 0 0 1 6 0m4 6a4 4 0 0 1 4 4v3', timer:'M12 8v5l3 2M9 2h6m3 3 2 2M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0', graphics:'M3 4h18v16H3V4zm0 11 5-5 5 5 4-3 4 4M15 8h.01', polls:'M4 20V11h4v9m3 0V4h4v16m3 0v-6h4v6', scenes:'M3 4h18v12H3zM7 20h10m-5-4v4', effects:'m12 2 2.8 6.2L22 11l-7.2 2.8L12 21l-2.8-7.2L2 11l7.2-2.8L12 2z', obs:'M4 4h16v12H4zM8 20h8m-4-4v4m-4-9 3 3 5-6', connect:'M8 8 4 12l4 4m8-8 4 4-4 4m-3-11-2 22' };
@@ -191,7 +191,7 @@ function nav(tab) {
   $('#page-description').textContent=tabs[tab][2];
   $('#editor-title').textContent=tabs[tab][1]; $('#editor-subtitle').textContent=''; $('#editor-icon').innerHTML=icon(tab);
   $('.queue-card').hidden=tab!=='question';
-  const views={audio:()=>"",record:()=>"",pip:()=>"",...studio.views,clip:clipPanel,slate:slatePanel,logo:logoPanel,ticker:tickerPanel,output:outputPanel,question:questionPanel,speakers:speakersPanel,timer:timerPanel,graphics:graphicsPanel,polls:pollsPanel,scenes:scenesPanel,effects:effectsPanel,obs:obsPanel,connect:connectPanel};
+  const views={stats:()=>"",audio:()=>"",record:()=>"",pip:()=>"",...studio.views,clip:clipPanel,slate:slatePanel,logo:logoPanel,ticker:tickerPanel,output:outputPanel,question:questionPanel,speakers:speakersPanel,timer:timerPanel,graphics:graphicsPanel,polls:pollsPanel,scenes:scenesPanel,effects:effectsPanel,obs:obsPanel,connect:connectPanel};
   $('#editor').innerHTML=views[tab](); studio.enter(tab);if(editing)library.mount(tab);bindForms();panelDynamic();summary();
   if(['clip','slate','speakers','timer','logo','ticker','effects'].includes(tab)){
     const form=$('#editor form'),button=takeButton(form);
@@ -485,9 +485,9 @@ if(meta.desktop){
     if(activeTab==='monitor')activeTab='output';
     delete tabs.monitor;
     delete tabs.connect;
-    Object.assign(paths,{audio:'M3 10h4l5-5v14l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14',record:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',pip:'M2 4h20v16H2z M11 11h8v6h-8z'});
+    Object.assign(paths,{stats:'M3 3v18h18 M6 15l4-6 4 4 6-9',audio:'M3 10h4l5-5v14l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14',record:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',pip:'M2 4h20v16H2z M11 11h8v6h-8z'});
     const item=(uk,eng)=>[en?eng:uk,en?eng:uk,''];
-    Object.assign(tabs,{output:item('Відео','Video'),audio:item('Аудіо','Audio'),record:item('Запис і трансляція','Record & stream'),pip:item('Кадр у кадрі','Picture in picture'),connect:item('Підключення','Connections')});
+    Object.assign(tabs,{output:item('Відео','Video'),audio:item('Аудіо','Audio'),record:item('Запис і трансляція','Record & stream'),pip:item('Кадр у кадрі','Picture in picture'),connect:item('Підключення','Connections'),stats:item('Статистика','Statistics')});
   }else tabs.monitor[1]='LazyCue Studio 2';
   tabs.connect[2]=en?'Equipment and LAN':'Обладнання та мережа';
   if(activeTab==='obs')activeTab='connect';

@@ -195,7 +195,7 @@ function nav(tab) {
   $('#page-description').textContent=tabs[tab][2];
   $('#editor-title').textContent=tabs[tab][1]; $('#editor-subtitle').textContent=''; $('#editor-icon').innerHTML=icon(tab);
   $('.queue-card').hidden=tab!=='question';
-  const views={audio:()=>"",record:()=>"",pip:()=>"",...studio.views,clip:clipPanel,slate:slatePanel,logo:logoPanel,ticker:tickerPanel,output:outputPanel,question:questionPanel,speakers:speakersPanel,timer:timerPanel,graphics:graphicsPanel,polls:pollsPanel,scenes:scenesPanel,effects:effectsPanel,obs:obsPanel,connect:connectPanel};
+  const views={stats:()=>"",audio:()=>"",record:()=>"",pip:()=>"",...studio.views,clip:clipPanel,slate:slatePanel,logo:logoPanel,ticker:tickerPanel,output:outputPanel,question:questionPanel,speakers:speakersPanel,timer:timerPanel,graphics:graphicsPanel,polls:pollsPanel,scenes:scenesPanel,effects:effectsPanel,obs:obsPanel,connect:connectPanel};
   $('#editor').innerHTML=views[tab](); studio.enter(tab);if(editing)library.mount(tab);bindForms();panelDynamic();summary();
   if(['clip','slate','speakers','timer','logo','ticker','effects'].includes(tab)){
     const form=$('#editor form'),button=takeButton(form);
@@ -493,9 +493,9 @@ if(meta.desktop){
     if(activeTab==='monitor')activeTab='output';
     delete tabs.monitor;
     delete tabs.connect;
-    Object.assign(paths,{audio:'M3 10h4l5-5v14l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14',record:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',pip:'M2 4h20v16H2z M11 11h8v6h-8z'});
+    Object.assign(paths,{stats:'M3 3v18h18 M6 15l4-6 4 4 6-9',audio:'M3 10h4l5-5v14l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14',record:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',pip:'M2 4h20v16H2z M11 11h8v6h-8z'});
     const item=(uk,eng)=>[en?eng:uk,en?eng:uk,''];
-    Object.assign(tabs,{output:item('Відео','Video'),audio:item('Аудіо','Audio'),record:item('Запис і трансляція','Record & stream'),pip:item('Кадр у кадрі','Picture in picture'),connect:item('Підключення','Connections')});
+    Object.assign(tabs,{output:item('Відео','Video'),audio:item('Аудіо','Audio'),record:item('Запис і трансляція','Record & stream'),pip:item('Кадр у кадрі','Picture in picture'),connect:item('Підключення','Connections'),stats:item('Статистика','Statistics')});
   }else tabs.monitor[1]='LazyCue Studio 2';
   tabs.connect[2]=en?'Equipment and LAN':'Обладнання та мережа';
   if(activeTab==='obs')activeTab='connect';

@@ -47,12 +47,15 @@ try{
     assert.equal(await page.locator('#lc-lan').isVisible(),tab==='connect');
     assert.equal(await page.locator('#lc-profile').isVisible(),tab==='output');
     assert.equal(await page.locator('#lc-engine').isVisible(),tab==='output');
+    assert.equal(await page.locator('#lc-perf').isVisible(),tab==='stats');
+    assert.equal(await page.locator('#lc-phase').isVisible(),tab==='output');
     assert.equal(await page.locator('#lc-audio').isVisible(),tab==='audio');
     assert.equal(await page.locator('#lc-folder').isVisible(),tab==='record');
     assert.equal(await page.locator('#lc-pip').isVisible(),tab==='pip');
     const dup=await page.evaluate(()=>[...document.querySelectorAll('[id]')].filter(el=>document.getElementById(el.getAttribute('id'))!==el).map(el=>el.getAttribute('id')));
     assert.deepEqual(dup,[],tab);
   }
+  await visit('connect');
   await page.click('#lc-lan');
   await page.click('#lc-pair');
   await page.waitForSelector('#lc-net strong');

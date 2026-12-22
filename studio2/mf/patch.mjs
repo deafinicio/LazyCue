@@ -30,8 +30,8 @@ patch('SimpleMediaStream.h',['friend struct SimpleMediaSource;',[
   'LONGLONG duration=0;'
 ].join('\n')]);
 patch('SimpleMediaSource.cpp',['m_streamList[i] = ptr.detach();',[
+  'auto stream=ptr.get();',
   'm_streamList[i] = ptr.detach();',
-  'auto stream=m_streamList[i].get();',
   'RETURN_IF_FAILED(pAttributes->GetGUID(channelKey,&stream->channel));',
   'RETURN_IF_FAILED(pAttributes->GetUINT32(rateKey,&stream->num));',
   'RETURN_IF_FAILED(pAttributes->GetUINT32(heightKey,&stream->rows));',

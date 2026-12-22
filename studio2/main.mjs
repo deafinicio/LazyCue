@@ -1,3 +1,5 @@
+import {distribution} from './statistics.mjs';
+import {CameraSession,supported} from './mf/session.mjs';
 import {adapters,diagnose,validPort,matchFirewall} from './network.mjs';
 import {profile,profiles,export709} from './profiles.mjs';
 import {binary} from './encoders.mjs';
@@ -29,7 +31,7 @@ app.commandLine.appendSwitch('force-device-scale-factor','1');
 app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required');
 app.setAppUserModelId('LazyCue.Studio2');
 
-let recorder, panel, program, studio, desktop, output, textures, closing=false, pendingScreen;
+let mf,recorder, panel, program, studio, desktop, output, textures, closing=false, pendingScreen;
 const frames = {};
 function trusted(event,win){
   if(!win||win.isDestroyed()||event.sender!==win.webContents)return false;
@@ -179,16 +181,27 @@ async function main(){
     return stats;
   }
   let previous=cpuTimes();
-  let formats='';
+  mf=new CameraSession(bin,value=>notify('status',value));
+  const history=[];
+  let pipeline={},formats='';
+  ipcMain.on('pipeline',(event,value)=>{if(trusted(event,program))pipeline=value});
   ipcMain.on('source-formats',(event,value)=>{if(trusted(event,program))formats=value});
   const telemetry=setInterval(()=>{
     const current=cpuTimes();
     const elapsed=current.total-previous.total;
     const cpu=elapsed>0?100*(1-(current.idle-previous.idle)/elapsed):0;
     previous=current;
-    notify('performance',{path:textures?.path||reason,readMisses:textures?.drops||0,...output.stats(),monitor:monitor.stats(),client:output.client,formats,repeated:output.repeated,cpu:Math.round(cpu*10)/10,
+    const metrics=app.getAppMetrics();
+    const entry={timestamp:Date.now(),profile:selected.id,...pipeline,
+      videoDelayMs:output.videoDelay||0,memoryMB:Math.round(metrics.reduce((n,p)=>n+p.memory.workingSetSize,0)/1024),
+      gpuProcessCPU:Number((metrics.find(p=>p.type==='GPU')?.cpu.percentCPUUsage||0).toFixed(1)),
+      readback:distribution(textures?.readTimes.splice(0)||[]),directFrames:textures?.directFrames||0,
+      path:textures?.path||reason,readMisses:textures?.drops||0,...output.stats(),monitor:monitor.stats(),client:output.client,formats,repeated:output.repeated,cpu:Math.round(cpu*10)/10,
       camera:output.active,reading:!!output.reading,recording:!!output.recording,renderer:output.renderer,
-      codec:recorder?.streaming?recorder.codec:null});
+      codec:recorder?.streaming?recorder.codec:null};
+    history.push(entry);
+    if(history.length>60)history.shift();
+    notify('performance',entry);
   },1000);
   telemetry.unref();
   const send=(...args)=>{if(!program.isDestroyed())program.webContents.send(...args)};
@@ -226,7 +239,7 @@ async function main(){
   }
   frames.takeScene=(scene,signal)=>compose('live',validateScene(scene),signal);
   recorder=new Recording(folder,send,result=>{
-    output.recording=false;output.record=null;
+    output.recording=false;output.delayFrames=[];output.record=null;
     lastRecording=result.error?null:result.path;
     notify('record',result);
   });
@@ -242,7 +255,7 @@ async function main(){
   ipcMain.on('record-ready',(e,id,renderer)=>{
     if(trusted(e,program)&&id===recorder.id&&!recorder.stopping&&!recorder.finishing){
       if(!recorder.started){
-        output.recording=output.fresh=true;
+        output.recording=output.fresh=true;output.delayFrames=[];
         textures?.request();
         output.renderer=renderer;
         notify('record',{recording:true,streaming:recorder.streaming,codec:recorder.codec});
@@ -323,17 +336,36 @@ async function main(){
         program.webContents.send('input',arg);
         return;
       case 'adjust': send('adjust',arg);return;
-      case 'mix': send('mix',arg);return;
+      case 'mix':
+        output.videoDelay=Math.min(120,Math.max(0,Number(arg.videoDelay)||0));
+        send('mix',arg);return;
       case 'lut': send('lut',arg===null?null:parseCube(arg));return;
-      case 'camera': return output.camera(arg);
+      case 'signal': send('signal',arg==='slate'?'slate':'black');return;
+      case 'diagnostics': {
+        const file=await dialog.showSaveDialog(panel,{defaultPath:'LazyCue-video.json',filters:[{name:'JSON',extensions:['json']}]});
+        if(file.canceled)return false;
+        await fs.promises.writeFile(file.filePath,JSON.stringify({version:app.getVersion(),
+          gpu:app.getGPUFeatureStatus(),history},null,2));
+        return true;
+      }
+      case 'camera': {
+        if(!arg){mf.stop();return output.camera(false)}
+        if(output.active)return {camera:true};
+        output.flags=(arg.phase?1:0)|(arg.yuv?2:0);
+        output.direct=arg.direct!==false;
+        const result=output.camera(true);
+        if(supported&&arg.mf)mf.start();
+        return result;
+      }
       case 'record':
         if(arg.start){
           if(closing)throw Error('Closing');
+          output.videoDelay=Math.min(120,Math.max(0,Number(arg.device.mix?.videoDelay)||0));
           const gpu=app.getGPUFeatureStatus();
           recorder.start({...arg.device,profile:selected,gpu:gpu.webgl2?.startsWith('enabled')&&arg.gpu!==false},arg.url,arg.encoder||'auto');
           notify('record',{recording:true,starting:true});
         }else{
-          output.recording=false;output.record=null;
+          output.recording=false;output.delayFrames=[];output.record=null;
           recorder.stop();
         }
         return;
@@ -346,7 +378,7 @@ async function main(){
         fs.writeFileSync(folderFile,filePaths[0]);
         return recorder.folder=filePaths[0];
       }
-      case 'state': return {programMode:mode,folder:recorder.folder,port,selected,profiles,camera:output.active,recording:!!recorder.file,streaming:recorder.streaming,network:networkInfo()};
+      case 'state': return {mfSupported:supported,programMode:mode,folder:recorder.folder,port,selected,profiles,camera:output.active,recording:!!recorder.file,streaming:recorder.streaming,network:networkInfo()};
       case 'invite': {
         const qr=(await import('qrcode')).default;
         if(!networkInfo()?.urls.includes(arg))throw Error('LAN offline');
@@ -504,7 +536,7 @@ async function smokeTest(){
   for(let i=0;i<40&&!studio.server.listening;i++)await sleep(100);
   if(!studio.server.listening)throw Error('No operator listener');
   const tabs=await run('Array.from(document.querySelectorAll("#nav [data-tab]"), el=>el.dataset.tab)');
-  if(!['quick','timer','connect'].every(tab=>tabs.includes(tab)))throw Error('Missing studio tabs');
+  if(!['quick','timer','connect','stats'].every(tab=>tabs.includes(tab)))throw Error('Missing studio tabs');
   for(const tab of ['connect',...tabs]){
     const selector=JSON.stringify('#nav [data-tab="'+tab+'"]');
     await run('document.querySelector('+selector+').click()');
@@ -542,6 +574,7 @@ async function quit(code=0){
   }
   if(textures&&code===0)fs.rmSync(path.join(data,'texture-test.pending'),{force:true});
   textures?.close();
+  mf?.stop();
   output?.close();
   program?.destroy();
   panel?.destroy();

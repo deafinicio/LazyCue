@@ -39,6 +39,24 @@ function compositor(ipc){
     patches.fillStyle=value<128?'white':'black';patches.font='34px Segoe UI';
     patches.fillText(String(value),i*160+40,1030);
   });
+  const movement=canvas(),motion=movement.getContext('2d',{alpha:false});
+  const reserve=canvas(),slate=reserve.getContext('2d',{alpha:false});
+  slate.fillStyle='#11151e';slate.fillRect(0,0,1920,1080);
+  slate.fillStyle='#acf067';slate.font='bold 76px Segoe UI';slate.textAlign='center';
+  slate.fillText(document.documentElement.lang==='en'?'Signal interrupted':'Сигнал перервано',960,550);
+  let signal='black',lost=0,frames=0,frameNumber=0,renderMs=0;
+  function motionFrame(){
+    const n=frameNumber++;
+    motion.fillStyle='#10151d';motion.fillRect(0,0,1920,1080);
+    motion.fillStyle='#acf067';motion.fillRect((n*12)%1848,0,72,1080);
+    motion.font='bold 84px monospace';
+    for(const y of [116,1000]){
+      motion.fillStyle='#10151d';motion.fillRect(24,y-88,1330,118);
+      motion.fillStyle='#fff';motion.fillText('#'+n+'   '+Math.round(performance.now())+' ms',44,y);
+    }
+    return movement;
+  }
+  ipc.on('signal',(_,mode)=>{signal=mode;draw()});
   const pool=new Map();
   const key=l=>l.kind+':'+l.id;
   const visible=s=>s?.layers.filter(l=>!l.hidden)||[];
@@ -62,10 +80,10 @@ function compositor(ipc){
     for(const [i,l] of scene.layers.entries()){
       if(l.hidden)continue;
       const v=pool.get(key(l));
-      if(!v&&!['bars','black','chart'].includes(l.kind))continue;
-      if(v&&v.readyState<2)continue;
+      const missing=(!v||v.lost||v.readyState<2)&&['video','display'].includes(l.kind);
+      if(missing&&signal!=='slate')continue;
       if(v&&scene===live)v.lastRendered=v.currentTime;
-      const image=v?(grade&&i===0?grade.apply(v):v):l.kind==='chart'?chart:bars;
+      const image=missing?reserve:l.kind==='motion'?motionFrame():v?(grade&&i===0?grade.apply(v):v):l.kind==='chart'?chart:bars;
       const width=image.videoWidth||image.width,height=image.videoHeight||image.height;
       const sw=width*(100-l.left-l.right)/100,sh=height*(100-l.top-l.bottom)/100;
       let {x,y,w,h}=l;
@@ -91,6 +109,8 @@ function compositor(ipc){
   function draw(){
     lastDraw=performance.now();
     render(ctx,live,surface.width/1920);
+    frames++;
+    renderMs+=performance.now()-lastDraw;
     if(transition){
       const progress=(performance.now()-transition.time)/transition.duration;
       if(progress<1){
@@ -164,6 +184,8 @@ function compositor(ipc){
     function frame(now){
       if(pool.get(id)!==v)return;
       v.requestVideoFrameCallback(frame);
+      v.lastFrame=performance.now();
+      if(v.lost&&!v.srcObject.getVideoTracks()[0].muted)v.lost=false;
       decoded.set(v,(decoded.get(v)||0)+1);
       if(now!==lastDraft&&draft?.layers.some(l=>!l.hidden&&key(l)===id)){
         lastDraft=now;
@@ -179,6 +201,14 @@ function compositor(ipc){
   let target=30,watchdog;
   function checkFrames(){
     const age=performance.now()-lastDraw;
+    for(const v of pool.values()){
+      const track=v.srcObject.getVideoTracks()[0];
+      const stalled=v.camera&&v.requestVideoFrameCallback&&performance.now()-v.lastFrame>2500;
+      if(!v.lost&&(stalled||track.muted&&performance.now()-v.mutedAt>750)){
+        v.lost=true;lost++;draw();if(draft)rehearse();
+      }
+    }
+    if(live.layers.some(l=>!l.hidden&&l.kind==='motion')){draw();return}
     if(draft?.layers.some(l=>{
       const v=!l.hidden&&pool.get(key(l));
       return v&&!v.requestVideoFrameCallback;
@@ -230,10 +260,15 @@ function compositor(ipc){
         (v.requestVideoFrameCallback?' / '+observed+' FPS':''));
     }
     for(const v of pool.values())decoded.set(v,0);
+    ipc.send('pipeline',{renderFps:Math.round(frames*10000/elapsed)/10,
+      renderMs:frames?Number((renderMs/frames).toFixed(2)):null,losses:lost,
+      signalLost:visible(live).some(l=>['display','video'].includes(l.kind)&&(!pool.has(key(l))||pool.get(key(l)).lost)),
+      audioDelayMs:session?.delay?Math.round(session.delay.delayTime.value*1000):null});
+    frames=renderMs=0;
     ipc.send('source-formats',[...sources].join(' · '));
   },1000);
   async function acquire(l){
-    if(['black','bars','chart'].includes(l.kind)||pool.has(key(l)))return;
+    if(['black','bars','chart','motion'].includes(l.kind)||pool.has(key(l)))return;
     const v=document.createElement('video');
     v.muted=true;v.playsInline=true;
     const initial=format,size=captureSize();
@@ -255,9 +290,12 @@ function compositor(ipc){
       }
       const track=v.srcObject.getVideoTracks()[0];
       if(track.readyState==='ended')throw Error('Signal lost');
+      v.camera=l.kind==='video';v.lastFrame=v.mutedAt=performance.now();
+      track.onmute=()=>{v.mutedAt=performance.now()};
+      track.onunmute=()=>{v.lastFrame=performance.now();v.lost=false;draw();if(draft)rehearse()};
       track.onended=()=>{
         if(pool.get(key(l))!==v)return;
-        pool.delete(key(l));stop(v);draw();if(draft)rehearse();
+        if(!v.lost)lost++;pool.delete(key(l));stop(v);draw();if(draft)rehearse();
         ipc.send('source-info',{error:'Signal lost · '+(l.label||track.label)});
       };
       pool.set(key(l),v);
@@ -278,10 +316,10 @@ function compositor(ipc){
       try{
         for(const l of visible(scene)){
           if(job.cancelled)break;
-          if(!['bars','black','chart'].includes(l.kind)&&!pool.has(key(l)))await acquire(l);
+          if(!['bars','black','chart','motion'].includes(l.kind)&&!pool.has(key(l)))await acquire(l);
         }
         if(job.cancelled)continue;
-        if(visible(scene).some(l=>!['bars','black','chart'].includes(l.kind)&&!pool.has(key(l))))throw Error('Signal lost');
+        if(visible(scene).some(l=>!['bars','black','chart','motion'].includes(l.kind)&&!pool.has(key(l))))throw Error('Signal lost');
         if(slot==='draft')draft=scene;
         else{
           if(scene.transition!=='cut'){

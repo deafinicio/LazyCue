@@ -14,7 +14,7 @@ export function validateScene(scene){
   const name=text(scene.name,80);
   check(name);
   const layers=scene.layers.map(l=>{
-    check(['bars','black','chart','video','display'].includes(l.kind));
+    check(['bars','black','chart','motion','video','display'].includes(l.kind));
     const id=text(l.id,512);
     if(l.kind==='display')check(/^(window|screen):/.test(id));
     if(l.kind==='video')check(id);

@@ -19,8 +19,8 @@ try {
     node "$root/studio2/mf/patch.mjs"
     if ($LASTEXITCODE) { throw 'Sample adaptation failed' }
     $sources = (Get-ChildItem *.cpp).Name
-    cl /nologo /std:c++20 /EHsc /O2 /MT /LD /bigobj /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /Ipackages/Microsoft.Windows.ImplementationLibrary/include $sources /link /def:VirtualCameraMediaSource.def ole32.lib shlwapi.lib /out:"$dest\LazyCueMF.dll"
+    cl /MP2 /nologo /std:c++20 /EHsc /O2 /MT /LD /bigobj /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /Ipackages/Microsoft.Windows.ImplementationLibrary/include $sources /link /def:VirtualCameraMediaSource.def ole32.lib shlwapi.lib /out:"$dest\LazyCueMF.dll"
     if ($LASTEXITCODE) { throw 'MF component build failed' }
     Copy-Item *.cpp,*.h,*.def $dest
-    Copy-Item packages/Microsoft.Windows.ImplementationLibrary/LICENSE* "$dest" -ErrorAction SilentlyContinue
+    Get-ChildItem packages/Microsoft.Windows.ImplementationLibrary/LICENSE* | Select-Object -First 1 | ForEach-Object {Copy-Item $_.FullName "$dest\WIL-LICENSE.txt"}
 } finally { Pop-Location }
