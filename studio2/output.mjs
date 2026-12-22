@@ -7,6 +7,11 @@ export class VideoOutput{
     this.notify=notify;
     this.frames=frames;
     this.sent=0;
+    this.delivered=0;
+    this.dropped=0;
+    this.skipped=0;
+    this.lastTick=performance.now();
+    this.sample={time:this.lastTick,sent:0,delivered:0};
     this.last=0;
     this.frames.programId=0;
     this.timer=setInterval(()=>this.tick(),1000/30);
@@ -16,6 +21,7 @@ export class VideoOutput{
     if(!width||!height)return;
     this.image=width===1920&&height===1080?image:image.resize({width:1920,height:1080});
     this.bitmap=null;
+    this.fresh=true;
     this.dirty=true;
   }
   refreshMonitor(){
@@ -49,7 +55,18 @@ export class VideoOutput{
     }
     return {camera:this.active};
   }
-  tick(){
+  stats(now=performance.now()){
+    const {time,sent,delivered}=this.sample;
+    this.sample={time:now,sent:this.sent,delivered:this.delivered};
+    const rate=n=>Math.round(n*10000/Math.max(1,now-time))/10;
+    return {cameraFps:rate(this.sent-sent),recordFps:rate(this.delivered-delivered),
+      dropped:this.dropped,skipped:this.skipped};
+  }
+  tick(now=performance.now()){
+    const missed=Math.max(0,Math.round((now-this.lastTick)*30/1000)-1);
+    this.lastTick=now;
+    if(this.child)this.dropped+=missed+Number(!this.image||this.child.stdin.writableNeedDrain);
+    if(this.recording)this.skipped+=missed+Number(!this.image||!this.record);
     this.refreshMonitor();
     const ready=this.child&&!this.child.stdin.writableNeedDrain;
     if((!ready&&!this.record)||!this.image)return;
@@ -58,7 +75,10 @@ export class VideoOutput{
     if(this.record){
       const deliver=this.record;
       this.record=null;
-      deliver(this.bitmap);
+      // The renderer keeps its previous texture for unchanged frames.
+      deliver(this.fresh?this.bitmap:null);
+      this.fresh=false;
+      this.delivered++;
     }
     if(!ready)return;
     this.child.stdin.write(this.bitmap);

@@ -119,17 +119,63 @@ window.addEventListener('DOMContentLoaded',()=>{
   });
 });
 
+// Electron sends top-down BGRA. A full-screen triangle swizzles the channels
+// without scanning two million pixels in JS. Reuse storage on static scenes.
+function recordingSurface(gpu){
+  function surface(){
+    const c=document.createElement('canvas');
+    c.width=1920;
+    c.height=1080;
+    return c;
+  }
+  if(gpu){
+    const canvas=surface();
+    const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,failIfMajorPerformanceCaveat:true});
+    if(gl)try{
+      const pipeline=gl.createProgram();
+      function attach(type,source){
+        const shader=gl.createShader(type);
+        gl.shaderSource(shader,'#version 300 es\n'+source);
+        gl.compileShader(shader);
+        gl.attachShader(pipeline,shader);
+        gl.deleteShader(shader);
+      }
+      attach(gl.VERTEX_SHADER,'void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}');
+      attach(gl.FRAGMENT_SHADER,'precision highp float; uniform highp sampler2D src; out vec4 color; void main(){ivec2 p=ivec2(gl_FragCoord.xy);color=vec4(texelFetch(src,ivec2(p.x,1079-p.y),0).bgr,1.);}');
+      gl.linkProgram(pipeline);
+      if(!gl.getProgramParameter(pipeline,gl.LINK_STATUS))throw Error('Shader');
+      gl.useProgram(pipeline);
+      gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+      gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,1920,1080);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+      if(gl.getError()!==gl.NO_ERROR)throw Error('Texture');
+      return {canvas,mode:'WebGL 2',draw(bytes){
+        if(gl.isContextLost())throw new Error('GPU');
+        if(bytes)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1920,1080,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+      },close(){gl.getExtension('WEBGL_lose_context')?.loseContext()}};
+    }catch{gl.getExtension('WEBGL_lose_context')?.loseContext()}
+  }
+  const canvas=surface();
+  const ctx=canvas.getContext('2d',{alpha:false});
+  let frame;
+  return {canvas,mode:'Canvas 2D',draw(bytes){
+    if(bytes){
+      frame?.close();
+      frame=new VideoFrame(bytes,{format:'BGRX',codedWidth:1920,codedHeight:1080,timestamp:0});
+    }
+    ctx.drawImage(frame,0,0);
+  },close(){frame?.close()}};
+}
+
 // Draw the final composite to a detached canvas for WebM recording. Only one
 // bitmap can be in transit. Slow encoding cannot queue unbounded video frames.
 let session=null;
 ipc.on('record-start',async(_,{device,id})=>{
   const s=session={id,stopping:false,chain:Promise.resolve(),pending:0};
   try{
-    const canvas=document.createElement('canvas');
-    canvas.width=1920;
-    canvas.height=1080;
-    s.ctx=canvas.getContext('2d',{alpha:false});
-    s.stream=canvas.captureStream(30);
+    s.surface=recordingSurface(device.gpu);
+    s.stream=s.surface.canvas.captureStream(30);
     const channels=device.inputs;
     if(channels.some(Boolean)){
       s.audio=new AudioContext({sampleRate:48000});
@@ -169,7 +215,7 @@ ipc.on('record-start',async(_,{device,id})=>{
     recorder.onstop=()=>finishRecording(s);
     if(s.stopping)return finishRecording(s);
     recorder.start(1000);
-    ipc.send('record-ready',id);
+    ipc.send('record-ready',id,s.surface.mode);
   }catch(e){s.error=e.name;finishRecording(s)}
 });
 function stopRecording(s,error){
@@ -185,6 +231,7 @@ async function finishRecording(s){
   s.mics?.forEach(m=>m.getTracks().forEach(t=>t.stop()));
   if(s.audio)await s.audio.close().catch(()=>{});
   s.stream?.getTracks().forEach(t=>t.stop());
+  s.surface?.close();
   await s.chain;
   session=null;
   ipc.send('record-done',{id:s.id,error:s.error});
@@ -193,15 +240,9 @@ ipc.on('record-stop',(_,id)=>{if(session?.id===id)stopRecording(session)});
 ipc.on('record-frame',(_,id,bytes)=>{
   if(!session||session.id!==id||session.stopping)return;
   try{
-    const rgba=new Uint8ClampedArray(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-    const pixels=new Uint32Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/4);
-    for(let i=0;i<pixels.length;i++){
-      const p=pixels[i];
-      pixels[i]=(p&0xff00ff00)|((p&255)<<16)|((p>>>16)&255);
-    }
-    session.ctx.putImageData(new ImageData(rgba,1920,1080),0,0);
+    session.surface.draw(bytes);
     ipc.send('record-ready',id);
-  }catch(err){stopRecording(session,err.name)}
+  }catch(err){stopRecording(session,err.message==='GPU'?'GPU':err.name)}
 });
 
 function applyMix({a,b,delay}){

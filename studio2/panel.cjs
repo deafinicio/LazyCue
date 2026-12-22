@@ -26,7 +26,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 2.0.5';
+  $('about').textContent='LazyCue Studio 2 · 2.1.0';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<b>STUDIO 2</b><select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-more">•••</button><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -42,6 +42,37 @@ window.addEventListener('DOMContentLoaded',()=>{
   controls.style.cssText='display:flex;flex-wrap:wrap;gap:12px;align-items:center;width:100%';
   controls.innerHTML='<label>Mix B <select id="lc-b"></select></label><label>A <input type="range" id="gain-a" min="0" max="150" value="100"></label><label>B <input type="range" id="gain-b" min="0" max="150" value="100"></label><label>Delay (ms) <input type="number" style="width:72px" id="delay" min="0" max="1500" value="0"></label><label>LUT <input type="file" accept=".cube" id="lut" style="width:182px"></label><button id="lut-clear">× LUT</button><label>RTMP(S) / SRT <input id="stream" type="password" autocomplete="off" placeholder="rtmps://…"></label><button id="broadcast">REC + LIVE</button>';
   options.append(controls);
+  const encoder=document.createElement('select');
+  encoder.id='lc-encoder';
+  for(const [id,label] of [['auto',t('Авто','Auto')],['h264_amf','AMD AMF'],['h264_nvenc','NVIDIA NVENC'],['h264_qsv','Intel Quick Sync'],['libx264','CPU · x264']])
+    encoder.add(new Option(label,id));
+  encoder.value=localStorage.getItem('lc-encoder')||'auto';
+  if(!encoder.value)encoder.value='auto';
+  encoder.onchange=()=>localStorage.setItem('lc-encoder',encoder.value);
+  const label=document.createElement('label');
+  label.append('LIVE · H.264 ',encoder);
+  const gpu=document.createElement('input');
+  gpu.type='checkbox';
+  gpu.checked=localStorage.getItem('lc-gpu')!=='off';
+  gpu.onchange=()=>localStorage.setItem('lc-gpu',gpu.checked?'auto':'off');
+  const render=document.createElement('label');
+  render.append(gpu,t('GPU для кадрів REC','GPU for REC frames'));
+  controls.insertBefore(render,$('stream').parentElement);
+  controls.insertBefore(label,$('stream').parentElement);
+  const perf=document.createElement('output');
+  perf.id='lc-perf';
+  perf.style.cssText='font-variant-numeric:tabular-nums;color:inherit';
+  perf.setAttribute('aria-live','off');
+  options.append(perf);
+  ipc.on('performance',(_,s)=>{
+    const text=[t('CPU системи ','System CPU ')+s.cpu+'%'];
+    const missed=t('пропущено','missed');
+    if(s.camera)text.push('CAM '+s.cameraFps+' FPS · '+missed+' '+s.dropped);
+    if(s.recording)text.push('REC '+s.recordFps+' FPS · '+missed+' '+s.skipped+' · '+s.renderer);
+    if(s.codec)text.push('LIVE '+s.codec+(s.codec==='libx264'&&encoder.value!=='libx264'?t(' (резерв)',' (fallback)'):''));
+    perf.textContent=text.join('   |   ');
+  });
+
   const second=$('lc-b');
   function mix(){
     return {a:+$('gain-a').value/100,b:+$('gain-b').value/100,delay:Math.max(0,Math.min(1500,+$('delay').value||0))/1000};
@@ -64,6 +95,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   $('lc-more').onclick=()=>{options.hidden=!options.hidden};
   rec.title=t('Запис у папку «Відео» · WebM','Record to Videos · WebM');
   const errors={
+    GPU:t('Втрачено контекст GPU. Вимкни GPU для кадрів REC і перезапусти запис','GPU context lost. Disable GPU for REC frames and restart recording'),
     ENOSPC:t('Бракує місця на диску','Disk full'),
     EACCES:t('Немає дозволу на запис','Write permission denied'),
     EPERM:t('Запис файлу заблоковано','File write blocked'),
@@ -86,7 +118,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     rec.disabled=false;
     rec.setAttribute('aria-pressed',String(r.recording));
     rec.textContent=r.starting?t('■ Скасувати','■ Cancel'):r.recording?(r.streaming?'■ REC + LIVE':'■ REC'):'● REC';
-    second.disabled=audio.disabled=r.recording;
+    gpu.disabled=encoder.disabled=second.disabled=audio.disabled=r.recording;
     $('broadcast').disabled=r.recording;
     $('stream').disabled=r.recording;
     if(r.starting)$('lc-saved').textContent='';
@@ -107,7 +139,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     if(rec.disabled)return;
     if(!audio.disabled&&second.value&&audio.value===second.value)throw Error(t('Вибери різні входи','Select different inputs'));
     rec.disabled=true;
-    try{await call('record',{start:rec.getAttribute('aria-pressed')!=='true',device:{inputs:[audio.value,second.value],mix:mix()},url});$('stream').value=''}
+    try{await call('record',{start:rec.getAttribute('aria-pressed')!=='true',encoder:encoder.value,gpu:gpu.checked,device:{inputs:[audio.value,second.value],mix:mix()},url});$('stream').value=''}
     catch(e){rec.disabled=false;throw e}
   })}
   const input=$('lc-input'),info=$('lc-info'),cam=$('lc-camera'),lan=$('lc-lan');

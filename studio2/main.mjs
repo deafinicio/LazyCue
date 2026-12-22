@@ -2,6 +2,7 @@ import {parseCube} from './cube.mjs';
 import {copyProjects} from './migrate.mjs';
 import {Recording} from './record.mjs';
 import {app, BrowserWindow, desktopCapturer, dialog, ipcMain, session} from 'electron';
+import {cpus} from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -86,10 +87,29 @@ async function main(){
   panel.on('close',e=>{if(!closing){e.preventDefault();void quit()}});
   program.webContents.setFrameRate(30);
   output=new VideoOutput(bin,status=>notify('status',status),frames);
+  function cpuTimes(){
+    const stats={idle:0,total:0};
+    for(const {times} of cpus()){
+      stats.idle+=times.idle;
+      for(const time of Object.values(times))stats.total+=time;
+    }
+    return stats;
+  }
+  let previous=cpuTimes();
+  const telemetry=setInterval(()=>{
+    const current=cpuTimes();
+    const elapsed=current.total-previous.total;
+    const cpu=elapsed>0?100*(1-(current.idle-previous.idle)/elapsed):0;
+    previous=current;
+    notify('performance',{...output.stats(),cpu:Math.round(cpu*10)/10,
+      camera:output.active,recording:!!output.recording,renderer:output.renderer,
+      codec:recorder?.streaming?recorder.codec:null});
+  },1000);
+  telemetry.unref();
   program.webContents.on('paint',(_,dirty,image)=>output.paint(image));
   const send=(...args)=>{if(!program.isDestroyed())program.webContents.send(...args)};
   recorder=new Recording(smoke?data:app.getPath('videos'),send,result=>{
-    output.record=null;
+    output.recording=false;output.record=null;
     notify('record',result);
   });
   recorder.warn=error=>notify('stream-error',error);
@@ -97,9 +117,14 @@ async function main(){
     if(!trusted(e,program))throw Error('Window');
     return recorder.chunk(packet);
   });
-  ipcMain.on('record-ready',(e,id)=>{
+  ipcMain.on('record-ready',(e,id,renderer)=>{
     if(trusted(e,program)&&id===recorder.id&&!recorder.stopping&&!recorder.finishing){
-      if(!recorder.started){notify('record',{recording:true,streaming:recorder.streaming});recorder.started=true}
+      if(!recorder.started){
+        output.recording=output.fresh=true;
+        output.renderer=renderer;
+        notify('record',{recording:true,streaming:recorder.streaming,codec:recorder.codec});
+        recorder.started=true;
+      }
       output.record=bytes=>send('record-frame',id,bytes);
     }
   });
@@ -127,10 +152,11 @@ async function main(){
       case 'record':
         if(arg.start){
           if(closing)throw Error('Closing');
-          recorder.start(arg.device,arg.url);
+          const gpu=app.getGPUFeatureStatus();
+          recorder.start({...arg.device,gpu:gpu.webgl2?.startsWith('enabled')&&arg.gpu!==false},arg.url,arg.encoder||'auto');
           notify('record',{recording:true,starting:true});
         }else{
-          output.record=null;
+          output.recording=false;output.record=null;
           recorder.stop();
         }
         return;
@@ -196,6 +222,9 @@ async function smokeTest(){
   for(let i=0;i<50&&recorder.file;i++)await sleep(100);
   if(recorder.file||fs.statSync(recorder.path).size<200)throw Error('Empty WebM');
   report('WebM '+fs.statSync(recorder.path).size);
+  report('Renderer '+output.renderer);
+  if(!output.delivered||!await run('document.querySelector("#lc-perf").textContent.includes("CPU")'))
+    throw Error('Missing video telemetry');
   await run('document.querySelector("#lc-lan").click()');
   for(let i=0;i<40&&!studio.server.listening;i++)await sleep(100);
   if(!studio.server.listening)throw Error('No operator listener');

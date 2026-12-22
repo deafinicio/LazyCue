@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import path from 'node:path';
+import {binary,videoArgs} from './encoders.mjs';
 
 export function destination(raw){
   if(typeof raw!=="string"||raw.includes("\0")||raw.length>4096||/[\s\\]/.test(raw))throw Error('RTMP / SRT URL');
@@ -22,12 +22,11 @@ export function reasonFor(text){
   return 'unknown';
 }
 
-export function broadcast(url,notify,launch=spawn){
+export function broadcast(url,notify,launch=spawn,codec='libx264'){
   const format=destination(url);
-  const child=launch(path.join(path.dirname(process.execPath),'encoder','ffmpeg.exe'),[
+  const child=launch(binary,[
     '-nostdin','-loglevel','error','-f','matroska','-i','pipe:0',
-    '-c:v','libx264','-preset','veryfast','-tune','zerolatency','-pix_fmt','yuv420p',
-    '-b:v','5500k','-maxrate','6000k','-bufsize','11000k','-g','60',
+    ...videoArgs(codec),
     '-c:a','aac','-b:a','160k','-f',format,url
   ],{windowsHide:true,stdio:['pipe','ignore','pipe']});
   let stopped=false,blocked=false,tail='',queued=0,deadline;

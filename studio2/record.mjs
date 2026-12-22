@@ -1,4 +1,5 @@
 import {broadcast,destination} from './broadcast.mjs';
+import {probe} from './encoders.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -6,14 +7,15 @@ import {finished} from 'node:stream/promises';
 
 // Only the main process chooses paths. Each recording owns one exclusive file.
 export class Recording {
-  constructor(folder,send,notify,connect=broadcast){
+  constructor(folder,send,notify,connect=broadcast,select=probe){
+    this.select=select;
     this.folder=folder;
     this.send=send;
     this.notify=notify;
     this.connect=connect;
     this.warn=()=>{};
   }
-  start(device,url){
+  start(device,url,preference='libx264'){
     if(this.file)throw Error('Recording busy');
     if(url)destination(url);
     const stamp=new Date().toISOString().replaceAll(':','-');
@@ -21,6 +23,8 @@ export class Recording {
     const id=this.id=randomUUID();
     this.started=this.owned=this.stopping=this.finishing=false;
     this.failure=null;
+    this.codec=null;
+    this.sentStart=false;
     this.url=url;
     const file=this.file=fs.createWriteStream(this.path,{flags:'wx'});
     this.done=finished(file).catch(e=>{this.failure=e.code||'Write failed'});
@@ -29,9 +33,15 @@ export class Recording {
       if(this.owned)this.stop();
       else void this.finish({id});
     });
-    file.once('open',()=>{
+    file.once('open',async()=>{
       this.owned=true;
       if(this.stopping)return void this.finish({id});
+      if(url){
+        const codec=await this.select(preference);
+        if(id!==this.id||this.stopping||this.finishing)return;
+        this.codec=codec;
+      }
+      this.sentStart=true;
       this.send('record-start',{device,id});
     });
   }
@@ -40,7 +50,8 @@ export class Recording {
     if(!this.file||this.stopping||this.finishing)return;
     this.stopping=true;
     this.url=null;
-    if(this.owned)this.send('record-stop',this.id);
+    if(this.sentStart)this.send('record-stop',this.id);
+    else if(this.owned)void this.finish({id:this.id});
   }
   async chunk({bytes,id}){
     if(id!==this.id||!this.file||this.failure||this.finishing||!(bytes instanceof Uint8Array)||bytes.length>16*1024*1024)
@@ -56,7 +67,7 @@ export class Recording {
           if(this.id!==id||this.finishing)return;
           this.stream=null;
           this.warn(reason);
-        });
+        },undefined,this.codec);
       }catch{this.warn('encoder')}
     }
     this.stream?.push(bytes);

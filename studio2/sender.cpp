@@ -1,6 +1,7 @@
 // LazyCue camera bridge. Chromium supplies top-down BGRA, the filter reads
 // bottom-up RGBA. Never forward an incomplete frame or buffer stale input.
 #include "shared.inl"
+#include <emmintrin.h>
 #include <io.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -15,10 +16,16 @@ int main() {
     while (fread(input, 1, sizeof input, stdin) == sizeof input) {
         if (!channel.SendIsReady()) continue;
         for (int y = 0; y < height; ++y) {
-            for (int x = 0; x < width; ++x) {
-                const uint32_t pixel = input[y][x];
-                output[height - 1 - y][x] = 0xff000000u | (pixel & 0xff00u)
-                    | ((pixel & 255u) << 16) | ((pixel >> 16) & 255u);
+            // SSE2 is baseline on x64. Convert four pixels and flip rows in one pass.
+            const __m128i green = _mm_set1_epi32(0xff00);
+            const __m128i red = _mm_set1_epi32(0xff0000);
+            const __m128i alpha = _mm_set1_epi32(-16777216);
+            for (int x = 0; x < width; x += 4) {
+                const auto p = _mm_loadu_si128(reinterpret_cast<const __m128i*>(&input[y][x]));
+                const auto rb = _mm_or_si128(_mm_srli_epi32(_mm_and_si128(p, red), 16),
+                                            _mm_and_si128(_mm_slli_epi32(p, 16), red));
+                const auto rgba = _mm_or_si128(rb, _mm_or_si128(alpha, _mm_and_si128(p, green)));
+                _mm_storeu_si128(reinterpret_cast<__m128i*>(&output[height - 1 - y][x]), rgba);
             }
         }
         auto status = channel.Send(width, height, width, sizeof output,
