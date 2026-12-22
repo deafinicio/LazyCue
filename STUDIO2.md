@@ -1,4 +1,16 @@
-# LazyCue Studio 2.0.4 · Windows x64
+# LazyCue Studio 2.0.5 · Windows x64
+
+**2.0.5 · Запис і трансляція**
+
+- Поки відкривається файл або підключається мікрофон, старт можна скасувати. Порожній файл буде видалено.
+- FFmpeg запускається після першого успішного запису відеоданих на диск. Якщо мережа відстає, черга обмежена 16 МіБ. Після переповнення або 15 секунд очікування звільнення буфера трансляція зупиняється, а локальний запис триває.
+- У «Звук / PiP» з’являється причина збою без виведення адреси трансляції або ключа з журналу FFmpeg. Після зупинки перевір шлях до файлу. Якщо сталася помилка диска, файл може бути неповним.
+
+**2.0.5 · Recording and streaming**
+
+- Cancel startup while opening the file or waiting for microphone access. Empty recordings are removed.
+- Streaming starts after the first successful local write. If the 16 MiB queue fills or the encoder input stalls for 15 seconds, streaming stops and local recording continues.
+- Audio / PiP shows a diagnostic category without raw FFmpeg output. Check the saved path after stopping. Disk failures may leave a partial file.
 
 **2.0.4** · Адреси LAN, QR, PIN і код оператора видно лише у вкладці «Підключення» з увімкненим LAN. Перемикання вкладок залишає підключення активним.
 
@@ -18,13 +30,13 @@ LAN addresses, QR, PIN and operator code appear only in Connections while LAN is
 
 
 
-[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.0.4)
+[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.0.5)
 
 <a id="uk"></a>
 
 ## Перший запуск
 
-Завантаж LazyCue-Studio-2.0.4-x64.exe зі сторінки релізу v2.0.4. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
+Завантаж LazyCue-Studio-2.0.5-x64.exe зі сторінки релізу v2.0.5. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
 
 Застосунок працює поруч із 1.x і зберігає дані в %LOCALAPPDATA%\LazyCueStudio2\Data. За першого запуску, якщо знайдено збережений проєкт у %LOCALAPPDATA%\OverlayStudio\Data, можна скопіювати його разом з архівом проєктів, медіа й даними голосувань. Перед цим збережи чернетки й закрий стару програму. Копіювання потребує додаткового місця. Коди доступу, автоматичні підключення, стан браузера та його локальні чернетки залишаються в 1.x. Якщо обрано чистий старт, повторний запуск не замінить дані.
 

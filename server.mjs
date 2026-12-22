@@ -313,7 +313,10 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
     res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; media-src 'self' https: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
     try {
       const rawHost = req.headers.host || '';
-      const hostname = new URL(`http://${rawHost}`).hostname;
+      if(!rawHost||/[\s@\\\\/?#]/.test(rawHost)||!URL.canParse('http://'+rawHost))
+        return json(res,400,{error:'Invalid Host'});
+      const hostname=new URL('http://'+rawHost).hostname;
+      const cookieFlags=publicUrl?.hostname===hostname.toLowerCase()?'; Secure':'';
       if (!hosts.has(hostname.toLowerCase())) return json(res, 403, { error: 'Неприпустима адреса сервера' });
       const url = new URL(req.url, `http://${rawHost}`), route = url.pathname;
       if (req.method === 'POST') {
@@ -330,7 +333,7 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
         const input = await body(req);
         if (!(unlocked&&input.local===true)&&!equal(input.token, secrets.control)&&!redeem(input.token)) return json(res, 401, { error: 'Неправильний код оператора' });
         const id = token(); sessions.set(id, Date.now() + 12 * 3600000);
-        res.setHeader('Set-Cookie', `studio_session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`);
+        res.setHeader('Set-Cookie', `studio_session=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${cookieFlags}`);
         return json(res, 200, { ok: true });
       }
       if (route === '/api/logout' && req.method === 'POST') {
@@ -545,6 +548,7 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
   });
   const heartbeat = setInterval(() => {
     for (const c of clients) {
+      if(c.res.destroyed||c.res.writableEnded){clients.delete(c);continue}
       if (c.kind === 'control' && c.sessionExpiry <= Date.now()) {
         clients.delete(c);
         c.res.end();

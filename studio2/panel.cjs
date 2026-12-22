@@ -26,7 +26,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 2.0.4';
+  $('about').textContent='LazyCue Studio 2 · 2.0.5';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<b>STUDIO 2</b><select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-more">•••</button><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -63,23 +63,43 @@ window.addEventListener('DOMContentLoaded',()=>{
   $('lc-more').textContent=t('Звук / PiP','Audio / PiP');
   $('lc-more').onclick=()=>{options.hidden=!options.hidden};
   rec.title=t('Запис у папку «Відео» · WebM','Record to Videos · WebM');
+  const errors={
+    ENOSPC:t('Бракує місця на диску','Disk full'),
+    EACCES:t('Немає дозволу на запис','Write permission denied'),
+    EPERM:t('Запис файлу заблоковано','File write blocked'),
+    NotAllowedError:t('Дозволь доступ до мікрофона','Allow microphone access'),
+    NotFoundError:t('Не знайдено аудіовхід','Audio input unavailable'),
+    'Audio disconnected':t('Аудіовхід від’єднано','Audio disconnected'),
+    'Disk too slow':t('Диск не встигає записувати','Disk too slow'),
+    'Write failed':t('Помилка запису файлу','File write failed'),
+    auth:t('Сервер відхилив доступ. Перевір ключ','Access denied. Check stream key'),
+    dns:t('Перевір ім’я сервера та DNS','Check server name and DNS'),
+    tls:t('Помилка захищеного з’єднання TLS','TLS handshake failed'),
+    timeout:t('Перевищено час очікування','Connection timed out'),
+    network:t('Сервер недоступний або з’єднання втрачено','Server unreachable or disconnected'),
+    backlog:t('Мережа не встигає передавати відео','Stream queue full'),
+    encoder:t('Помилка запуску кодувальника','Encoder unavailable'),
+    unknown:t('Причину не визначено','Unknown cause')
+  };
+  $('lc-saved').setAttribute('role','status');
   function recordStatus(r){
     rec.disabled=false;
     rec.setAttribute('aria-pressed',String(r.recording));
-    rec.textContent=r.recording?(r.streaming?'■ REC + LIVE':'■ REC'):'● REC';
+    rec.textContent=r.starting?t('■ Скасувати','■ Cancel'):r.recording?(r.streaming?'■ REC + LIVE':'■ REC'):'● REC';
     second.disabled=audio.disabled=r.recording;
     $('broadcast').disabled=r.recording;
     $('stream').disabled=r.recording;
+    if(r.starting)$('lc-saved').textContent='';
     if(r.path||r.error){
       options.hidden=false;
-      $('lc-saved').textContent=r.error||r.path;
+      $('lc-saved').textContent=[errors[r.error]||r.error,r.path].filter(Boolean).join(' · ');
     }
   }
   ipc.on('record',(_,r)=>recordStatus(r));
   ipc.on('stream-error',(_,error)=>{
     rec.textContent='■ REC';
     options.hidden=false;
-    $('lc-saved').textContent=error;
+    $('lc-saved').textContent=t('Ефір зупинено, запис триває','Stream stopped, recording continues')+' · '+(errors[error]||errors.unknown);
   });
   $('broadcast').onclick=()=>{if($('stream').value&&confirm(t('Почати запис та інтернет-трансляцію?','Record and start network broadcast?')))begin($('stream').value)};
   rec.onclick=()=>begin('');

@@ -4,51 +4,76 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {finished} from 'node:stream/promises';
 
-// Receive compressed chunks only. The renderer never chooses a filesystem path.
+// Only the main process chooses paths. Each recording owns one exclusive file.
 export class Recording {
-  constructor(folder,send,notify){
+  constructor(folder,send,notify,connect=broadcast){
     this.folder=folder;
     this.send=send;
     this.notify=notify;
+    this.connect=connect;
+    this.warn=()=>{};
   }
   start(device,url){
-    if(url)destination(url);
     if(this.file)throw Error('Recording busy');
+    if(url)destination(url);
     const stamp=new Date().toISOString().replaceAll(':','-');
     this.path=path.join(this.folder,'LazyCue-'+stamp+'.webm');
-    this.id=randomUUID();
-    this.file=fs.createWriteStream(this.path,{flags:'wx'});
-    this.done=finished(this.file).catch(e=>{this.failure=e.code});
+    const id=this.id=randomUUID();
+    this.started=this.owned=this.stopping=this.finishing=false;
     this.failure=null;
-    this.file.once('error',e=>{
+    this.url=url;
+    const file=this.file=fs.createWriteStream(this.path,{flags:'wx'});
+    this.done=finished(file).catch(e=>{this.failure=e.code||'Write failed'});
+    file.once('error',e=>{
+      this.failure=e.code||'Write failed';
       if(this.owned)this.stop();
-      else void this.finish({id:this.id,error:e.code});
+      else void this.finish({id});
     });
-    this.owned=false;
-    this.file.once('open',()=>{this.owned=true;
-      if(url)this.stream=broadcast(url,error=>{this.stream=null;this.warn(error)});
-      this.send('record-start',{device,id:this.id})});
+    file.once('open',()=>{
+      this.owned=true;
+      if(this.stopping)return void this.finish({id});
+      this.send('record-start',{device,id});
+    });
   }
+  get streaming(){return !!(this.url||this.stream)}
   stop(){
-    if(this.file)this.send('record-stop',this.id);
+    if(!this.file||this.stopping||this.finishing)return;
+    this.stopping=true;
+    this.url=null;
+    if(this.owned)this.send('record-stop',this.id);
   }
   async chunk({bytes,id}){
-    if(id!==this.id || !this.file || this.failure || !(bytes instanceof Uint8Array) || bytes.length>16*1024*1024)
+    if(id!==this.id||!this.file||this.failure||this.finishing||!(bytes instanceof Uint8Array)||bytes.length>16*1024*1024)
       throw Error('Recording stream closed');
-    this.stream?.push(bytes);
+    // Await local writes. Network congestion must never block the disk path.
     await new Promise((resolve,reject)=>this.file.write(bytes,err=>err?reject(err):resolve()));
+    if(this.id!==id||this.failure||this.finishing)return;
+    if(this.url&&!this.stopping){
+      const url=this.url;
+      this.url=null;
+      try{
+        this.stream=this.connect(url,reason=>{
+          if(this.id!==id||this.finishing)return;
+          this.stream=null;
+          this.warn(reason);
+        });
+      }catch{this.warn('encoder')}
+    }
+    this.stream?.push(bytes);
   }
   async finish({id,error}){
-    if(id!==this.id || !this.file)return;
+    if(id!==this.id||!this.file||this.finishing)return;
+    this.finishing=true;
+    this.url=null;
     this.stream?.stop();
     this.stream=null;
     this.file.end();
     await this.done;
-    const failed=this.failure||error;
-    if(!this.file.bytesWritten&&this.owned)
-      await fs.promises.unlink(this.path).catch(()=>{});
+    const saved=!!this.file.bytesWritten;
+    if(!saved&&this.owned)await fs.promises.unlink(this.path).catch(()=>{});
+    const result={recording:false,error:this.failure||error,path:saved?this.path:null};
     this.file=null;
     this.id=null;
-    this.notify({recording:false,error:failed,path:this.path});
+    this.notify(result);
   }
 }

@@ -24,8 +24,13 @@ app.setAppUserModelId('LazyCue.Studio2');
 
 let recorder, panel, program, studio, desktop, output, closing=false, pendingScreen;
 const frames = {previewId:0};
-const trusted = (event,win)=>win && !win.isDestroyed() && event.sender===win.webContents &&
-  event.senderFrame===win.webContents.mainFrame && new URL(event.senderFrame.url).origin===origin;
+function trusted(event,win){
+  if(!win||win.isDestroyed()||event.sender!==win.webContents)return false;
+  const frame=event.senderFrame;
+  if(!frame||frame!==win.webContents.mainFrame)return false;
+  try{return new URL(frame.url).origin===origin}
+  catch{return false}
+}
 function notify(channel,value){
   if(panel&&!panel.isDestroyed())panel.webContents.send(channel,value);
 }
@@ -82,7 +87,7 @@ async function main(){
   program.webContents.setFrameRate(30);
   output=new VideoOutput(bin,status=>notify('status',status),frames);
   program.webContents.on('paint',(_,dirty,image)=>output.paint(image));
-  const send=(...args)=>program.webContents.send(...args);
+  const send=(...args)=>{if(!program.isDestroyed())program.webContents.send(...args)};
   recorder=new Recording(smoke?data:app.getPath('videos'),send,result=>{
     output.record=null;
     notify('record',result);
@@ -93,8 +98,8 @@ async function main(){
     return recorder.chunk(packet);
   });
   ipcMain.on('record-ready',(e,id)=>{
-    if(trusted(e,program)&&id===recorder.id){
-      if(!recorder.started){notify('record',{recording:true,streaming:!!recorder.stream});recorder.started=true}
+    if(trusted(e,program)&&id===recorder.id&&!recorder.stopping&&!recorder.finishing){
+      if(!recorder.started){notify('record',{recording:true,streaming:recorder.streaming});recorder.started=true}
       output.record=bytes=>send('record-frame',id,bytes);
     }
   });
@@ -121,11 +126,15 @@ async function main(){
       case 'camera': return output.camera(arg);
       case 'record':
         if(arg.start){
-          recorder.started=false;
+          if(closing)throw Error('Closing');
           recorder.start(arg.device,arg.url);
-        }else recorder.stop();
+          notify('record',{recording:true,starting:true});
+        }else{
+          output.record=null;
+          recorder.stop();
+        }
         return;
-      case 'state': return {camera:output.active,recording:!!recorder.file,streaming:!!recorder.stream,network:networkInfo()};
+      case 'state': return {camera:output.active,recording:!!recorder.file,streaming:recorder.streaming,network:networkInfo()};
       case 'invite': {
         const qr=(await import('qrcode')).default;
         if(!networkInfo()?.urls.includes(arg))throw Error('LAN offline');
@@ -221,8 +230,10 @@ async function quit(code=0){
   if(closing)return;
   closing=true;
   const timeout=setTimeout(()=>app.exit(1),5000);
-  if(recorder?.file&&!program.isDestroyed()){
-    recorder.stop();
+  if(recorder?.file){
+    if(program.isDestroyed()&&recorder.owned)
+      await recorder.finish({id:recorder.id,error:'Renderer closed'});
+    else recorder.stop();
     for(let i=0;i<35&&recorder.file;i++)await sleep(100);
   }
   output?.close();

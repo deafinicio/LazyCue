@@ -142,6 +142,7 @@ ipc.on('record-start',async(_,{device,id})=>{
         if(!key)continue;
         const mic=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:key},
           echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
+        if(s.stopping){mic.getTracks().forEach(t=>t.stop());return}
         s.mics.push(mic);
         mic.getAudioTracks()[0].onended=()=>stopRecording(s,'Audio disconnected');
         const gain=s.audio.createGain();
@@ -150,18 +151,19 @@ ipc.on('record-start',async(_,{device,id})=>{
       }
       applyMix(device.mix);
       await s.audio.resume();
+      if(s.stopping)return;
       s.stream.addTrack(dest.stream.getAudioTracks()[0]);
     }
     const mimeType=s.audio?'video/webm;codecs=vp8,opus':'video/webm;codecs=vp8';
     const recorder=s.recorder=new MediaRecorder(s.stream,{mimeType,videoBitsPerSecond:8000000});
     recorder.ondataavailable=e=>{
       if(!e.data.size)return;
-      if(++s.pending>5){stopRecording(s,'Disk too slow');return}
+      if(s.pending>=5){stopRecording(s,'Disk too slow');return}
+      s.pending++;
       s.chain=s.chain.then(async()=>{
         const bytes=new Uint8Array(await e.data.arrayBuffer());
         await ipc.invoke('record-chunk',{id,bytes});
-        --s.pending;
-      }).catch(()=>stopRecording(s,'Write failed'));
+      }).catch(()=>stopRecording(s,'Write failed')).finally(()=>{s.pending--});
     };
     recorder.onerror=e=>stopRecording(s,e.error.name);
     recorder.onstop=()=>finishRecording(s);
@@ -171,13 +173,17 @@ ipc.on('record-start',async(_,{device,id})=>{
   }catch(e){s.error=e.name;finishRecording(s)}
 });
 function stopRecording(s,error){
-  if(error)s.error=error;
+  if(error&&!s.error)s.error=error;
+  if(s.stopping)return;
   s.stopping=true;
-  if(s.recorder?.state==='recording')s.recorder.stop();
+  if(!s.recorder)return void finishRecording(s);
+  if(s.recorder.state==='recording')s.recorder.stop();
 }
 async function finishRecording(s){
+  if(s.finishing)return;
+  s.finishing=true;
   s.mics?.forEach(m=>m.getTracks().forEach(t=>t.stop()));
-  if(s.audio)await s.audio.close();
+  if(s.audio)await s.audio.close().catch(()=>{});
   s.stream?.getTracks().forEach(t=>t.stop());
   await s.chain;
   session=null;

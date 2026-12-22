@@ -19,7 +19,7 @@ $manifest = Get-Content "$dest/package.json" -Raw | ConvertFrom-Json
 $manifest | Add-Member -NotePropertyName main -NotePropertyValue 'studio2/main.mjs'
 $manifest | Add-Member -NotePropertyName productName -NotePropertyValue 'LazyCue Studio 2'
 $manifest.name = 'lazycue-studio-2'
-$manifest.version = '2.0.4'
+$manifest.version = '2.0.5'
 $manifest | ConvertTo-Json -Depth 8 | Set-Content "$dest/package.json" -Encoding utf8NoBOM
 $encoder = 'https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1'
 New-Item -Type Directory bundle/encoder | Out-Null
