@@ -10,6 +10,10 @@ if ($LASTEXITCODE -or (git -C camera-src rev-parse HEAD) -ne $revision) { throw 
 Copy-Item studio2/d3d11-read.hpp,studio2/readback.cpp,studio2/sender.cpp,studio2/framebus.hpp,studio2/resize-area.inl camera-src/Source
 Push-Location camera-src/Source
 try {
+    cl /nologo /std:c++17 /O2 /EHsc /MT ../../test/framebus.cpp /Fe:bus-test.exe
+    if ($LASTEXITCODE) {throw "FrameBus test build failed"}
+    ./bus-test.exe
+    if ($LASTEXITCODE) {throw "FrameBus test failed"}
     node ../../studio2/patch-camera.mjs
     if ($LASTEXITCODE) {throw 'Camera patch failed'}
     Copy-Item readback.cpp,d3d11-read.hpp,framebus.hpp,resize-area.inl $dest

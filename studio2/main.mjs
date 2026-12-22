@@ -145,7 +145,7 @@ async function main(){
   function programWindow(accelerated){
     const window=createWindow('program.cjs',{offscreen:accelerated?{useSharedTexture:true}:true,
       width:selected.width,height:selected.height,frame:false,useContentSize:true});
-    window.webContents.setFrameRate(selected.fps);
+    window.webContents.setFrameRate(Math.ceil(selected.fps));
     return window;
   }
   program=programWindow(!!reader);
@@ -307,7 +307,7 @@ async function main(){
         selected=next;
         textures?.reset();
         program.setContentSize(next.width,next.height);
-        program.webContents.setFrameRate(next.fps);
+        program.webContents.setFrameRate(Math.ceil(next.fps));
         output.configure(next);
         send('profile',next);
         return next;

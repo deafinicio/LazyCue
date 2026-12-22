@@ -44,7 +44,7 @@ export class Recording {
         this.codec=codec;
       }
       this.sentStart=true;
-      this.send('record-start',{device,id});
+      this.send('record-start',{device:{...device,live:!!url},id});
     });
   }
   get streaming(){return !!(this.url||this.stream)}

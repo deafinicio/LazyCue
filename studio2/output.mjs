@@ -70,7 +70,7 @@ export class VideoOutput{
       this.client='';
     }else if(!this.active){
       const publisher=this.loadPublisher(path.join(this.bin,'camera','Publisher.node'));
-      if(typeof publisher!=='function'||!publisher(START,this.profile.fps,this.profile.height))
+      if(typeof publisher!=='function'||!publisher(START,this.profile.num||this.profile.fps,this.profile.height))
         throw Error('Camera shared memory unavailable');
       this.publisher=publisher;
       this.sent=this.sample.sent=this.repeated=this.dropped=this.failed=0;

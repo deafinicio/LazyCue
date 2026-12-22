@@ -2,9 +2,11 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import fs from 'node:fs';
 
-export const profiles=[720,1080].flatMap(height=>[25,30,50,60].map(fps=>({
-  id:height+'p'+fps,width:height*16/9,height,fps
-})));
+export const profiles=[720,1080].flatMap(height=>[25,30000,30,50,60000,60].map(num=>{
+  const den=num>=30000?1001:1,fps=num/den;
+  return {id:height+'p'+Number(fps.toFixed(2)),width:height*16/9,height,fps,num,den,
+    rate:den===1?String(num):num+'/'+den};
+}));
 export function profile(id='1080p30'){
   const selected=profiles.find(p=>p.id===id);
   if(!selected)throw Error('Unknown output profile');

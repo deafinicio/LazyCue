@@ -207,7 +207,7 @@ function compositor(ipc){
     }
     for(const v of pool.values())retune(v);
     test.fillStyle='black';test.fillRect(0,840,1920,240);
-    test.fillStyle='white';test.fillText('LazyCue   /   TEST     '+format.width+' × '+format.height+'   '+fps+' FPS',90,978);
+    test.fillStyle='white';test.fillText('LazyCue   /   TEST     '+format.width+' × '+format.height+'   '+Number(fps.toFixed(2))+' FPS',90,978);
     draw();
   }
   let format={width:1920,height:1080,fps:30};
@@ -447,7 +447,7 @@ ipc.on('record-start',async(_,{device,id})=>{
     recorder.onerror=e=>stopRecording(s,e.error.name);
     recorder.onstop=()=>finishRecording(s);
     if(s.stopping)return finishRecording(s);
-    recorder.start(1000);
+    recorder.start(device.live?250:1000);
     ipc.send('record-ready',id,s.surface.mode);
   }catch(e){s.error=e.name;finishRecording(s)}
 });

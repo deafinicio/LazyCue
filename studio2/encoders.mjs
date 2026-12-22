@@ -11,7 +11,7 @@ export function videoArgs(codec,p=profile()){
   return ['-c:v',codec,...(codec==='libx264'
     ?['-preset','veryfast','-tune','zerolatency','-pix_fmt','yuv420p']
     :['-pix_fmt','nv12','-bf','0']),
-    '-b:v','5500k','-maxrate','6000k','-bufsize','11000k','-g',String(p.fps*2)];
+    '-b:v','5500k','-maxrate','6000k','-bufsize','11000k','-g',String(Math.round(p.fps*2))];
 }
 
 // A listed encoder can still lack a driver, a device or an available session.
@@ -22,7 +22,7 @@ export async function probe(preference,execute=run,p=profile()){
     if(!hardware.includes(codec))continue;
     try{
       await execute(binary,['-nostdin','-loglevel','error','-f','lavfi','-i',
-        'color=black:size='+p.width+'x'+p.height+':rate='+p.fps,'-frames:v','3',...videoArgs(codec,p),'-f','null','-'],
+        'color=black:size='+p.width+'x'+p.height+':rate='+(p.rate||p.fps),'-frames:v','3',...videoArgs(codec,p),'-f','null','-'],
         {windowsHide:true,timeout:4000,maxBuffer:65536,killSignal:'SIGKILL'});
       return codec;
     }catch{/* Next device or software. Never forward driver messages. */}

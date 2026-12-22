@@ -3,7 +3,25 @@
 #include <string.h>
 #include <stdint.h>
 #include <math.h>
+#if defined(_M_X64)
+#include <intrin.h>
+#include <tmmintrin.h>
+#endif
 struct AreaPlan {
+    static void bgr(const uint8_t* p,uint8_t* dst,size_t w){
+        size_t i=0;
+#if defined(_M_X64)
+        static const bool supported=[](){int cpu[4];__cpuid(cpu,1);return (cpu[2]&512)!=0;}();
+        if(supported){
+            const auto mask=_mm_setr_epi8(0,1,2,4,5,6,8,9,10,12,13,14,-1,-1,-1,-1);
+            for(;i+4<=w;i+=4){
+                auto v=_mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(p+4*i)),mask);
+                memcpy(dst+3*i,&v,12);
+            }
+        }
+#endif
+        for(;i<w;++i)memcpy(dst+3*i,p+4*i,3);
+    }
     struct Span { size_t first, offset, count; };
     struct Axis {
         std::vector<Span> spans;
@@ -19,8 +37,14 @@ struct AreaPlan {
                 if (b<=a || b-a<1e-8) continue;
                 const size_t start=(size_t)a, end=(size_t)ceil(b);
                 if (scale<=1) {
-                    spans[i]=Span{start,weights.size(),1};
-                    weights.push_back(4096);
+                    double center=(i+.5-pad)*scale-.5;
+                    if(center<0)center=0;
+                    if(center>src-1)center=double(src-1);
+                    size_t left=size_t(center);
+                    unsigned right=unsigned((center-left)*4096+.5);
+                    spans[i]=Span{left,weights.size(),size_t(right?2:1)};
+                    weights.push_back(4096-right);
+                    if(right)weights.push_back(right);
                     continue;
                 }
                 spans[i]=Span{start,weights.size(),end-start};
@@ -51,6 +75,7 @@ struct AreaPlan {
             for(size_t r=begin;r<end;++r) {
                 const uint8_t* p=src+(Flip?sh-1-r:r)*sw*Input;
                 if(Input==N) memcpy(dst,p,dw*N);
+                else if(Input==4&&N==3)bgr(p,dst,dw);
                 else for(size_t i=0;i<dw;++i) memcpy(dst+i*N,p+i*Input,N);
                 dst+=dw*N;
             }
@@ -75,3 +100,29 @@ struct AreaPlan {
         }
     }
 };
+
+// SDR BT.709 limited range, top-down. Chroma averages cover 2x1 (YUY2)
+// or 2x2 (NV12) blocks; callers guarantee even width and height.
+inline void yuv709(const uint8_t* bgra,uint8_t* out,int w,int h,bool nv12){
+    auto luma=[](const uint8_t* p){return uint8_t(16+((2991*p[2]+10064*p[1]+1016*p[0]+8192)>>14));};
+    for(int y=0;y<h;y+=nv12?2:1){
+        for(int x=0;x<w;x+=2){
+            const int i=y*w+x;
+            auto p=bgra+4*i;
+            int r=p[2]+p[6],g=p[1]+p[5],b=p[0]+p[4];
+            if(nv12){
+                auto q=p+4*w;
+                r+=q[2]+q[6];g+=q[1]+q[5];b+=q[0]+q[4];
+                out[i]=luma(p);out[i+1]=luma(p+4);
+                out[i+w]=luma(q);out[i+w+1]=luma(q+4);
+            }else{
+                out[2*i]=luma(p);out[2*i+2]=luma(p+4);
+            }
+            const int scale=nv12?65536:32768;
+            int u=(128*scale+scale/2-1649*r-5547*g+7196*b)/scale;
+            int v=(128*scale+scale/2+7196*r-6536*g-660*b)/scale;
+            int pos=nv12?w*h+y/2*w+x:2*i+1;
+            out[pos]=uint8_t(u);out[pos+(nv12?1:2)]=uint8_t(v);
+        }
+    }
+}

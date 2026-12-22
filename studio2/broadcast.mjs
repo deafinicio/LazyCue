@@ -27,7 +27,7 @@ export function broadcast(url,notify,launch=spawn,codec='libx264',p=profile(),so
   const format=destination(url);
   const child=launch(binary,[
     '-nostdin','-loglevel','error','-f','matroska','-i','pipe:0',
-    ...colorArgs(source),'-r',String(p.fps),...videoArgs(codec,p),
+    ...colorArgs(source),'-r',p.rate||String(p.fps),...videoArgs(codec,p),
     '-c:a','aac','-b:a','192k','-f',format,url
   ],{windowsHide:true,stdio:['pipe','ignore','pipe']});
   let stopped=false,blocked=false,tail='',queued=0,deadline;

@@ -5,7 +5,7 @@ import {VideoOutput} from '../studio2/output.mjs';
 import {videoArgs,probe} from '../studio2/encoders.mjs';
 
 test('all studio profiles agree on canvas, camera, probe and two-second keyframes',async()=>{
-  assert.equal(profiles.length,8);
+  assert.equal(profiles.length,12);
   assert.equal(profile().id,'1080p30');
   assert.throws(()=>profile('4k120'));
   const out=new VideoOutput('',()=>{});
@@ -15,10 +15,10 @@ test('all studio profiles agree on canvas, camera, probe and two-second keyframe
       assert.equal(out.byteLength,p.width*p.height*4);
       assert.equal(out.profile.fps,p.fps);
       const args=videoArgs('libx264',p);
-      assert.equal(+args[args.indexOf('-g')+1],p.fps*2);
+      assert.equal(+args[args.indexOf('-g')+1],Math.round(p.fps*2));
       let source;
       await probe('h264_amf',async(_,args)=>{source=args[args.indexOf('-i')+1]},p);
-      assert.equal(source,'color=black:size='+p.width+'x'+p.height+':rate='+p.fps);
+      assert.equal(source,'color=black:size='+p.width+'x'+p.height+':rate='+p.rate);
     }
     out.recording=true;
     assert.throws(()=>out.configure(profile()));

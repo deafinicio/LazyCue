@@ -32,7 +32,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 2.6.0';
+  $('about').textContent='LazyCue Studio 2 · 3.0.0-alpha.1';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -230,7 +230,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   }
   function showProfile(p){
     selected=p;mode.value=p.id;
-    const value=p.width+' × '+p.height+' · '+p.fps+' FPS';
+    const value=p.width+' × '+p.height+' · '+Number(p.fps.toFixed(2))+' FPS';
     document.body.dataset.studioOutput=value;
     if($('resolution'))$('resolution').textContent=value;
     lockMode();
@@ -597,7 +597,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   applySettings();
   void handle(async()=>{
     const state=await call('state');
-    for(const p of state.profiles||[])mode.add(new Option(p.width+' × '+p.height+' · '+p.fps+' FPS',p.id));
+    for(const p of state.profiles||[])mode.add(new Option(p.width+' × '+p.height+' · '+Number(p.fps.toFixed(2))+' FPS',p.id));
     if(state.selected)showProfile(state.selected);
     engine.value=state.programMode||'auto';engine.disabled=false;
     folder.textContent=state.folder||'';port.value=state.port||3000;

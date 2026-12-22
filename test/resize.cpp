@@ -42,4 +42,21 @@ int main(){
     p.prepare(2,2,1,1);
     p.rows<3,4,true>(src,out,0,1);
     assert(out[0]==61 && out[1]==72 && out[2]==84);
+    uint8_t ramp[]={0,0,0,255,255,255,255,255},up[32];
+    p.prepare(2,1,4,2);
+    p.rows<4>(ramp,up,0,2);
+    assert(up[0]==0&&up[4]==64&&up[8]==191&&up[12]==255);
+    uint8_t red[]={0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255};
+    yuv709(red,out,2,2,true);
+    assert(out[0]==63&&out[4]==102&&out[5]==240);
+    yuv709(red,out,2,2,false);
+    assert(out[0]==63&&out[1]==102&&out[2]==63&&out[3]==240);
+    memset(red,255,16);
+    yuv709(red,out,2,2,true);
+    assert(out[0]==235&&out[4]==128&&out[5]==128);
+    memset(red,0,16);
+    yuv709(red,out,2,2,true);
+    assert(out[0]==16&&out[4]==128&&out[5]==128);
+    AreaPlan::bgr(src,out,4);
+    for(int i=0;i<4;i++)assert(!memcmp(src+4*i,out+3*i,3));
 }

@@ -1,9 +1,17 @@
     FrameBus bus;
     AreaPlan areaPlan;
+    std::vector<BYTE> scaled;
+    const bool allowYuv=bus.live()&&bus.data->yuv;
+    static constexpr DWORD nv=0x3231564e, yuy=0x32595559;
+    static DWORD imageSize(const BITMAPINFOHEADER& b){
+        if(b.biCompression==nv)return b.biWidth*b.biHeight*3/2;
+        if(b.biCompression==yuy)return b.biWidth*b.biHeight*2;
+        return DIBSIZE(b);
+    }
     struct Clock {
         HANDLE timer=CreateWaitableTimerExW(NULL,NULL,2,TIMER_ALL_ACCESS);
         LARGE_INTEGER frequency;
-        LONGLONG base=0, deadline=0;
+        LONGLONG base=0, deadline=0, remainder=0, adjust=0;
         Clock() {
             QueryPerformanceFrequency(&frequency);
             if(!timer) timer=CreateWaitableTimerW(NULL,FALSE,NULL);
@@ -15,9 +23,14 @@
             return ticks.QuadPart/frequency.QuadPart*10000000 +
                 (ticks.QuadPart%frequency.QuadPart)*10000000/frequency.QuadPart;
         }
-        LONGLONG wait(LONGLONG period,LONGLONG& missed) {
+        LONGLONG wait(LONGLONG& period,LONGLONG& missed,int rate) {
             LONGLONG t=now();
-            if(!deadline) base=deadline=t;
+            if(!deadline){base=deadline=t;remainder=adjust=0;}
+            if(rate){
+                remainder+=FrameBus::units(rate);
+                period=remainder/rate;
+                remainder%=rate;
+            }else remainder=0;
             if(t<deadline) {
                 LARGE_INTEGER due;
                 due.QuadPart=t-deadline;
@@ -30,7 +43,7 @@
             // Rebase after a stall. Do not deliver a burst of outdated samples.
             if(t-deadline>period/2) deadline=t;
             LONGLONG stamp=deadline-base;
-            deadline+=period;
+            deadline+=period+adjust;adjust=0;
             return stamp;
         }
     } pace;
@@ -39,48 +52,71 @@
     HRESULT FillBuffer(IMediaSample *sample) override {
         auto& bmi=((VIDEOINFO*)m_mt.Format())->bmiHeader;
         const int w=bmi.biWidth,h=bmi.biHeight,n=bmi.biBitCount/8;
-        if(w<=0||h<=0||w>3840||h>2160||(n!=3&&n!=4)||(w*n)%4 ||
-           sample->GetSize()<w*h*n) return E_INVALIDARG;
+        const bool nv12=bmi.biCompression==nv,yuv=nv12||bmi.biCompression==yuy;
+        if(w<=0||h<=0||w>3840||h>2160)return E_INVALIDARG;
+        if(yuv?((w|h)&1):((n!=3&&n!=4)||(w*n)%4))return E_INVALIDARG;
+        const LONG bytes=LONG(imageSize(bmi));
+        if(sample->GetSize()<bytes)return E_INVALIDARG;
         BYTE* dst=nullptr;
         HRESULT hr=sample->GetPointer(&dst);
-        if(FAILED(hr)) return hr;
-        const LONGLONG target=10000000/bus.fps();
-        const LONGLONG period=m_avgTimePerFrame>target && m_avgTimePerFrame<=10000000
-            ?m_avgTimePerFrame:target;
+        if(FAILED(hr))return hr;
+        const LONGLONG target=bus.period();
+        LONGLONG period=m_avgTimePerFrame>target+1&&m_avgTimePerFrame<=10000000?m_avgTimePerFrame:target;
         LONGLONG missed;
-        REFERENCE_TIME start=pace.wait(period,missed),end=start+period;
+        REFERENCE_TIME start=pace.wait(period,missed,period==target?bus.rate():0),end=start+period;
         LONGLONG frame=m_llFrame++,next=frame+1;
-        if(FAILED(hr=sample->SetActualDataLength(w*h*n))) return hr;
-        if(FAILED(hr=sample->SetTime(&start,&end))) return hr;
-        if(FAILED(hr=sample->SetMediaTime(&frame,&next))) return hr;
+        if(FAILED(hr=sample->SetActualDataLength(bytes)))return hr;
+        if(FAILED(hr=sample->SetTime(&start,&end)))return hr;
+        if(FAILED(hr=sample->SetMediaTime(&frame,&next)))return hr;
         sample->SetSyncPoint(TRUE);
         auto s=bus.data;
-        if(bus.live()) {
+        FrameBus::Read read(bus);
+        auto c=read.client;
+        auto slot=read.frame;
+        const LONG64 t=FrameBus::now();
+        if(c){
             InterlockedExchange64(&s->reader,GetTickCount64());
-            s->clientWidth=w; s->clientHeight=h; s->interval=LONG(period);
-            if(missed>0) InterlockedExchangeAdd64(&s->missed,missed);
-            for(int attempt=0;attempt<3;attempt++) {
-                int i=s->latest;
-                if(i<0||i>2||!bus.lock(i)) continue;
-                auto& slot=s->slots[i];
-                const int sh=slot.height,sw=FrameBus::width(sh);
-                if(i!=s->latest||!sw||!s->active) {
-                    ReleaseMutex(bus.locks[i]);
-                    continue;
-                }
-                areaPlan.prepare(sw,sh,w,h);
-                ProcessJob job={};
-                job.Type=n==4?ProcessJob::JOB_BGRA_RESIZE_LINEAR:ProcessJob::JOB_BGR_RESIZE_LINEAR;
-                job.BufIn=slot.pixels; job.BufOut=dst; job.Plan=&areaPlan;
-                job.Width=w; job.RowEnd=h;
-                m_ProcessWorkers.StartNewJob(job);
-                if(previousSerial==slot.serial) InterlockedIncrement64(&s->repeats);
-                previousSerial=slot.serial;
-                ReleaseMutex(bus.locks[i]);
-                InterlockedIncrement64(&s->reads);
-                return S_OK;
-            }
+            c->width=s->clientWidth=w;c->height=s->clientHeight=h;c->interval=s->interval=LONG(period);
+            c->format=bmi.biBitCount;
+            c->requested=LONG(m_avgTimePerFrame);
+            c->missed+=missed;
+            if(missed>0)InterlockedExchangeAdd64(&s->missed,missed);
+            const LONG64 delta=c->previous?t-c->previous-period:0;
+            c->jitter=delta<0?-delta:delta;
+            c->previous=t;
         }
-        ZeroMemory(dst,w*h*n);
+        if(!slot){
+            if(c)c->black++;
+            if(nv12){memset(dst,16,w*h);memset(dst+w*h,128,w*h/2);}
+            else if(yuv){for(int k=0;k<bytes;k+=2){dst[k]=16;dst[k+1]=128;}}
+            else ZeroMemory(dst,bytes);
+            return S_OK;
+        }
+        const int sh=slot->height,sw=FrameBus::width(sh);
+        c->age=t-slot->stamp;
+        if(previousSerial==slot->serial){
+            ++c->repeats;InterlockedIncrement64(&s->repeats);
+        }else if(s->phase&&c->age>0&&c->age<period&&period<=target+1){
+            // Bound the optional phase servo to 0.25 ms per fresh sample.
+            LONG64 error=20000-c->age;
+            if(error<-period/2)error+=period;
+            pace.adjust=error>2500?2500:error<-2500?-2500:error;
+        }
+        previousSerial=slot->serial;
+        const BYTE* pixels=slot->pixels;
+        if(!yuv||sw!=w||sh!=h){
+            areaPlan.prepare(sw,sh,w,h);
+            if(yuv)scaled.resize(size_t(w)*h*4);
+            ProcessJob job={};
+            job.Type=yuv?ProcessJob::JOB_TOP:n==4?ProcessJob::JOB_BGRA_RESIZE_LINEAR:ProcessJob::JOB_BGR_RESIZE_LINEAR;
+            job.BufIn=pixels;job.BufOut=yuv?scaled.data():dst;job.Plan=&areaPlan;
+            job.Width=w;job.RowEnd=h;
+            m_ProcessWorkers.StartNewJob(job);
+            if(yuv)pixels=scaled.data();
+        }
+        if(yuv)yuv709(pixels,dst,w,h,nv12);
+        c->cost=FrameBus::now()-t;
+        c->reads++;
+        InterlockedIncrement64(&s->reads);
         return S_OK;
     }
