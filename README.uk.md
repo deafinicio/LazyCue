@@ -2,7 +2,9 @@
 
 # LazyCue Studio 2 · Настільна студія для Windows
 
-[Інструкція Studio 2.1.0](STUDIO2.md#uk) · [Інсталятор Windows](https://github.com/deafinicio/LazyCue/releases/tag/v2.1.0)
+[Інструкція Studio 2.2.0](STUDIO2.md#uk) · [Інсталятор Windows](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.0)
+
+**2.2** · Відеосцени з незалежною репетицією, кількома джерелами, фільтрами та запуском з Quick Control.
 
 Відео з ATEM, камери, вікна чи екрана, графіка, PiP, запис WebM і віртуальна камера в одній програмі. Мережевий доступ вмикається за потреби. Нижче описано окрему гілку 1.x для роботи з OBS.
 

@@ -19,7 +19,7 @@ $manifest = Get-Content "$dest/package.json" -Raw | ConvertFrom-Json
 $manifest | Add-Member -NotePropertyName main -NotePropertyValue 'studio2/main.mjs'
 $manifest | Add-Member -NotePropertyName productName -NotePropertyValue 'LazyCue Studio 2'
 $manifest.name = 'lazycue-studio-2'
-$manifest.version = '2.1.0'
+$manifest.version = '2.2.0'
 $manifest | ConvertTo-Json -Depth 8 | Set-Content "$dest/package.json" -Encoding utf8NoBOM
 $encoder = 'https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1'
 New-Item -Type Directory bundle/encoder | Out-Null
@@ -33,7 +33,7 @@ foreach ($proto in 'rtmp','rtmps','srt') {
     if (!($protocols -match "^\s+$proto$")) {throw "Missing protocol $proto"}
 }
 $choice = Get-Content studio2/audio-choice.js -Raw
-$panel = Get-Content studio2/panel.cjs -Raw
+$panel = (Get-Content studio2/scene-editor.cjs -Raw) + [Environment]::NewLine + (Get-Content studio2/panel.cjs -Raw)
 Set-Content "$dest/studio2/panel.cjs" -Value ($choice + [Environment]::NewLine + $panel) -Encoding utf8NoBOM
 # Driver availability is tested separately on the user's machine.
 $codecs = & bundle/encoder/ffmpeg.exe -hide_banner -encoders

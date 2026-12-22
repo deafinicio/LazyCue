@@ -458,7 +458,7 @@ if(meta.desktop){
   if(activeTab==='obs')activeTab='connect';
   delete tabs.obs;
   tabs.output[2]=en?'Graphics layout inside the 16:9 camera frame.':'Макет графіки всередині кадру камери 16:9.';
-  $('#about').textContent='LazyCue Studio 2 · 2.1.0';
+  $('#about').textContent='LazyCue Studio 2 · 2.2.0';
 }
 library.update(meta.library||[]);
 for(const field of ['overlayUrl','audienceUrl']){

@@ -1,8 +1,8 @@
-import {production} from './desk.js?v=0bca60efd77b';
-import {effects,mountAssets,initialPads,artLayer} from './formats.js?v=0bca60efd77b';
+import {production} from './desk.js?v=487161d03589';
+import {effects,mountAssets,initialPads,artLayer} from './formats.js?v=487161d03589';
 export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redraw,english,fit}){
  const t=(uk,en)=>english?en:uk;
- const labels={'obs.audio':'OBS · Audio',multi:'Multi Action',preset:t('Пресет','Preset'),rode:'RØDE',
+ const labels={'video.take':t('Відеосцена','Video scene'),'obs.audio':'OBS · Audio',multi:'Multi Action',preset:t('Пресет','Preset'),rode:'RØDE',
  'clip.take':t('Ролик','Clip'),
  'atem':'ATEM','image.hide':t('Зняти зображення','Hide image'),'timer.reset':t('Скинути таймер','Reset timer'),
  'poll.select':t('Обрати голосування','Select poll'),'poll.open':t('Відкрити голосування','Open voting'),'poll.close':t('Закрити голосування','Close voting'),'poll.reveal':t('Результати','Results'),
@@ -101,6 +101,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
   ...s.live.images.map((x,i)=>({type:'image.hide',label:t('Зняти фото ','Hide image ')+(i+1),data:{id:x.id}})),
   {type:'timer.pause',data:{}},{type:'timer.start',data:{}},{type:'poll.visible',label:t('Зняти голосування','Hide poll'),data:{visible:false}},
   ...read().meta.library.filter(r=>r.duration).map(r=>({type:'clip.take',label:r.name.slice(0,48),data:{source:r.asset,duration:r.duration}})),
+  ...(s.videoCatalog||[]).map(x=>({type:'video.take',label:x.name,data:{id:x.id}})),
   ...s.scenes.map(x=>({type:'scene.take',label:x.name,data:{id:x.id}})),
   ...s.queue.map(x=>({type:'question.take',label:x.text.slice(0,50),data:{id:x.id}})),
   ...s.tickers.map(x=>({type:'ticker.take',label:x.name,data:{id:x.id}})),

@@ -1,0 +1,77 @@
+import {chromium} from 'playwright';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+try{
+  const page=await browser.newPage();
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.addScriptTag({content:"const require=()=>({ipcRenderer:{on(){}}});"+fs.readFileSync('studio2/program.cjs','utf8')});
+  const result=await page.evaluate(async()=>{
+    const sources=[],calls=[],handlers={},responses=new Map();
+    const hardware=async({video})=>{
+      const id=video.deviceId.exact;
+      calls.push(id);
+      if(id==='missing')throw Error('unplugged');
+      const canvas=document.createElement('canvas');
+      canvas.width=160;canvas.height=90;
+      const ctx=canvas.getContext('2d');
+      const stream=canvas.captureStream(20);
+      sources.push({canvas,stream});
+      ctx.fillStyle=id;
+      ctx.fillRect(0,0,160,90);
+      return stream;
+    };
+    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:hardware}});
+    let preview;
+    compositor({on:(k,handler)=>handlers[k]=handler,send:(k,payload)=>{
+      if(k==='scene-result')responses.get(payload.token)(payload.ok);
+      if(k==='clean')preview=payload;
+    }});
+    const surface=document.body.firstChild;
+    const pixel=(x=960)=>[...surface.getContext('2d').getImageData(x,540,1,1).data].slice(0,3);
+    const layer={x:0,y:0,w:1920,h:1080,kind:'video',id:'red',left:0,right:0,top:0,bottom:0,
+      opacity:100,brightness:100,contrast:100,saturation:100,blur:0,angle:0,fit:'stretch'};
+    let token=0;
+    function send(slot,layers,transition='cut'){
+      const scene=layers?{name:'Test',layers,transition,duration:150}:null;
+      return new Promise(resolve=>{
+        responses.set(++token,resolve);
+        handlers.composition(null,{slot,scene,token});
+      });
+    }
+    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const first=await send('live',[layer]);
+    const blue={...layer,id:'blue',x:960,w:960};
+    await send('draft',[layer,blue]);
+    await wait(350);
+    const before=pixel(1500);
+    const bitmap=await createImageBitmap(new Blob([preview],{type:'image/jpeg'}));
+    const ctx=document.createElement('canvas').getContext('2d');
+    ctx.drawImage(bitmap,500,180,1,1,0,0,1,1);
+    const proof=ctx.getImageData(0,0,1,1).data[2];
+    await send('live',[layer,blue],'wipe');
+    await wait(350);
+    const after=[pixel(100),pixel(1500)];
+    const failure=await send('live',[{...layer,id:'missing'}]);
+    const preserved=pixel(1500);
+    await send('draft',null);
+    await send('live',[{...layer,brightness:0}],'fade');
+    await wait(350);
+    const filtered=pixel();
+    await send('live',[{...layer,kind:'black'}]);
+    return {first,before,proof,after,failure,preserved,calls,filtered,released:sources.every(s=>!s.stream.active)};
+  });
+  assert.deepEqual(errors,[]);
+  assert.equal(result.first,true);
+  assert.deepEqual(result.before,[255,0,0]);
+  assert.ok(result.proof>240);
+  assert.deepEqual(result.after,[[255,0,0],[0,0,255]]);
+  assert.equal(result.failure,false);
+  assert.deepEqual(result.preserved,[0,0,255]);
+  assert.deepEqual(result.filtered,[0,0,0]);
+  assert.deepEqual(result.calls,['red','blue','missing']);
+  assert.ok(result.released);
+  console.log('Independent preview, two cameras, wipe, fade, filters, failed Take and device release passed');
+}finally{await browser.close()}

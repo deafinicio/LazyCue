@@ -1,3 +1,4 @@
+import {validateScene} from './scenes.mjs';
 import {parseCube} from './cube.mjs';
 import {copyProjects} from './migrate.mjs';
 import {Recording} from './record.mjs';
@@ -108,6 +109,39 @@ async function main(){
   telemetry.unref();
   program.webContents.on('paint',(_,dirty,image)=>output.paint(image));
   const send=(...args)=>{if(!program.isDestroyed())program.webContents.send(...args)};
+  const allowedDisplays=new Set(),requests=new Map();
+  let serial=0;
+  ipcMain.handle('choose-display',(event,id)=>{
+    if(!trusted(event,program)||!allowedDisplays.has(id))throw Error('Display not approved');
+    pendingScreen=id;
+  });
+  ipcMain.on('scene-result',(event,{token,ok})=>{
+    if(trusted(event,program))requests.get(token)?.(ok);
+  });
+  function compose(slot,scene,signal){
+    if(signal?.aborted||closing)return Promise.reject(Error('Cancelled'));
+    if(scene?.layers.some(l=>!l.hidden&&l.kind==='display'&&!allowedDisplays.has(l.id)))
+      return Promise.reject(Error('Відкрий сцену на ПК / Open scene locally'));
+    const token=++serial;
+    return new Promise((resolve,reject)=>{
+      function abort(){
+        send('cancel-composition',token);
+        finish(false);
+      }
+      function finish(ok){
+        clearTimeout(timer);
+        requests.delete(token);
+        signal?.removeEventListener('abort',abort);
+        if(ok)resolve();
+        else reject(Error('Перевір джерела / Check sources'));
+      }
+      const timer=setTimeout(abort,15000);
+      signal?.addEventListener('abort',abort,{once:true});
+      requests.set(token,finish);
+      send('composition',{slot,scene,token});
+    });
+  }
+  frames.takeScene=(scene,signal)=>compose('live',validateScene(scene),signal);
   recorder=new Recording(smoke?data:app.getPath('videos'),send,result=>{
     output.recording=false;output.record=null;
     notify('record',result);
@@ -141,9 +175,19 @@ async function main(){
   ipcMain.handle('studio',async(event,cmd,arg)=>{
     if(!trusted(event,panel))throw Error('Window');
     switch(cmd){
+      case 'scenes': return studio.sceneList();
+      case 'save-scene': return studio.editScene(arg.project,arg.id,validateScene(arg.scene));
+      case 'delete-scene': return studio.editScene(arg.project,arg.id,null);
+      case 'rehearse-video':
+      case 'take-video': {
+        const scene=arg?validateScene(arg):null;
+        if(!scene&&cmd!=='rehearse-video')throw Error('Scene');
+        for(const l of scene?.layers||[])if(l.kind==='display'&&!l.hidden)allowedDisplays.add(l.id);
+        return compose(cmd==='take-video'?'live':'draft',scene);
+      }
       case 'screens': return (await screens()).map(({id,name})=>({id,name}));
       case 'input':
-        pendingScreen=arg.kind==='display'?arg.id:null;
+        if(arg.kind==='display')allowedDisplays.add(arg.id);
         program.webContents.send('input',arg);
         return;
       case 'mix': send('mix',arg);return;
@@ -204,6 +248,11 @@ async function smokeTest(){
   }
   if(studio.server.listening||!frames.preview||!await run('!document.querySelector("#app").hidden'))throw Error('Offline boot');
   report('offline');
+  await run('document.querySelector("#nav [data-tab=scenes]").click()');
+  for(let i=0;i<30&&!await run('!!document.querySelector("#vs select option")');i++)await sleep(100);
+  if(!await run('!!document.querySelector("#vs select option")'))throw Error('Scene editor missing');
+  await run('document.querySelector("#nav [data-tab=quick]").click()');
+  report('Scene editor loaded');
   await run('document.querySelector("#lc-camera").click()');
   for(let i=0;i<40&&!output.active;i++)await sleep(100);
   if(!output.active)throw Error('Camera start');

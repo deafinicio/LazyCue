@@ -1,4 +1,4 @@
-import {cuePlan} from './formats.js?v=0bca60efd77b';
+import {cuePlan} from './formats.js?v=487161d03589';
 // Shared project bindings, independent viewport preferences.
 export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHost,pads,remote,expand}){
  const seconds=ms=>ms==null?'—':+(ms/1000).toFixed(2)+t(' с',' s');
@@ -268,7 +268,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
  function danger(pad) {
    if (pad.type==='multi') return pad.data.steps.some(step=>danger(step));
    const action=resolve(pad);
-   return ['scene.take','live.clear'].includes(action.type) ||
+   return ['scene.take','video.take','live.clear'].includes(action.type) ||
      ['ftb','program','record','macro','pip','restore','recording','streaming','tbar'].includes(action.data.action);
  }
  function drag(editing){

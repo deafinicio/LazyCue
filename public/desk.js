@@ -268,7 +268,7 @@ export function production({$,t,esc,act,request,safe,toast,read,choices,btn,isHo
  function danger(pad) {
    if (pad.type==='multi') return pad.data.steps.some(step=>danger(step));
    const action=resolve(pad);
-   return ['scene.take','live.clear'].includes(action.type) ||
+   return ['scene.take','video.take','live.clear'].includes(action.type) ||
      ['ftb','program','record','macro','pip','restore','recording','streaming','tbar'].includes(action.data.action);
  }
  function drag(editing){

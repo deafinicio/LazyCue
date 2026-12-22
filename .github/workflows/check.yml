@@ -19,6 +19,8 @@ jobs:
       - run: npx playwright install chromium
       - run: node test/studio-smoke.mjs
       - run: node test/gpu-smoke.mjs
+      - run: node test/compositor-smoke.mjs
+      - run: node test/video-editor-smoke.mjs
       - run: node test/control-smoke.mjs
       - run: node test/desk-smoke.mjs
       - run: npm run test:unity

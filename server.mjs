@@ -154,8 +154,14 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
       else devices[key].connect(prefs[key]);
     }
   }
+  function videoTarget(id){
+    const scene=state.videoScenes?.find(s=>s.id===id);
+    if(!scene||!desktopFrames?.takeScene)throw new InputError('Відеосцена недоступна / Video scene unavailable');
+    return scene;
+  }
   function checkCue(action) {
     const {type, data} = action;
+    if(type==='video.take')videoTarget(data.id);
     if (type === 'obs.audio' && !obs.connected) throw new InputError('OBS offline');
     if (type === 'atem' && atem.read().status !== 'ready') throw new InputError('ATEM offline');
     if (type === 'rode') {
@@ -171,6 +177,11 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
   }
   const sequence=new Sequence(()=>state,execute,checkCue);
   async function execute(action,signal){
+    if(action?.type==='video.take'){
+      const scene=videoTarget(action.data.id);
+      try{return await desktopFrames.takeScene(scene,signal)}
+      catch{throw new InputError('Перевір джерела у «Сценах» / Check inputs in Scenes')}
+    }
     if(action?.type==='obs.audio')return playAudio(obs,action.data,signal);
     if(action?.type==='atem')return atem.run(action.data,signal);
     if(action?.type==='rode')return mixer.run(action.data,signal);
@@ -185,7 +196,7 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
     if(pad?.type==='multi')return sequence.start(pad,action.data.index);
     const target = pad?.type === 'preset' ? state.presets?.find(p => p.id === pad.data.id) : pad;
     const cancel = ['live.clear','project.load','project.new','project.copy'].includes(target?.type || action?.type);
-    if(pad&&['obs.audio','atem','rode'].includes(pad.type))return execute(pad);
+    if(pad&&['video.take','obs.audio','atem','rode'].includes(pad.type))return execute(pad);
     dispatch(action);
     if (cancel) sequence.cancel();
   }
@@ -228,7 +239,7 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
     return { id: poll.id, question: poll.question, status: poll.status, reveal: poll.reveal, options: poll.options.map(o => ({ id: o.id, label: o.label, ...(poll.reveal ? { votes: o.votes } : {}) })), total: poll.options.reduce((n, o) => n + o.votes, 0) };
   }
   function payload(kind) {
-    return { now: Date.now(), state: kind === 'overlay' ? liveState(state) : {...state,archive:undefined} };
+    return { now: Date.now(), state: kind === 'overlay' ? liveState(state) : {...state,archive:undefined,videoScenes:undefined,videoCatalog:desktopFrames?(state.videoScenes||[]).map(({id,name})=>({id,name})):undefined} };
   }
   function broadcast() {
     const messages=new Map();
@@ -577,6 +588,31 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
   }
   let desktopId;
   return {
+    // Only the local desktop IPC handler has this capability. LAN operators
+    // receive names and opaque IDs and can fire a configured pad.
+    sceneList(){
+      return {project:state.projectId||'main',scenes:structuredClone(state.videoScenes||[])};
+    },
+    editScene(project,id,scene){
+      if(!desktopFrames||project!==(state.projectId||'main'))throw Error('Project changed');
+      const scenes=[...(state.videoScenes||[])];
+      const index=scenes.findIndex(row=>row.id===id);
+      if(id&&index<0)throw Error('Scene missing');
+      if(scene){
+        if(scenes.some(row=>row.name===scene.name&&row.id!==id))throw Error('Назва зайнята / Name in use');
+        const row={...structuredClone(scene),id:id||randomUUID()};
+        if(id)scenes[index]=row;
+        else scenes.push(row);
+      }else{
+        if(index<0)throw Error('Scene missing');
+        scenes.splice(index,1);
+      }
+      const previous=state;
+      state={...state,videoScenes:scenes,revision:state.revision+1,deckVersion:randomUUID()};
+      try{persist()}catch(error){state=previous;throw error}
+      broadcast();
+      return this.sceneList();
+    },
     desktopSession() {
       if(!desktopId) {
         desktopId = token();

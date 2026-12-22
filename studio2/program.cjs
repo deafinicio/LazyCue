@@ -1,124 +1,202 @@
 // This isolated, offscreen renderer owns capture. The UI never opens a
 // second handle to the ATEM or includes its own controls in Program.
 const {ipcRenderer:ipc}=require('electron');
-window.addEventListener('DOMContentLoaded',()=>{
-  const surface=document.createElement('canvas');
-  surface.width=1920;
-  surface.height=1080;
+// One capture per device, shared by the independent rehearsal and on-air
+// compositions. Only the on-air canvas is attached to the Program DOM.
+function compositor(ipc){
+  function canvas(w=1920,h=1080){
+    const c=document.createElement('canvas');
+    c.width=w;c.height=h;
+    return c;
+  }
+  const surface=canvas(),proof=canvas(640,360),thumb=canvas(640,360),bars=canvas();
   surface.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
   document.body.prepend(surface);
   const ctx=surface.getContext('2d',{alpha:false});
-  const thumb=document.createElement('canvas');
-  thumb.width=640;
-  thumb.height=360;
   const small=thumb.getContext('2d',{alpha:false});
-  let video,inset,transition,epoch=0,kind='bars',busy=false;
-  const bars=['#eee','#dfdb16','#15dce1','#1cd454','#e227e3','#e73538','#3135ce','#121318'];
-  const close=v=>v?.srcObject?.getTracks().forEach(t=>t.stop());
-  let grade;
+  const sample=proof.getContext('2d',{alpha:false});
+  const test=bars.getContext('2d',{alpha:false});
+  ['#eee','#dfdb16','#15dce1','#1cd454','#e227e3','#e73538','#3135ce','#121318'].forEach((color,i)=>{
+    test.fillStyle=color;test.fillRect(i*240,0,240,840);
+  });
+  test.fillStyle='white';test.font='bold 60px Segoe UI';
+  test.fillText('LazyCue   /   TEST     1920 × 1080',90,978);
+  const pool=new Map();
+  const key=l=>l.kind+':'+l.id;
+  const visible=s=>s?.layers.filter(l=>!l.hidden)||[];
+  const stop=v=>v.srcObject?.getTracks().forEach(t=>t.stop());
+  let grade,transition,draft,busy=false,working=false,dirty=true;
+  function single(source){
+    const base={x:0,y:0,w:1920,h:1080,angle:0,left:0,right:0,top:0,bottom:0,
+      brightness:100,contrast:100,saturation:100,opacity:100,blur:0};
+    const layers=[{...base,...source}];
+    if(source.pip)layers.push({...base,...source.pip,corner:true});
+    return {layers,transition:source.fade?'fade':'cut',duration:source.fade};
+  }
+  let live=single({kind:'bars',id:''});
+  function release(){
+    const keep=new Set([...visible(live),...visible(draft)].map(key));
+    for(const [id,v] of pool)if(!keep.has(id)){stop(v);pool.delete(id)}
+  }
+  function render(c,scene,scale){
+    c.setTransform(scale,0,0,scale,0,0);
+    c.fillStyle='black';c.fillRect(0,0,1920,1080);
+    for(const [i,l] of scene.layers.entries()){
+      if(l.hidden)continue;
+      const v=pool.get(key(l));
+      if(!v&&!['bars','black'].includes(l.kind))continue;
+      if(v&&v.readyState<2)continue;
+      const image=v?(grade&&i===0?grade.apply(v):v):bars;
+      const width=image.videoWidth||image.width,height=image.videoHeight||image.height;
+      const sw=width*(100-l.left-l.right)/100,sh=height*(100-l.top-l.bottom)/100;
+      let {x,y,w,h}=l;
+      if(l.corner){
+        h=Math.min(480,480*sh/sw);w=h*sw/sh;x=1860-w;y=1020-h;
+      }
+      const ratio=Math.min(w/sw,h/sh);
+      const dw=l.fit==='stretch'?w:sw*ratio,dh=l.fit==='stretch'?h:sh*ratio;
+      c.save();
+      c.translate(x+w/2,y+h/2);c.rotate(l.angle*Math.PI/180);
+      c.globalAlpha=l.opacity/100;
+      if(l.brightness!==100||l.contrast!==100||l.saturation!==100||l.blur)
+        c.filter='brightness('+l.brightness+'%) contrast('+l.contrast+'%) saturate('+l.saturation+'%) blur('+l.blur*scale+'px)';
+      if(l.kind==='black')c.fillRect(-w/2,-h/2,w,h);
+      else c.drawImage(image,width*l.left/100,height*l.top/100,sw,sh,-dw/2,-dh/2,dw,dh);
+      c.restore();
+    }
+  }
+  function draw(){
+    render(ctx,live,1);
+    if(transition){
+      const progress=(performance.now()-transition.time)/transition.duration;
+      if(progress<1){
+        ctx.save();
+        if(transition.kind==='wipe'){
+          ctx.beginPath();ctx.rect(progress*1920,0,1920,1080);ctx.clip();
+        }else ctx.globalAlpha=1-progress;
+        ctx.drawImage(transition.from,0,0);ctx.restore();
+      }else transition=null;
+    }
+    dirty=true;
+  }
+  let revision=0;
+  function preview(){
+    if(busy||(!dirty&&!draft?.layers.some(l=>!l.hidden&&pool.has(key(l)))))return;
+    if(draft)render(sample,draft,1/3);
+    else small.drawImage(surface,0,0,640,360);
+    const current=revision;
+    busy=true;dirty=false;
+    (draft?proof:thumb).toBlob(async blob=>{
+      try{
+        if(blob){
+          const bytes=new Uint8Array(await blob.arrayBuffer());
+          if(current===revision)ipc.send('clean',bytes);
+        }
+      }finally{busy=false}
+    },'image/jpeg',0.84);
+  }
   ipc.on('lut',(_,lut)=>{
     try{
       const next=lut?grader(lut):null;
-      grade?.close();
-      grade=next;
+      grade?.close();grade=next;draw();
     }catch(e){ipc.send('source-info',{error:e.message})}
   });
-  function draw(){
-    ctx.fillStyle='black';
-    ctx.fillRect(0,0,1920,1080);
-    if(video && video.readyState>=2){
-      const ratio=Math.min(1920/video.videoWidth,1080/video.videoHeight);
-      const w=video.videoWidth*ratio,h=video.videoHeight*ratio;
-      ctx.drawImage(grade?grade.apply(video):video,(1920-w)/2,(1080-h)/2,w,h);
-    }else if(kind==='bars'){
-      bars.forEach((color,i)=>{
-        ctx.fillStyle=color;
-        ctx.fillRect(i*240,0,240,840);
-      });
-      ctx.fillStyle='white';
-      ctx.font='bold 60px Segoe UI';
-      ctx.fillText('LazyCue   /   TEST     1920 × 1080',90,978);
-    }
-    if(inset?.readyState>=2){
-      const w=480,h=Math.min(480,Math.round(w*inset.videoHeight/inset.videoWidth));
-      const width=h*inset.videoWidth/inset.videoHeight;
-      ctx.drawImage(inset,1860-width,1020-h,width,h);
-    }
-    if(transition){
-      const remaining=1-(performance.now()-transition.time)/transition.duration;
-      if(remaining>0){
-        ctx.globalAlpha=remaining;
-        ctx.drawImage(transition.from,0,0);
-        ctx.globalAlpha=1;
-      }else transition=null;
-    }
-  }
-  function preview(){
-    if(busy)return;
-    busy=true;
-    small.drawImage(surface,0,0,640,360);
-    thumb.toBlob(async blob=>{
-      try{if(blob)ipc.send('clean',new Uint8Array(await blob.arrayBuffer()))}
-      finally{busy=false}
-    },'image/jpeg',0.8);
-  }
-  draw();
-  preview();
-  setInterval(()=>{if(video||inset||transition)draw()},1000/30);
-  setInterval(()=>{if(video||inset||transition)preview()},100);
-  async function acquire(source){
-    if(!source||['black','bars'].includes(source.kind))return;
-    for(const v of [video,inset])if(v&&v.key===source.kind+source.id&&v.srcObject.active)return v;
-    const next=document.createElement('video');
-    next.key=source.kind+source.id;
-    next.muted=true;
-    next.playsInline=true;
+  draw();preview();
+  setInterval(()=>{if(transition||live.layers.some(l=>!l.hidden&&pool.has(key(l))))draw()},1000/30);
+  setInterval(preview,100);
+  async function acquire(l){
+    if(['black','bars'].includes(l.kind)||pool.has(key(l)))return;
+    const v=document.createElement('video');
+    v.muted=true;v.playsInline=true;
     const size={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}};
     try{
-      next.srcObject=source.kind==='display'
-        ?await navigator.mediaDevices.getDisplayMedia({video:size,audio:false})
-        :await navigator.mediaDevices.getUserMedia({video:{...size,...(source.id?{deviceId:{exact:source.id}}:{})},audio:false});
-      await next.play();
-      next.srcObject.getVideoTracks()[0].onended=()=>{
-        if(next===video){video=null;kind='black'}
-        else if(next===inset)inset=null;
-        else return;
-        transition=null;
-        draw();
-        preview();
-        ipc.send('source-info',{error:'Signal lost'});
+      if(l.kind==='display')await ipc.invoke('choose-display',l.id);
+      const request=l.kind==='display'?navigator.mediaDevices.getDisplayMedia({video:size,audio:false}):
+        navigator.mediaDevices.getUserMedia({video:{...size,...(l.id?{deviceId:{exact:l.id}}:{})},audio:false});
+      // A stalled driver must not block all later cuts. Release late grants.
+      let expired=false,timer;
+      const timeout=new Promise((_,reject)=>{
+        timer=setTimeout(()=>{expired=true;reject(Error('Capture timeout'))},10000);
+      });
+      try{
+        v.srcObject=await Promise.race([request,timeout]);
+        await Promise.race([v.play(),timeout]);
+      }finally{
+        clearTimeout(timer);
+        if(expired&&!v.srcObject)request.then(stream=>stream.getTracks().forEach(t=>t.stop()),()=>{});
+      }
+      const track=v.srcObject.getVideoTracks()[0];
+      if(track.readyState==='ended')throw Error('Signal lost');
+      track.onended=()=>{
+        if(pool.get(key(l))!==v)return;
+        pool.delete(key(l));stop(v);draw();
+        ipc.send('source-info',{error:'Signal lost · '+(l.label||track.label)});
       };
-      return next;
-    }catch(e){close(next);throw e}
+      pool.set(key(l),v);
+    }catch(e){stop(v);throw e}
   }
-  ipc.on('input',async(_,source)=>{
-    const attempt=++epoch;
-    let next,corner;
-    try{
-      next=await acquire(source);
-      corner=await acquire(source.pip);
-      if(attempt!==epoch)return;
-      if(source.fade){
-        const from=surface.cloneNode();
-        from.getContext('2d').drawImage(surface,0,0);
-        transition={from,time:performance.now(),duration:source.fade};
-      }else transition=null;
-      for(const v of [video,inset])if(v!==next&&v!==corner)close(v);
-      video=next;
-      inset=corner;
-      kind=source.kind;
-      draw();
-      preview();
-      if(transition)setTimeout(preview,transition.duration+90);
-      ipc.send('source-info',{label:next?.srcObject.getVideoTracks()[0].label||kind});
-    }catch(error){
-      if(attempt===epoch)ipc.send('source-info',{error:error.name});
-    }finally{
-      for(const v of [next,corner])if(v!==video&&v!==inset)close(v);
+  // Serialize display requests. Coalesce pointer moves and newer cuts separately.
+  const pending={};
+  let running;
+  async function pump(){
+    if(working)return;
+    working=true;
+    while(pending.live||pending.draft){
+      const job=running=pending.live||pending.draft;
+      const {slot,scene,token}=job;
+      delete pending[slot];
+      try{
+        for(const l of visible(scene)){
+          if(job.cancelled)break;
+          if(!['bars','black'].includes(l.kind)&&!pool.has(key(l)))await acquire(l);
+        }
+        if(job.cancelled)continue;
+        if(visible(scene).some(l=>!['bars','black'].includes(l.kind)&&!pool.has(key(l))))throw Error('Signal lost');
+        if(slot==='draft')draft=scene;
+        else{
+          if(scene.transition!=='cut'){
+            const from=canvas();
+            from.getContext('2d').drawImage(surface,0,0);
+            transition={from,time:performance.now(),duration:scene.duration,kind:scene.transition};
+          }else transition=null;
+          const prior=live;
+          live=scene;
+          try{draw()}catch(error){live=prior;transition=null;draw();throw error}
+          const first=scene.layers[0];
+          ipc.send('source-info',{label:scene.name||pool.get(key(first))?.srcObject.getVideoTracks()[0].label||first.kind});
+        }
+        revision++;dirty=true;
+        if(token)ipc.send('scene-result',{token,ok:true});
+      }catch(e){
+        if(!job.cancelled){
+          if(token)ipc.send('scene-result',{token,ok:false});
+          ipc.send('source-info',{error:e.name+' · '+e.message});
+        }
+      }finally{running=null;release()}
+    }
+    working=false;
+  }
+  function cancel(job){
+    if(!job||job.cancelled)return;
+    job.cancelled=true;
+    if(job.token)ipc.send('scene-result',{token:job.token,ok:false});
+  }
+  function queue(slot,scene,token){
+    cancel(pending[slot]);
+    if(running?.slot===slot)cancel(running);
+    pending[slot]={slot,scene,token};
+    void pump();
+  }
+  ipc.on('input',(_,source)=>queue('live',single(source)));
+  ipc.on('composition',(_,job)=>queue(job.slot,job.scene,job.token));
+  ipc.on('cancel-composition',(_,token)=>{
+    if(running?.token===token)cancel(running);
+    for(const slot of ['draft','live'])if(pending[slot]?.token===token){
+      cancel(pending[slot]);delete pending[slot];
     }
   });
-});
-
+}
+window.addEventListener('DOMContentLoaded',()=>compositor(ipc));
 // Electron sends top-down BGRA. A full-screen triangle swizzles the channels
 // without scanning two million pixels in JS. Reuse storage on static scenes.
 function recordingSurface(gpu){
