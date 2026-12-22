@@ -12,6 +12,24 @@ Push-Location camera-src/Source
 try {
     # Dedicated device class, property page and named objects, independent of Unity.
     $filter = Get-Content -Raw UnityCaptureFilter.cpp
+    Copy-Item ../../studio2/resize-area.inl .
+    $start = $filter.IndexOf('void BGRResizeLinear()')
+    $stop = $filter.IndexOf('void BGRMirrorHorizontal()')
+    if ($start -lt 0 -or $stop -le $start) {throw 'Camera resize functions changed'}
+    $filter = $filter.Substring(0,$start) + @'
+void BGRResizeLinear() { Plan->rows<3>(BufIn,BufOut,RowStart,RowEnd); }
+        void BGRAResizeLinear() { Plan->rows<4>(BufIn,BufOut,RowStart,RowEnd); }
+'@ + [Environment]::NewLine + $filter.Substring($stop)
+    $filter = $filter.Replace('#include <math.h>', '#include "resize-area.inl"')
+    $filter = $filter.Replace('struct ProcessJob', "AreaPlan areaPlan;`n`tstruct ProcessJob")
+    $filter = $filter.Replace('size_t Width, RowStart', 'const AreaPlan* Plan = nullptr; size_t Width, RowStart')
+    $filter = $filter.Replace('//Multi-threaded image scaling', 'Job.Plan = &State->Owner->areaPlan; State->Owner->areaPlan.prepare(InWidth, InHeight, State->BufWidth, State->BufHeight);')
+    if (!$filter.Contains('areaPlan.prepare') -or !$filter.Contains('AreaPlan areaPlan;')) {throw 'Camera scaling hooks missing'}
+    Copy-Item resize-area.inl $dest
+    cl /nologo /O2 /EHsc /MT ../../test/resize.cpp /Fe:resize-test.exe
+    if ($LASTEXITCODE) {throw 'Scaler test build failed'}
+    ./resize-test.exe
+    if ($LASTEXITCODE) {throw 'Scaler test failed'}
     $filter = $filter.Replace('0x5c2cd55c, 0x92ad, 0x4999','0x96948bd4, 0x640c, 0x4a80').Replace('Unity Video Capture','LazyCue Virtual Camera')
     Set-Content UnityCaptureFilter.cpp $filter -Encoding utf8
     $shared = (Get-Content -Raw shared.inl).Replace('UnityCapture_', 'LazyCueStudio2_')

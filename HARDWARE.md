@@ -36,3 +36,10 @@ For Companion HTTP actions use POST, the same header and the JSON body above. Fo
 **Доступ.** QR-код відкриває операторський пульт у LAN. Використовуйте код оператора у спільній мережі. Перевіряйте команди запису та стримінгу на окремому тестовому призначенні. Перед записом ATEM перевірте фізичний носій. Якщо порт USB-C зайнятий відеосигналом на ПК, підключення диска потребує зміни схеми.
 
 **Access.** The remote QR grants no credentials. Anyone signed in as operator can run shared pads. Test record and stream actions only with storage and a private destination you have verified. The branch does not reroute HDMI or require another capture card. See [Unity](UNITY.md) for the rehearsal sequence.
+
+## Studio 2.2.4 · Діагностика / Diagnostics
+
+- ATEM Mini Pro ISO. Перевірте поточну IPv4 у Setup. Поза ефіром перевірте з’єднання ATEM Software Control через Ethernet, від’єднавши USB від ATEM. Для керування LazyCue використовується UDP 9910. Сервер оператора TCP 3000 можна залишити вимкненим.
+- RØDECaster Pro II. З’єднайте USB 1 з ПК кабелем даних. Поява аудіовходу не підтверджує наявність керування HID. Закрийте інші програми керування, повторіть підключення. MIDI є окремим режимом без зворотного зв’язку. Після з’єднання керування залишається заблокованим до явного розблокування.
+- Якщо помилка повторюється, збережіть текст зі вкладки «Підключення» та відповідні рядки з %LOCALAPPDATA%\LazyCueStudio2\Data\diagnostics.log.
+- Check the ATEM IPv4 address and test Ethernet separately from USB. ATEM uses UDP 9910 independently of the operator server. Use USB 1 for RØDE control, close other control apps and check the exact error. Audio detection alone does not verify HID. MIDI has no return state.

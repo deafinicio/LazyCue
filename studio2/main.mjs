@@ -281,6 +281,8 @@ async function smokeTest(){
   }
   if(studio.server.listening||!frames.preview||!await run('!document.querySelector("#app").hidden'))throw Error('Offline boot');
   report('offline');
+  await (await import('./device-check.mjs')).checkDevices();
+  report('ATEM UDP loopback, HID enumeration and MIDI module passed');
   // Load the actual processor via the offline HTTP transport on Windows.
   report(await program.webContents.executeJavaScript(`(async()=>{
     const audio=new OfflineAudioContext(2,4800,48000);

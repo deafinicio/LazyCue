@@ -1,4 +1,17 @@
-# LazyCue Studio 2.2.3 · Windows x64
+# LazyCue Studio 2.2.4 · Windows x64
+
+## 2.2.4 · Камера та обладнання
+
+- Фільтр DirectShow усереднює пікселі за площею, коли клієнт запитує менший кадр RGB24 або RGB32. Виправлено правий край. Масштаб 1:1 не змінено.
+- ⚠ біля IN означає менший розмір або нижчу заявлену частоту джерела відносно профілю. Для PiP це може бути нормально. Автоматичного перемикання джерела немає.
+- У «Підключеннях» додано окремі повідомлення для запуску процесу, UDP, USB HID, синхронізації та MIDI. Для ATEM одинична помилка розбору стану не завершує сеанс. Для RØDE уточнено вибір інтерфейсу USB 1.
+- Збірка перевіряє імітацію ATEM на локальному UDP-порту та завантаження модулів RØDE без фізичних пультів.
+
+## 2.2.4 · Camera and hardware
+
+- DirectShow area downscaling for RGB24/32, corrected right boundary, unchanged 1:1 path. ⚠ marks input dimensions or reported rate below the output profile, including small PiP sources.
+- Separate worker, UDP, USB HID, sync and MIDI errors. ATEM state parsing warnings no longer terminate the session. More precise selection of the USB 1 control collection.
+- Windows tests use an ATEM loopback fixture, HID enumeration and MIDI module loading. Physical devices require on-site verification.
 
 ## 2.2.3 · Профілі та колір
 
@@ -93,13 +106,13 @@ LAN addresses, QR, PIN and operator code appear only in Connections while LAN is
 
 
 
-[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.3)
+[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.4)
 
 <a id="uk"></a>
 
 ## Перший запуск
 
-Завантаж LazyCue-Studio-2.2.3-x64.exe зі сторінки релізу v2.2.3. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
+Завантаж LazyCue-Studio-2.2.4-x64.exe зі сторінки релізу v2.2.4. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
 
 Застосунок працює поруч із 1.x і зберігає дані в %LOCALAPPDATA%\LazyCueStudio2\Data. За першого запуску, якщо знайдено збережений проєкт у %LOCALAPPDATA%\OverlayStudio\Data, можна скопіювати його разом з архівом проєктів, медіа й даними голосувань. Перед цим збережи чернетки й закрий стару програму. Копіювання потребує додаткового місця. Коди доступу, автоматичні підключення, стан браузера та його локальні чернетки залишаються в 1.x. Якщо обрано чистий старт, повторний запуск не замінить дані.
 

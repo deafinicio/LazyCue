@@ -69,3 +69,28 @@ test('A structurally invalid state recovers from backup while newer versions sta
   assert.throws(()=>createOverlayServer({dataDir:dir}),/Unsupported/);
   assert.equal(fs.readFileSync(file,'utf8'),'{"version":2}');
 });
+
+test('Driver reports a specific HID failure without leaking raw errors',()=>{
+  const child=Object.assign(new EventEmitter(),{send(){},kill(){}});
+  const device=new DeviceLink('rode',()=>{},()=>child);
+  device.connect({mode:'hid',mix:4});
+  child.emit('message',{state:{status:'error',reason:'hidMissing',error:'secret'}});
+  assert.match(device.read().error,/USB 1/);
+  assert.doesNotMatch(device.read().error,/secret/);
+  assert.equal(device.read().locked,true);
+  device.close();
+});
+
+test('HID control collection is unique and two desks stay ambiguous',async()=>{
+  const {listControlDevices}=await import('../lib/rodecaster/hid-transport.js');
+  const desk={path:'A',interface:9,usagePage:0xff00,vendorId:0x19f7};
+  const devices=[desk,desk,{...desk,path:'aux',usagePage:1}];
+  const list=()=>listControlDevices({devices:()=>devices}).map(d=>d.path);
+  assert.deepEqual(list(),['A']);
+  devices.push({...desk,path:'B'});
+  assert.deepEqual(list(),['A','B']);
+});
+
+test('ATEM UDP handshake and RØDE modules in separate processes',async()=>{
+  await (await import('../studio2/device-check.mjs')).checkDevices();
+});

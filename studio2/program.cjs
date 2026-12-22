@@ -165,7 +165,8 @@ function compositor(ipc){
       const v=pool.get(key(l));
       if(!v)continue;
       const fps=v.srcObject.getVideoTracks()[0].getSettings().frameRate;
-      sources.add(v.videoWidth+'×'+v.videoHeight+(fps?' @ '+Math.round(fps*100)/100:''));
+      const below=v.videoWidth<format.width||v.videoHeight<format.height||(fps>0&&fps<format.fps*0.99);
+      sources.add((below?'⚠ ':'')+v.videoWidth+'×'+v.videoHeight+(fps?' @ '+Math.round(fps*100)/100:''));
     }
     ipc.send('source-formats',[...sources].join(' · '));
   },1000);

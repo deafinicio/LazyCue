@@ -1,4 +1,17 @@
-# LazyCue Studio 2.2.3 · Windows x64
+# LazyCue Studio 2.2.4 · Windows x64
+
+## 2.2.4 · Камера та обладнання
+
+- Фільтр DirectShow усереднює пікселі за площею, коли клієнт запитує менший кадр RGB24 або RGB32. Виправлено правий край. Масштаб 1:1 не змінено.
+- ⚠ біля IN означає менший розмір або нижчу заявлену частоту джерела відносно профілю. Для PiP це може бути нормально. Автоматичного перемикання джерела немає.
+- У «Підключеннях» додано окремі повідомлення для запуску процесу, UDP, USB HID, синхронізації та MIDI. Для ATEM одинична помилка розбору стану не завершує сеанс. Для RØDE уточнено вибір інтерфейсу USB 1.
+- Збірка перевіряє імітацію ATEM на локальному UDP-порту та завантаження модулів RØDE без фізичних пультів.
+
+## 2.2.4 · Camera and hardware
+
+- DirectShow area downscaling for RGB24/32, corrected right boundary, unchanged 1:1 path. ⚠ marks input dimensions or reported rate below the output profile, including small PiP sources.
+- Separate worker, UDP, USB HID, sync and MIDI errors. ATEM state parsing warnings no longer terminate the session. More precise selection of the USB 1 control collection.
+- Windows tests use an ATEM loopback fixture, HID enumeration and MIDI module loading. Physical devices require on-site verification.
 
 ## 2.2.3 · Профілі та колір
 
@@ -37,4 +50,4 @@
 
 Close LazyCue and camera clients. Verify the unsigned installer against SHA256SUMS.txt and run as administrator.
 
-[Посібник / Guide](https://github.com/deafinicio/LazyCue/blob/v2.2.3/STUDIO2.md)
+[Посібник / Guide](https://github.com/deafinicio/LazyCue/blob/v2.2.4/STUDIO2.md)
