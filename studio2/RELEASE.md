@@ -1,4 +1,9 @@
-# LazyCue Studio 2.2.1 · Windows x64
+# LazyCue Studio 2.2.2 · Windows x64
+
+## 2.2.2 · DirectShow
+
+- Віртуальна камера обмежує відповіді до цільових 30 кадрів/с. За частих запитів на момент передачі береться найновіший кадр. Лічильник повторів у «Звук / PiP» показує повторне використання кадру з моменту запуску застосунку. Для статичної сцени це нормально.
+- Camera delivery now targets 30 fps even when clients request frames faster. The latest available frame wins. Audio / PiP counts frame reuse since launch, which is normal for static scenes.
 
 ## 2.2.1 · Якість відео й звуку
 
@@ -18,4 +23,4 @@
 
 Close LazyCue and camera clients. Verify the unsigned installer against SHA256SUMS.txt and run as administrator.
 
-[Посібник / Guide](https://github.com/deafinicio/LazyCue/blob/v2.2.1/STUDIO2.md)
+[Посібник / Guide](https://github.com/deafinicio/LazyCue/blob/v2.2.2/STUDIO2.md)

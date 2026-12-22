@@ -77,13 +77,33 @@ test('camera sends only requested frames and repeats static frames with one byte
   for(let i=0;i<30;i++){out.paint(image);out.tick()}
   assert.equal(copies,0);
   assert.deepEqual(writes,[]);
-  for(let i=0;i<2;i++){out.requested=true;out.flushCamera()}
+  for(let i=0;i<2;i++){out.requested=true;out.flushCamera(100+34*i)}
   assert.equal(copies,1);
   assert.deepEqual(writes,[1,bitmap.length,0]);
   pipe.writableNeedDrain=true;
   out.paint(image);out.requested=true;out.flushCamera();
   assert.equal(copies,1);
   pipe.writableNeedDrain=false;
-  out.flushCamera();
+  out.flushCamera(170);
   assert.equal(copies,2);
+});
+test('rapid camera requests coalesce and the latest paint wins after a stall',()=>{
+  const out=new VideoOutput('',()=>{},{});
+  clearInterval(out.timer);
+  const writes=[];
+  out.child={stdin:{write:data=>writes.push(data[0])}};
+  const image=value=>({getSize:()=>({width:1920,height:1080}),toBitmap:()=>Buffer.alloc(1920*1080*4,value)});
+  out.paint(image(4));
+  out.requested=true;out.flushCamera(100);
+  out.requested=true;out.flushCamera(101);
+  const timer=out.cameraTimer;
+  assert.ok(timer);
+  out.paint(image(5));out.paint(image(6));
+  assert.equal(out.cameraTimer,timer);
+  assert.deepEqual(writes,[1,4]);
+  clearTimeout(timer);
+  out.cameraTimer=null;
+  out.flushCamera(1000);
+  assert.deepEqual(writes,[1,4,1,6]);
+  assert.ok(out.nextCamera>1030);
 });

@@ -104,7 +104,7 @@ async function main(){
     const elapsed=current.total-previous.total;
     const cpu=elapsed>0?100*(1-(current.idle-previous.idle)/elapsed):0;
     previous=current;
-    notify('performance',{...output.stats(),formats,cpu:Math.round(cpu*10)/10,
+    notify('performance',{...output.stats(),formats,repeated:output.repeated,cpu:Math.round(cpu*10)/10,
       camera:output.active,reading:!!output.reading,recording:!!output.recording,renderer:output.renderer,
       codec:recorder?.streaming?recorder.codec:null});
   },1000);
@@ -279,10 +279,13 @@ async function smokeTest(){
   if(!output.active)throw Error('Camera start');
   await sleep(250);
   if(output.sent>1)throw Error('Unrequested video before camera open');
+  const loopStart=performance.now();
   report('sending');
   report(await run(fs.readFileSync(path.join(root,'loopback.js'),'utf8')));
   if(!output.active||output.sent<5||!frames.program)throw Error('No camera frames');
-  report('frames '+output.sent);
+  const elapsed=performance.now()-loopStart;
+  report('frames '+output.sent+' in '+Math.round(elapsed)+' ms, repeats '+output.repeated);
+  if(output.sent>Math.ceil(elapsed*30/1000)+2)throw Error('Camera exceeded 30 fps');
   for(let n=0;n<35&&output.reading;n++)await sleep(100);
   const idle=output.sent;
   await sleep(350);

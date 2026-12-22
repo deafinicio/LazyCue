@@ -26,7 +26,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 2.2.1';
+  $('about').textContent='LazyCue Studio 2 · 2.2.2';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<b>STUDIO 2</b><select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-more">•••</button><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -128,7 +128,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     const text=[t('CPU системи ','System CPU ')+s.cpu+'%'];
     const missed=t('пропущено','missed');
     if(s.formats)text.push('IN '+s.formats);
-    if(s.camera)text.push(s.reading?'CAM '+s.cameraFps+' FPS · '+missed+' '+s.dropped:t('CAM · очікує підключення','CAM · waiting for client'));
+    if(s.camera)text.push(s.reading?'CAM '+s.cameraFps+' FPS · '+missed+' '+s.dropped+' · '+t('повтори ','repeats ')+s.repeated:t('CAM · очікує підключення','CAM · waiting for client'));
     if(s.recording)text.push('REC '+s.recordFps+' FPS · '+missed+' '+s.skipped+' · '+s.renderer);
     if(s.codec)text.push('LIVE '+s.codec+(s.codec==='libx264'&&encoder.value!=='libx264'?t(' (резерв)',' (fallback)'):''));
     perf.textContent=text.join('   |   ');

@@ -7,6 +7,8 @@ export class VideoOutput{
     this.notify=notify;
     this.frames=frames;
     this.sent=0;
+    this.repeated=0;
+    this.nextCamera=0;
     this.delivered=0;
     this.dropped=0;
     this.skipped=0;
@@ -39,6 +41,8 @@ export class VideoOutput{
     if(!on){
       const child=this.child;
       this.child=null;
+      clearTimeout(this.cameraTimer);
+      this.cameraTimer=null;
       this.requested=false;
       this.reading=false;
       child?.stdin.end();
@@ -47,6 +51,7 @@ export class VideoOutput{
       const child=spawn(path.join(this.bin,'camera','Sender.exe'),[],{
         windowsHide:true,stdio:['pipe','pipe','ignore']});
       this.child=child;
+      this.nextCamera=0;
       this.cameraFresh=true;
       this.reading=this.requested=false;
       child.stdout.on('data',data=>{
@@ -63,6 +68,9 @@ export class VideoOutput{
       const failed=()=>{
         if(this.child!==child)return;
         this.child=null;
+        this.requested=this.reading=false;
+        clearTimeout(this.cameraTimer);
+        this.cameraTimer=null;
         child.kill();
         this.notify({camera:false,error:'Sender.exe'});
       };
@@ -73,8 +81,22 @@ export class VideoOutput{
     }
     return {camera:this.active};
   }
-  flushCamera(){
+  flushCamera(now=performance.now()){
     if(!this.requested||!this.child||!this.image||this.child.stdin.writableNeedDrain)return;
+    // Some DirectShow consumers request as quickly as Send completes.
+    // Pace only outstanding requests, using the newest paint at delivery.
+    if(this.cameraTimer)return;
+    const wait=this.nextCamera-now;
+    if(wait>0.5){
+      this.cameraTimer=setTimeout(()=>{
+        this.cameraTimer=null;
+        this.flushCamera();
+      },Math.ceil(wait));
+      return;
+    }
+    const period=1000/30;
+    // Keep timer rounding from accumulating. Never burst after a stall.
+    this.nextCamera=Math.max(this.nextCamera,now-3)+period;
     const pipe=this.child.stdin;
     this.requested=false;
     if(this.cameraFresh){
@@ -88,7 +110,10 @@ export class VideoOutput{
       pipe.write(Buffer.of(1));
       pipe.write(this.bitmap);
       this.cameraFresh=false;
-    }else pipe.write(Buffer.of(0));
+    }else{
+      pipe.write(Buffer.of(0));
+      this.repeated++;
+    }
     this.sent++;
   }
   stats(now=performance.now()){
@@ -101,7 +126,7 @@ export class VideoOutput{
   tick(now=performance.now()){
     const missed=Math.max(0,Math.round((now-this.lastTick)*30/1000)-1);
     this.lastTick=now;
-    if(this.requested)this.dropped+=missed+Number(!this.image||this.child?.stdin.writableNeedDrain);
+    if(this.requested&&!this.cameraTimer)this.dropped+=missed+Number(!this.image||this.child?.stdin.writableNeedDrain);
     if(this.recording)this.skipped+=missed+Number(!this.image||!this.record);
     if(!this.record||!this.image){this.refreshMonitor();return}
     this.bitmap??=this.image.toBitmap();
