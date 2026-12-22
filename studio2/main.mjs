@@ -474,7 +474,7 @@ async function smokeTest(){
   const beforeLoop=output.sent;
   report('sending');
   report(await run(fs.readFileSync(path.join(root,'loopback.js'),'utf8')));
-  if(!output.active||output.sent-beforeLoop<5||!output.image)throw Error('No camera frames');
+  if(!output.active||output.sent-beforeLoop<5||!(output.image||textures?.directFrames))throw Error('No camera frames');
   const elapsed=performance.now()-loopStart;
   report('frames '+output.sent+' in '+Math.round(elapsed)+' ms, repeats '+output.repeated);
   if(output.sent>Math.ceil(elapsed*output.profile.fps/1000)+2)throw Error('Camera exceeded target rate');

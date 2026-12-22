@@ -7,6 +7,7 @@
 
 static FrameBus* bus;
 static int height;
+static LONG generation=LONG(GetTickCount64()&0x3fffffff);
 static HANDLE shutdownEvent,worker;
 static DWORD WINAPI heartbeat(void*) {
     while(WaitForSingleObject(shutdownEvent,100)==WAIT_TIMEOUT)
@@ -62,7 +63,7 @@ static napi_value dispatch(napi_env env,napi_callback_info info) {
         WaitForSingleObject(bus->writer,INFINITE);
         height=h;
         s->phase=s->yuv=0;
-        s->epoch=LONG(GetTickCount64()&0x7fffffff);
+        s->epoch=++generation;
         if(!s->epoch)s->epoch=1;
         s->height=h; s->fps=fps; s->latest=-1;
         s->reads=s->repeats=s->missed=s->reader=0;

@@ -1,3 +1,4 @@
+import {ClientSamples} from './statistics.mjs';
 import {profile} from './profiles.mjs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
@@ -7,6 +8,7 @@ const STOP=0,START=1,PUBLISH=2,STATUS=3;
 
 export class VideoOutput{
   constructor(bin,notify,monitor,loadPublisher=load){
+    this.clients=new ClientSamples();
     this.loadPublisher=loadPublisher;
     this.bin=bin;
     this.notify=notify;
@@ -66,6 +68,7 @@ export class VideoOutput{
       clearInterval(this.pollTimer);
       this.publisher?.(STOP);
       this.publisher=null;
+      this.clients=new ClientSamples();this.epoch=0;
       this.reading=false;
       this.client='';
     }else if(!this.active){
@@ -73,6 +76,7 @@ export class VideoOutput{
       if(typeof publisher!=='function'||!publisher(START,this.profile.num||this.profile.fps,this.profile.height))
         throw Error('Camera shared memory unavailable');
       this.publisher=publisher;
+      if(this.flags)publisher(4,this.flags);
       this.sent=this.sample.sent=this.repeated=this.dropped=this.failed=0;
       this.reading=false;
       this.cameraFresh=true;
@@ -81,14 +85,16 @@ export class VideoOutput{
     return {camera:this.active};
   }
   pollCamera(){
-    const [reading,reads,repeats,missed,w,h,period]=JSON.parse(this.publisher(STATUS));
+    const [reading,reads,repeats,missed,w,h,period,epoch,rows=[]]=JSON.parse(this.publisher(STATUS));
+    this.epoch=epoch;
+    this.clients.update(rows);
     this.sent=reads;
     this.repeated=repeats;
     this.dropped=missed+this.failed;
     const connected=reading&&!this.reading;
     this.reading=!!reading;
     if(connected)this.onDemand?.();
-    this.client=reading&&period?w+'×'+h+' @ '+Math.round(1e7/period):'';
+    this.client=reading&&period?w+'×'+h+' @ '+Number((1e7/period).toFixed(2)):'';
     if(reading&&this.cameraFresh)this.publish();
   }
   publish(){
@@ -108,7 +114,9 @@ export class VideoOutput{
     const {time,sent,delivered}=this.sample;
     this.sample={time:now,sent:this.sent,delivered:this.delivered};
     const rate=n=>Math.round(n*10000/Math.max(1,now-time))/10;
-    return {cameraFps:rate(this.sent-sent),recordFps:rate(this.delivered-delivered),
+    const clients=this.clients.stats(now);
+    const cameraFps=clients.length?Math.max(...clients.map(c=>c.fps)):rate(this.sent-sent);
+    return {...(clients.length?{clients}:{}),cameraFps,recordFps:rate(this.delivered-delivered),
       dropped:this.dropped,skipped:this.skipped};
   }
   tick(now=performance.now()){

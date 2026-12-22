@@ -21,12 +21,12 @@ export function readbackWorker(binary){
   function close(){
     if(!dead){dead=true;void thread.terminate()}
   }
-  function read(info){
+  function read(info,epoch){
     if(dead||current||!valid(info))return Promise.resolve(null);
     const task=current=Promise.withResolvers();
     task.timer=setTimeout(close,2500);
     try{
-      thread.postMessage({handle:info.handle.ntHandle,width:info.codedSize.width,height:info.codedSize.height});
+      thread.postMessage({epoch,handle:info.handle.ntHandle,width:info.codedSize.width,height:info.codedSize.height});
     }catch{finish(null)}
     return task.promise;
   }
@@ -83,7 +83,8 @@ function lease(texture){
 export class TextureOutput {
   constructor({reader,api,target,output,monitor,bitmap,capture}){
     Object.assign(this,{reader,api,target,output,monitor,bitmap,capture});
-    this.drops=0;
+    this.drops=this.directFrames=0;
+    this.readTimes=[];
     this.shared=true;
     this.native=true;
     this.generation=0;
@@ -153,13 +154,27 @@ export class TextureOutput {
   }
   request(force=false){
     if(this.closed||!this.latest||(!force&&!this.needsPixels()))return;
-    if(this.reading)return this.pending;
+    const epoch=!force&&this.shared&&this.output.reading&&!this.output.recording&&this.output.direct!==false
+      ?this.output.epoch:0;
+    if(this.reading){
+      if(!epoch&&this.directPending)return this.pending.then(()=>this.request(true));
+      return this.pending;
+    }
     if(this.copied===this.latest&&this.output.image)return;
     const frame=this.reading=this.latest;
     frame.retain();
     const generation=this.generation;
-    this.pending=this.copy(frame).then(image=>{
+    const start=performance.now();
+    this.directPending=!!epoch;
+    if(epoch)this.output.image=this.output.bitmap=null;
+    this.pending=this.copy(frame,epoch).then(image=>{
       if(this.closed||generation!==this.generation)return;
+      if(this.readTimes.length<240)this.readTimes.push(performance.now()-start);
+      if(image==='published'){
+        this.directFrames++;
+        this.output.cameraFresh=false;
+        return;
+      }
       if(!image||!image.getSize().width){this.drops++;return}
       this.copied=frame;
       this.output.paint(image,false);
@@ -167,13 +182,14 @@ export class TextureOutput {
     }).catch(()=>{this.drops++}).finally(()=>{
       frame.release();
       this.reading=null;
-      if(frame!==this.latest)this.request();
+      if(frame!==this.latest||epoch&&this.output.epoch!==epoch)this.request();
     });
     return this.pending;
   }
-  async copy(frame){
+  async copy(frame,epoch){
     if(this.native){
-      const data=await this.reader.read(frame.info);
+      const data=await this.reader.read(frame.info,epoch);
+      if(data==='published')return data;
       if(data)return this.bitmap(data,frame.info.codedSize);
       this.native=false;
     }

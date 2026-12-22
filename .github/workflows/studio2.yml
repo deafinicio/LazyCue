@@ -17,6 +17,8 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Compile DirectShow camera and frame publisher
         run: ./studio2/camera.ps1
+      - name: Build optional Windows 11 Media Foundation source
+        run: ./studio2/mf/build.ps1
       - name: Test desktop transport
         run: |
           npm ci --ignore-scripts
