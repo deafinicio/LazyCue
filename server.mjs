@@ -84,7 +84,8 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
   obs.onDisconnect = () => frames.clear();
   async function snapshot(source,width){
     if(desktopFrames&&['@program','@preview'].includes(source)){
-      const key=source.slice(1),image=desktopFrames[key];
+      const key=source.slice(1);
+      const image=desktopFrames.snapshot?await desktopFrames.snapshot(key):desktopFrames[key];
       if(!image)throw new InputError('Studio 2 · waiting');
       return {name:'LazyCue '+key,imageData:'data:image/jpeg;base64,'+image.toString('base64')};
     }

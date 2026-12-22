@@ -43,7 +43,7 @@ function compositor(ipc){
   const key=l=>l.kind+':'+l.id;
   const visible=s=>s?.layers.filter(l=>!l.hidden)||[];
   const stop=v=>v.srcObject?.getTracks().forEach(t=>t.stop());
-  let grade,transition,draft,busy=false,working=false,dirty=true;
+  let grade,transition,draft,working=false,dirty=true;
   function single(source){
     const base={x:0,y:0,w:1920,h:1080,angle:0,left:0,right:0,top:0,bottom:0,
       brightness:100,contrast:100,saturation:100,opacity:100,blur:0};
@@ -101,34 +101,63 @@ function compositor(ipc){
         ctx.drawImage(transition.from,0,0);ctx.restore();
       }else transition=null;
     }
-    dirty=true;
+    if(!draft)rehearse();
   }
-  let revision=0;
-  function preview(){
-    if(busy||(!dirty&&!draft?.layers.some(l=>!l.hidden&&pool.has(key(l)))))return;
+
+  // The clean preview travels straight between renderers. The Program
+  // monitor separately receives the final paint including the DOM graphics.
+  let link,shown=false,inFlight=false,fallback=false;
+  function rehearse(){
+    dirty=true;
+    flushPreview();
+  }
+  function flushPreview(){
+    if(!shown||!link||inFlight||!dirty)return;
+    if(draft)render(sample,draft,1/3);
+    dirty=false;
+    inFlight=true;
+    if(!fallback){
+      let frame;
+      try{
+        frame=new VideoFrame(draft?proof:surface,{timestamp:Math.round(performance.now()*1000)});
+        link.postMessage(frame,[frame]);
+        return;
+      }catch{frame?.close();fallback=true}
+    }
+    if(!draft)small.drawImage(surface,0,0,640,360);
+    const image=(draft?sample:small).getImageData(0,0,640,360);
+    link.postMessage(image,[image.data.buffer]);
+  }
+  ipc.on('rehearsal-port',event=>{
+    link?.close();
+    link=event.ports[0];
+    shown=inFlight=fallback=false;
+    link.onmessage=({data})=>{
+      if(data.drawn||data.fallback)inFlight=false;
+      if(data.fallback){fallback=true;dirty=true}
+      if(typeof data.show==='boolean'){shown=data.show;dirty=true}
+      flushPreview();
+    };
+  });
+
+  // Only a remote operator requesting a snapshot needs a JPEG.
+  ipc.on('preview-snapshot',()=>{
     if(draft)render(sample,draft,1/3);
     else small.drawImage(surface,0,0,640,360);
-    const current=revision;
-    busy=true;dirty=false;
     (draft?proof:thumb).toBlob(async blob=>{
-      try{
-        if(blob){
-          const bytes=new Uint8Array(await blob.arrayBuffer());
-          if(current===revision)ipc.send('clean',bytes);
-        }
-      }finally{busy=false}
+      ipc.send('clean',blob?new Uint8Array(await blob.arrayBuffer()):null);
     },'image/jpeg',0.84);
-  }
+  });
   ipc.on('lut',(_,lut)=>{
     try{
       const next=lut?grader(lut):null;
-      grade?.close();grade=next;draw();
+      grade?.close();grade=next;draw();if(draft)rehearse();
     }catch(e){ipc.send('source-info',{error:e.message})}
   });
-  draw();preview();
+  draw();
   // Drive composition from decoded frames. Coalesce multiple layers arriving
   // during one refresh. The watchdog covers transitions and stalled callbacks.
-  let lastRefresh=-1;
+  let lastRefresh=-1,lastDraft=-1;
   const decoded=new WeakMap();
   function observe(v,id){
     if(!v.requestVideoFrameCallback)return;
@@ -136,6 +165,10 @@ function compositor(ipc){
       if(pool.get(id)!==v)return;
       v.requestVideoFrameCallback(frame);
       decoded.set(v,(decoded.get(v)||0)+1);
+      if(now!==lastDraft&&draft?.layers.some(l=>!l.hidden&&key(l)===id)){
+        lastDraft=now;
+        rehearse();
+      }
       if(now!==lastRefresh&&live.layers.some(l=>!l.hidden&&key(l)===id)){
         lastRefresh=now;
         draw();
@@ -146,6 +179,10 @@ function compositor(ipc){
   let target=30,watchdog;
   function checkFrames(){
     const age=performance.now()-lastDraw;
+    if(draft?.layers.some(l=>{
+      const v=!l.hidden&&pool.get(key(l));
+      return v&&!v.requestVideoFrameCallback;
+    }))rehearse();
     if(transition&&age>=15||live.layers.some(l=>{
       const v=!l.hidden&&pool.get(key(l));
       return v&&age>=(v.requestVideoFrameCallback?85:15)&&v.currentTime!==v.lastRendered;
@@ -195,7 +232,6 @@ function compositor(ipc){
     for(const v of pool.values())decoded.set(v,0);
     ipc.send('source-formats',[...sources].join(' · '));
   },1000);
-  setInterval(preview,100);
   async function acquire(l){
     if(['black','bars','chart'].includes(l.kind)||pool.has(key(l)))return;
     const v=document.createElement('video');
@@ -221,7 +257,7 @@ function compositor(ipc){
       if(track.readyState==='ended')throw Error('Signal lost');
       track.onended=()=>{
         if(pool.get(key(l))!==v)return;
-        pool.delete(key(l));stop(v);draw();
+        pool.delete(key(l));stop(v);draw();if(draft)rehearse();
         ipc.send('source-info',{error:'Signal lost · '+(l.label||track.label)});
       };
       pool.set(key(l),v);
@@ -259,7 +295,7 @@ function compositor(ipc){
           const first=scene.layers[0];
           ipc.send('source-info',{label:scene.name||pool.get(key(first))?.srcObject.getVideoTracks()[0].label||first.kind});
         }
-        revision++;dirty=true;
+        if(slot==='draft')rehearse();
         if(token)ipc.send('scene-result',{token,ok:true});
       }catch(e){
         if(!job.cancelled){

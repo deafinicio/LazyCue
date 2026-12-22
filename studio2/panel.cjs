@@ -32,7 +32,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 2.4.0';
+  $('about').textContent='LazyCue Studio 2 · 2.5.0';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -134,6 +134,10 @@ window.addEventListener('DOMContentLoaded',()=>{
     const text=[t('CPU системи ','System CPU ')+s.cpu+'%'];
     const missed=t('пропущено','missed');
     if(s.formats)text.push('IN '+s.formats);
+    const m=s.monitor;
+    if(m?.enabled)text.push(m.ms===null?t('Program · без оновлень','Program · unchanged'):
+      'Program '+m.fps+' FPS · '+t('до полотна ','to canvas ')+m.ms+' '+t('мс','ms')+
+      ' · '+t('пік ','peak ')+m.max+' '+t('мс','ms')+' · '+missed+' '+m.skipped);
     if(s.camera)text.push(s.reading?'CAM '+(s.client?s.client+' / ':'')+s.cameraFps+' FPS · '+missed+' '+s.dropped+' · '+t('повтори ','repeats ')+s.repeated:t('CAM · очікує підключення','CAM · waiting for client'));
     if(s.recording)text.push('REC '+s.recordFps+' FPS · '+missed+' '+s.skipped+' · '+s.renderer);
     if(s.codec)text.push('LIVE '+s.codec+(s.codec==='libx264'&&encoder.value!=='libx264'?t(' (резерв)',' (fallback)'):''));
@@ -582,34 +586,82 @@ window.addEventListener('DOMContentLoaded',()=>{
     networkStatus(state.network);
     recordStatus(state);
   });
-  const feeds=['proof-frame','preview'].map(id=>{
-    const img=document.createElement('img');
-    img.className='lc-feed';
-    img.alt='';
-    $(id).before(img);
-    return img;
+  const [rehearsal,program]=['proof-frame','preview'].map(id=>{
+    const canvas=document.createElement('canvas');
+    canvas.className='lc-feed';
+    $(id).before(canvas);
+    const ctx=canvas.getContext('2d',{alpha:false,desynchronized:true});
+    function draw(frame,width,height){
+      if(canvas.width!==width||canvas.height!==height){
+        canvas.width=width;canvas.height=height;
+      }
+      if(frame instanceof ImageData)ctx.putImageData(frame,0,0);
+      else ctx.drawImage(frame,0,0);
+    }
+    return {canvas,draw};
   });
   const proof=$('proof-frame');
   const ready=()=>proof.contentDocument?.body?.classList.add('return-bg');
   proof.addEventListener('load',ready);
   ready();
-  const cursor={};
-  const update=async()=>{
+
+  // Never poll for Program. Acknowledge even failed frames so the producer
+  // cannot block capture, recording or future paints on a closed monitor.
+  let raw=false;
+  ipc.on('program-frame',(_,packet)=>{
+    const {id,width,height,pixels}=packet;
+    let ok=false;
     try{
-      if(!document.hidden){
-        const {preview,program,previewId,programId}=await call('frames',cursor);
-        Object.assign(cursor,{previewId,programId});
-        [preview,program].forEach((bytes,i)=>{
-          if(!bytes)return;
-          const img=feeds[i];
-          const old=img.src;
-          img.src=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}));
-          if(old)URL.revokeObjectURL(old);
-        });
+      if(!raw){
+        let frame;
+        try{
+          frame=new VideoFrame(pixels,{format:'BGRA',codedWidth:width,codedHeight:height,timestamp:id});
+          program.draw(frame,width,height);
+          ok=true;
+        }catch{raw=true}
+        finally{frame?.close()}
       }
-    }finally{setTimeout(update,100)}
-  };
-  void update();
+      if(raw){
+        const data=new Uint8ClampedArray(pixels.buffer,pixels.byteOffset,pixels.byteLength);
+        for(let i=0;i<data.length;i+=4){
+          const b=data[i];data[i]=data[i+2];data[i+2]=b;
+        }
+        program.draw(new ImageData(data,width,height),width,height);
+        ok=true;
+      }
+    }finally{ipc.send('monitor-drawn',id,ok)}
+  });
+  let previewPort;
+  function visibleWidth(canvas){
+    if(document.hidden||!canvas.clientHeight)return 0;
+    return Math.ceil(Math.min(canvas.clientWidth,canvas.clientHeight*16/9)*devicePixelRatio);
+  }
+  function resizeMonitors(){
+    ipc.send('monitor-size',visibleWidth(program.canvas));
+    previewPort?.postMessage({show:!!visibleWidth(rehearsal.canvas)});
+  }
+  ipc.on('rehearsal-port',e=>{
+    previewPort?.close();
+    previewPort=e.ports[0];
+    previewPort.onmessage=({data})=>{
+      try{
+        if(data instanceof ImageData)rehearsal.draw(data,data.width,data.height);
+        else rehearsal.draw(data,data.displayWidth,data.displayHeight);
+      }finally{
+        data.close?.();
+        previewPort.postMessage({drawn:true});
+      }
+    };
+    previewPort.onmessageerror=()=>previewPort.postMessage({fallback:true});
+    resizeMonitors();
+  });
+  if(ipc.send){
+    ipc.send('monitor-open');
+    const observer=new ResizeObserver(resizeMonitors);
+    observer.observe(rehearsal.canvas);
+    observer.observe(program.canvas);
+    document.addEventListener('visibilitychange',resizeMonitors);
+  }
   installSceneEditor({input,refresh,t,message,proof,call});
   navigator.mediaDevices.addEventListener('devicechange',()=>{if(!audio.disabled)void handle(refresh)});
   void handle(refresh);

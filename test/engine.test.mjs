@@ -43,7 +43,7 @@ test('cancelling a hardware probe never starts capture',async t=>{
   assert.deepEqual(readdirSync(dir),[]);
 });
 test('static frames travel once, backpressure counts misses, a new paint refreshes the texture',()=>{
-  const out=new VideoOutput('',()=>{},{});
+  const out=new VideoOutput('',()=>{});
   clearInterval(out.timer);
   const start=out.lastTick;
   const bitmap=Buffer.alloc(1920*1080*4);
@@ -71,7 +71,7 @@ test('publisher stays idle without clients and reuses static frames',t=>{
     if(op===2){writes.push(b[0]);return true}
     if(op===3)return JSON.stringify([+reader,12,10,2,1280,720,333333]);
   };
-  const out=new VideoOutput('',()=>{},{},()=>publisher);
+  const out=new VideoOutput('',()=>{},null,()=>publisher);
   t.after(()=>out.close());
   out.camera(true);
   const image=value=>({getSize:()=>({width:1920,height:1080}),toBitmap:()=>{
@@ -94,7 +94,7 @@ test('publisher stays idle without clients and reuses static frames',t=>{
 test('contended frames are superseded and malformed frames stop the camera',t=>{
   const writes=[],errors=[];
   let full=true;
-  const out=new VideoOutput('',e=>errors.push(e),{},()=> (op,b)=>{
+  const out=new VideoOutput('',e=>errors.push(e),null,()=> (op,b)=>{
     if(op===1)return true;
     if(op===3)return '[1,0,0,0,1280,720,400000]';
     if(op===2&&!full){writes.push(b[0]);return true}

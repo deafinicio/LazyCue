@@ -5,13 +5,14 @@ import {validateScene} from './scenes.mjs';
 import {parseCube} from './cube.mjs';
 import {copyProjects} from './migrate.mjs';
 import {Recording} from './record.mjs';
-import {app, BrowserWindow, desktopCapturer, dialog, ipcMain, session} from 'electron';
+import {app, BrowserWindow, MessageChannelMain, desktopCapturer, dialog, ipcMain, session} from 'electron';
 import {cpus} from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {createOverlayServer} from '../server.mjs';
 import {localTransport,origin} from './local.mjs';
+import {ProgramMonitor,snapshots} from './monitor.mjs';
 import {VideoOutput} from './output.mjs';
 
 const smoke = process.argv.includes('--studio-test');
@@ -28,7 +29,7 @@ app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required');
 app.setAppUserModelId('LazyCue.Studio2');
 
 let recorder, panel, program, studio, desktop, output, closing=false, pendingScreen;
-const frames = {previewId:0};
+const frames = {};
 function trusted(event,win){
   if(!win||win.isDestroyed()||event.sender!==win.webContents)return false;
   const frame=event.senderFrame;
@@ -107,7 +108,8 @@ async function main(){
   }
   program.setContentSize(selected.width,selected.height);
   program.webContents.setFrameRate(selected.fps);
-  output=new VideoOutput(bin,status=>notify('status',status),frames);
+  const monitor=new ProgramMonitor(frame=>notify('program-frame',frame));
+  output=new VideoOutput(bin,status=>notify('status',status),monitor);
   output.configure(selected);
   function cpuTimes(){
     const stats={idle:0,total:0};
@@ -125,7 +127,7 @@ async function main(){
     const elapsed=current.total-previous.total;
     const cpu=elapsed>0?100*(1-(current.idle-previous.idle)/elapsed):0;
     previous=current;
-    notify('performance',{...output.stats(),client:output.client,formats,repeated:output.repeated,cpu:Math.round(cpu*10)/10,
+    notify('performance',{...output.stats(),monitor:monitor.stats(),client:output.client,formats,repeated:output.repeated,cpu:Math.round(cpu*10)/10,
       camera:output.active,reading:!!output.reading,recording:!!output.recording,renderer:output.renderer,
       codec:recorder?.streaming?recorder.codec:null});
   },1000);
@@ -193,11 +195,25 @@ async function main(){
   ipcMain.on('record-done',(e,result)=>{
     if(trusted(e,program))void recorder.finish(result);
   });
+  const jpg=snapshots(output,()=>send('preview-snapshot'));
+  frames.snapshot=jpg.get;
   ipcMain.on('clean',(e,bytes)=>{
-    if(trusted(e,program)&&bytes instanceof Uint8Array&&bytes.length<500000){
-      frames.preview=Buffer.from(bytes);
-      frames.previewId++;
-    }
+    if(trusted(e,program))jpg.finish(bytes instanceof Uint8Array&&bytes.length<500000?Buffer.from(bytes):null);
+  });
+  ipcMain.on('monitor-open',e=>{
+    if(!trusted(e,panel))return;
+    // A new document cannot acknowledge its predecessor's last paint.
+    monitor.subscribe(0);
+    monitor.ack(monitor.busy,false);
+    const {port1,port2}=new MessageChannelMain();
+    program.webContents.postMessage('rehearsal-port',null,[port1]);
+    panel.webContents.postMessage('rehearsal-port',null,[port2]);
+  });
+  ipcMain.on('monitor-size',(e,width)=>{
+    if(trusted(e,panel))monitor.subscribe(width);
+  });
+  ipcMain.on('monitor-drawn',(e,id,ok)=>{
+    if(trusted(e,panel))monitor.ack(id,ok===true);
   });
   ipcMain.on('source-info',(e,value)=>{if(trusted(e,program))notify('source-info',value)});
   ipcMain.handle('studio',async(event,cmd,arg)=>{
@@ -292,18 +308,13 @@ async function main(){
       case 'lan-refresh':
         studio.refreshAddresses();
         return networkInfo();
-      case 'frames':return {
-        preview:frames.previewId!==arg.previewId?frames.preview:null,
-        program:frames.programId!==arg.programId?frames.program:null,
-        previewId:frames.previewId,programId:frames.programId
-      };
     }
     throw Error('Command');
   });
   await program.loadURL(origin+'/overlay?key='+studio.secrets.overlay);
   send('profile',selected);
   await panel.loadURL(origin+'/control');
-  if(!smoke)panel.show();
+  panel.show();
   report('loaded');
   if(smoke)await smokeTest();
 }
@@ -321,10 +332,10 @@ async function screens(){
 async function smokeTest(){
   const run=js=>panel.webContents.executeJavaScript(js);
   for(let i=0;i<80;i++){
-    if(await run('!document.querySelector("#app").hidden && !!document.querySelector("#lc-camera")') && frames.preview)break;
+    if(await run('!document.querySelector("#app").hidden && !!document.querySelector("#lc-camera")') && output.image)break;
     await sleep(150);
   }
-  if(studio.server.listening||!frames.preview||!await run('!document.querySelector("#app").hidden'))throw Error('Offline boot');
+  if(studio.server.listening||!output.image||!await run('!document.querySelector("#app").hidden'))throw Error('Offline boot');
   report('offline');
   await (await import('./device-check.mjs')).checkDevices();
   report('ATEM UDP loopback, HID enumeration and MIDI module passed');
@@ -361,9 +372,13 @@ async function smokeTest(){
   await sleep(250);
   if(output.sent>1)throw Error('Unrequested video before camera open');
   const loopStart=performance.now();
+  await (await import('./monitor-test.mjs')).testMonitor(program,panel,report);
+  for(let n=0;n<35&&output.reading;n++)await sleep(100);
+  if(output.reading)throw Error('Motion client did not disconnect');
+  const beforeLoop=output.sent;
   report('sending');
   report(await run(fs.readFileSync(path.join(root,'loopback.js'),'utf8')));
-  if(!output.active||output.sent<5||!frames.program)throw Error('No camera frames');
+  if(!output.active||output.sent-beforeLoop<5||!output.image)throw Error('No camera frames');
   const elapsed=performance.now()-loopStart;
   report('frames '+output.sent+' in '+Math.round(elapsed)+' ms, repeats '+output.repeated);
   if(output.sent>Math.ceil(elapsed*output.profile.fps/1000)+2)throw Error('Camera exceeded target rate');

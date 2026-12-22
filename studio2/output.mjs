@@ -6,11 +6,11 @@ const load=createRequire(import.meta.url);
 const STOP=0,START=1,PUBLISH=2,STATUS=3;
 
 export class VideoOutput{
-  constructor(bin,notify,frames,loadPublisher=load){
+  constructor(bin,notify,monitor,loadPublisher=load){
     this.loadPublisher=loadPublisher;
     this.bin=bin;
     this.notify=notify;
-    this.frames=frames;
+    this.monitor=monitor;
     this.sent=0;
     this.repeated=0;
     this.delivered=0;
@@ -18,8 +18,6 @@ export class VideoOutput{
     this.skipped=0;
     this.lastTick=performance.now();
     this.sample={time:this.lastTick,sent:0,delivered:0};
-    this.last=0;
-    this.frames.programId=0;
     this.configure(profile());
   }
   configure(p){
@@ -50,7 +48,7 @@ export class VideoOutput{
     this.cameraFresh=true;
     if(this.reading)this.publish();
     this.fresh=true;
-    this.dirty=true;
+    this.monitor?.paint(image);
   }
   pixels(){
     if(!this.bitmap){
@@ -61,14 +59,6 @@ export class VideoOutput{
       this.bitmap=frame.toBitmap();
     }
     return this.bitmap;
-  }
-  refreshMonitor(){
-    if(this.dirty&&Date.now()-this.last>=100){
-      this.dirty=false;
-      this.frames.programId++;
-      this.last=Date.now();
-      this.frames.program=this.image.resize({width:640,quality:'good'}).toJPEG(80);
-    }
   }
   get active(){return !!this.publisher}
   camera(on){
@@ -123,7 +113,7 @@ export class VideoOutput{
     const missed=Math.max(0,Math.round((now-this.lastTick)*this.profile.fps/1000)-1);
     this.lastTick=now;
     if(this.recording)this.skipped+=missed+Number(!this.image||!this.record);
-    if(!this.record||!this.image){this.refreshMonitor();return}
+    if(!this.record||!this.image)return;
     this.pixels();
     if(this.bitmap.length!==this.byteLength)return;
     if(this.record){
@@ -134,7 +124,6 @@ export class VideoOutput{
       this.fresh=false;
       this.delivered++;
     }
-    this.refreshMonitor();
   }
   close(){clearInterval(this.timer);this.camera(false)}
 }

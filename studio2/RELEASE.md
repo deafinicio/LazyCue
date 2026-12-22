@@ -1,21 +1,20 @@
-# LazyCue Studio 2.4.0 · Windows x64
+# LazyCue Studio 2.5.0 · Windows x64
 
-## Віртуальна камера та плавність відео
+## Плавність Program і «Репетиції»
 
-- Камера читає останній готовий кадр зі спільної пам’яті за власним таймером. Прибрано обмін запитами з Sender.exe і проміжну конвертацію кольорів.
-- У 720p Program працює одразу на полотні 1280 × 720. Під час зміни профілю програма запитує в активних джерел нові розмір та частоту кадрів. Координати відеосцен збережено.
-- Яскравість, контраст і насиченість активного окремого джерела змінюються в ефірі одразу. У відеосценах використовуй параметри шарів.
-- Відкрий «Налаштування → Відео». IN показує розмір, заявлену частоту та кількість викликів за новими кадрами за секунду. CAM показує розмір і цільову частоту клієнта з урахуванням профілю та фактичний темп видачі DirectShow. Лічильники сумуються для всіх клієнтів. Повтори на статичному зображенні нормальні.
-- Для першої перевірки зупини CAM і REC / LIVE, вибери 720p25 для входу 25/50 або 720p30 для 30/60, застосуй профіль, запусти CAM та знову відкрий камеру у браузері. Перевір рух. Прев’ю в студії обмежено до 10 FPS. Затримка до екрана співрозмовника залежить і від обладнання, браузера та зв’язку.
+- Знято обмеження 10 FPS для обох локальних моніторів. Program одразу отримує готові кадри з графікою. Якщо панель зайнята, проміжні кадри пропускаються. Картинка підлаштовується під розмір вікна до 1280 пікселів завширшки. Роздільна здатність камери та запису визначається окремо профілем.
+- «Репетиція» отримує відеокадри напряму з композитора. Чернетка залишається окремою від ефіру. JPEG формується лише за запитом віддаленого клієнта.
+- У «Налаштування → Відео» показано частоту оновлення Program, середній та піковий час від готовності кадру до підтвердження малювання, кількість замінених кадрів за інтервал. Цей час не охоплює затримку камери, сканування дисплея чи передачу через Meet. На статичному кадрі нових оновлень може не бути.
+- Для перевірки вибери профіль відповідно до джерела й подивись на рух у Program спочатку без відеодзвінка, потім з відкритою віртуальною камерою. Порівняй IN, Program і CAM.
 
-## Virtual camera and video pacing
+## Program and Rehearsal monitors
 
-- Independently paced DirectShow reads the latest complete BGRA frame from three shared slots. No per-frame pipe handshake, intermediate RGBA conversion or external OBS installation.
-- The profile sets capture preferences and actual Program dimensions. 720p now composites at 1280 × 720. Scene coordinates remain unchanged. Active single-source corrections are live. Scene layers retain their own adjustments.
-- Settings → Video shows the input track rate and observed video callbacks, client dimensions and effective target, actual aggregate camera deliveries, missed deadlines and repeats. Static repeats are expected. The 10 FPS monitors are separate. For comparison, use one client and reopen it after changing profiles. Counts do not measure end-to-end delay.
+- Removed the local 10 FPS cap and JPEG polling. Program receives complete paints including overlays. A single outstanding frame bounds the queue. Monitor width follows its viewport up to 1280 pixels independently of the camera and recording profile.
+- Rehearsal uses a direct renderer channel for clean video or the draft scene. Remote operator snapshots are encoded on demand.
+- Settings → Video displays Program updates per second, mean and peak time from paint to canvas acknowledgement and superseded frames per interval. Static content may generate no updates. These statistics exclude camera acquisition, display scanout and call latency. Compare IN, Program and CAM during motion with one camera client.
 
 Закрий LazyCue та програми, що використовують віртуальну камеру. Інсталятор без цифрового підпису. Звір SHA-256 із SHA256SUMS.txt та запусти від адміністратора.
 
 Close LazyCue and camera clients. Verify the unsigned installer against SHA256SUMS.txt and run as administrator.
 
-[Посібник / Guide](https://github.com/deafinicio/LazyCue/blob/v2.4.0/STUDIO2.md)
+[Посібник / Guide](https://github.com/deafinicio/LazyCue/blob/v2.5.0/STUDIO2.md)

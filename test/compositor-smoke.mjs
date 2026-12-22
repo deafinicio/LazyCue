@@ -30,6 +30,17 @@ try{
       if(k==='scene-result')responses.get(payload.token)(payload.ok);
       if(k==='clean')preview=payload;
     }});
+    const {port1,port2}=new MessageChannel();
+    handlers['rehearsal-port']({ports:[port1]});
+    let draftPixel;
+    port2.onmessage=({data})=>{
+      const test=document.createElement('canvas').getContext('2d');
+      test.drawImage(data,0,0,160,90);
+      draftPixel=test.getImageData(120,45,1,1).data[2];
+      data.close();
+      port2.postMessage({drawn:true});
+    };
+    port2.postMessage({show:true});
     const surface=document.body.firstChild;
     const pixel=(x=960)=>[...surface.getContext('2d').getImageData(x,540,1,1).data].slice(0,3);
     const layer={x:0,y:0,w:1920,h:1080,kind:'video',id:'red',left:0,right:0,top:0,bottom:0,
@@ -48,6 +59,9 @@ try{
     await send('draft',[layer,blue]);
     await wait(350);
     const before=pixel(1500);
+    const local=draftPixel;
+    handlers['preview-snapshot']();
+    for(let n=0;n<30&&!preview;++n)await wait(20);
     const bitmap=await createImageBitmap(new Blob([preview],{type:'image/jpeg'}));
     const ctx=document.createElement('canvas').getContext('2d');
     ctx.drawImage(bitmap,500,180,1,1,0,0,1,1);
@@ -70,7 +84,7 @@ try{
     handlers.adjust(null,{kind:'video',id:'red',brightness:0});
     const adjusted=pixel();
     await send('live',[{...layer,kind:'black'}]);
-    return {constraints,dimensions,scenePixel,livePixel,adjusted,first,before,proof,after,failure,preserved,calls,filtered,released:sources.every(s=>!s.stream.active)};
+    return {local,constraints,dimensions,scenePixel,livePixel,adjusted,first,before,proof,after,failure,preserved,calls,filtered,released:sources.every(s=>!s.stream.active)};
   });
   assert.deepEqual(errors,[]);
   assert.deepEqual(result.dimensions,[1280,720]);
@@ -81,6 +95,7 @@ try{
   assert.equal(result.first,true);
   assert.deepEqual(result.before,[255,0,0]);
   assert.ok(result.proof>240);
+  assert.ok(result.local>240);
   assert.deepEqual(result.after,[[255,0,0],[0,0,255]]);
   assert.equal(result.failure,false);
   assert.deepEqual(result.preserved,[0,0,255]);

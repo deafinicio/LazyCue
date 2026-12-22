@@ -8,7 +8,7 @@ test('all studio profiles agree on canvas, camera, probe and two-second keyframe
   assert.equal(profiles.length,8);
   assert.equal(profile().id,'1080p30');
   assert.throws(()=>profile('4k120'));
-  const out=new VideoOutput('',()=>{},{});
+  const out=new VideoOutput('',()=>{});
   try{
     for(const p of profiles){
       out.configure(p);

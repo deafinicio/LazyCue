@@ -2,7 +2,9 @@
 
 # LazyCue Studio 2 · Настільна студія для Windows
 
-[Інструкція Studio 2.4.0](STUDIO2.md#uk) · [Інсталятор Windows](https://github.com/deafinicio/LazyCue/releases/tag/v2.4.0)
+[Інструкція Studio 2.5.0](STUDIO2.md#uk) · [Інсталятор Windows](https://github.com/deafinicio/LazyCue/releases/tag/v2.5.0)
+
+**2.5.0** · Program і «Репетиція» отримують готові кадри напряму. У налаштуваннях відео видно частоту оновлення й час передачі до Program.
 
 **2.4.0** · Віртуальна камера зі спільною пам’яттю, композиція у 720p, діагностика частоти кадрів на вході й виході.
 
