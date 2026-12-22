@@ -43,6 +43,7 @@ function valid(info){
 // channels before letting this path handle the user's Program.
 export async function probeTextures(win,reader){
   let done=false,reading=false;
+  const verified=new Set();
   const task=Promise.withResolvers();
   function finish(ok){
     if(done)return;
@@ -65,12 +66,29 @@ export async function probeTextures(win,reader){
         const i=4*(Math.floor(y*h)*w+Math.floor(w/2));
         return Math.abs(b[i]-blue)<=3&&Math.abs(b[i+1]-g)<=3&&Math.abs(b[i+2]-r)<=3;
       };
-      if(pixel(.25,222,50,12)&&pixel(.75,27,92,210))finish(true);
-      else if(!done)win.webContents.invalidate();
+      if(pixel(.25,222,50,12)&&pixel(.75,27,92,210)){
+        // Compare multiple positions written by one animation tick. Ignore
+        // the blank initial paint, reject partially updated GPU surfaces.
+        const markers=[.05,.35,.65,.95].map(y=>4*(Math.floor(y*h)*w+Math.floor(w*.05)));
+        if(markers.every(i=>b[i]===167&&b[i+1]===91)){
+          const id=b[markers[0]+2];
+          if(!markers.every(i=>b[i+2]===id))return finish(false);
+          verified.add(id);
+          if(verified.size>=6)return finish(true);
+        }
+      }
+      if(!done)win.webContents.invalidate();
     }catch{finish(false)}
     finally{reading=false;texture.release()}
   });
-  const html='<style>body{margin:0;background:rgb(27,92,210)}div{height:50vh;background:rgb(222,50,12)}</style><div></div>';
+  const html=`<style>body{margin:0;overflow:hidden}</style><canvas width="320" height="180"></canvas>
+    <script>const ctx=document.querySelector("canvas").getContext("2d");let id=0;
+    function paint(){
+      ctx.fillStyle="rgb(222,50,12)";ctx.fillRect(0,0,320,90);
+      ctx.fillStyle="rgb(27,92,210)";ctx.fillRect(0,90,320,90);
+      ctx.fillStyle="rgb("+(++id%255)+",91,167)";ctx.fillRect(0,0,40,180);
+      requestAnimationFrame(paint);
+    }paint();</script>`;
   win.loadURL('data:text/html,'+encodeURIComponent(html)).catch(()=>finish(false));
   return task.promise;
 }
@@ -157,7 +175,10 @@ export class TextureOutput {
     const epoch=!force&&this.shared&&this.output.reading&&!this.output.recording&&this.output.direct!==false
       ?this.output.epoch:0;
     if(this.reading){
-      if(!epoch&&this.directPending)return this.pending.then(()=>this.request(true));
+      if(!epoch&&this.directPending){
+        this.requireBitmap=true;
+        return this.pending.then(()=>this.pending);
+      }
       return this.pending;
     }
     if(this.copied===this.latest&&this.output.image)return;
@@ -182,7 +203,9 @@ export class TextureOutput {
     }).catch(()=>{this.drops++}).finally(()=>{
       frame.release();
       this.reading=null;
-      if(frame!==this.latest||epoch&&this.output.epoch!==epoch)this.request();
+      const force=this.requireBitmap;
+      this.requireBitmap=false;
+      if(force||frame!==this.latest||epoch&&this.output.epoch!==epoch)this.request(force);
     });
     return this.pending;
   }

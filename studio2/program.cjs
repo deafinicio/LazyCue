@@ -475,7 +475,7 @@ ipc.on('record-start',async(_,{device,id})=>{
     const recorder=s.recorder=new MediaRecorder(s.stream,{mimeType,videoBitsPerSecond:device.videoRate||8000000,...(s.audio?{audioBitsPerSecond:device.audioRate||192000}:{})});
     recorder.ondataavailable=e=>{
       if(!e.data.size)return;
-      if(s.pending>=5){stopRecording(s,'Disk too slow');return}
+      if(s.pending>=(device.live?20:5)){stopRecording(s,'Disk too slow');return}
       s.pending++;
       s.chain=s.chain.then(async()=>{
         const bytes=new Uint8Array(await e.data.arrayBuffer());

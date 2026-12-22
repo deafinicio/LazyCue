@@ -21,7 +21,7 @@ export function adapters(interfaces){
   return result.sort((a,b)=>Number(a.virtual)-Number(b.virtual)||
     Number(b.ip.startsWith('192.168.'))-Number(a.ip.startsWith('192.168.')));
 }
-const rule='LazyCue Studio 2 - Private LAN TCP 3000';
+const rule='LazyCue Studio 3 Alpha - Private LAN TCP 3000';
 async function powershell(script,timeout=12000){
   const exe=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
   const {stdout}=await promisify(execFile)(exe,['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout});

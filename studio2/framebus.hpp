@@ -37,7 +37,7 @@ struct FrameBus {
     }
     void preferences(){
         wchar_t path[1024];
-        DWORD n=ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\LazyCueStudio2\\Data\\video-profile.txt",path,1024);
+        DWORD n=ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\LazyCueStudio3Alpha\\Data\\video-profile.txt",path,1024);
         if(!n||n>1024)return;
         HANDLE f=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_DELETE,NULL,OPEN_EXISTING,0,NULL);
         if(f==INVALID_HANDLE_VALUE)return;

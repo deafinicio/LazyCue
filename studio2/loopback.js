@@ -2,7 +2,7 @@
 // through Chromium and verify orientation, channels, and actual source cuts.
 (async()=>{
   const devices=await navigator.mediaDevices.enumerateDevices();
-  const camera=devices.find(d=>d.kind==='videoinput' && d.label.includes('LazyCue Virtual Camera'));
+  const camera=devices.find(d=>d.kind==='videoinput' && d.label.includes('LazyCue Virtual Camera 3 Alpha'));
   if(!camera)throw Error('Camera missing: '+devices.map(d=>d.label).join(','));
   const stream=await navigator.mediaDevices.getUserMedia({
     video:{deviceId:{exact:camera.deviceId},width:{exact:1280},height:{exact:720}},audio:false

@@ -81,8 +81,10 @@ test('audio defaults prefer a physical Blackmagic input and preserve manual or s
 test('installer leaves launching Studio to the user even outside silent mode',()=>{
   const script=fs.readFileSync(new URL('../studio2/setup.iss',import.meta.url),'utf8');
   assert.doesNotMatch(script,/^\s*\[Run\]|runasoriginaluser|ExecAsOriginalUser/im);
+  assert.match(script,/^AppId=LazyCue\.Studio3Alpha$/mi);
+  assert.doesNotMatch(script,/LazyCue Studio 2|LazyCue\.Studio2/);
   assert.match(script,/^RestartApplications=no$/mi);
-  assert.match(script,/^Name: "\{autoprograms\}\\LazyCue Studio 2"; Filename: "\{app\}\\LazyCue\.exe"/mi);
+  assert.match(script,/^Name: "\{autoprograms\}\\LazyCue Studio 3 Alpha"; Filename: "\{app\}\\LazyCue\.exe"/mi);
 });
 
 test('LAN QR and PIN are alternatives, single use and invalidated on stop',async t=>{

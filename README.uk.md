@@ -1,6 +1,8 @@
 ![LazyCue](brand/banner.png)
 
-# LazyCue Studio 2 · Настільна студія для Windows
+# LazyCue Studio 3 Alpha · Настільна студія для Windows
+
+**3.0.0-alpha.1** · [Окреме встановлення, профілі та перевірка відео](STUDIO2.md). Стабільна 2.6.0 залишається доступною.
 
 [Інструкція Studio 2.6.0](STUDIO2.md#uk) · [Інсталятор Windows](https://github.com/deafinicio/LazyCue/releases/tag/v2.6.0)
 

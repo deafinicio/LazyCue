@@ -45,10 +45,11 @@ jobs:
           if-no-files-found: error
   publish:
     needs: studio
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/feature/lazycue-3' && github.event_name == 'push' && contains(github.event.head_commit.message, '[alpha]')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -62,6 +63,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           (cd dist && sha256sum -c SHA256SUMS.txt)
+          for attempt in {1..20}; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?head_sha=$GITHUB_SHA&event=push" --jq '.workflow_runs[0].conclusion // "pending"')
+            if [ "$status" = success ]; then break; fi
+            if [ "$status" != pending ]; then exit 1; fi
+            sleep 15
+          done
+          test "$status" = success
           if ! gh release view v3.0.0-alpha.1 >/dev/null 2>&1; then
             gh release create v3.0.0-alpha.1 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "LazyCue Studio 3.0.0-alpha.1 · Windows x64" --notes-file studio2/RELEASE.md --prerelease --latest=false
           fi

@@ -1,10 +1,10 @@
 [Setup]
-AppId=LazyCue.Studio2
-AppName=LazyCue Studio 2
+AppId=LazyCue.Studio3Alpha
+AppName=LazyCue Studio 3 Alpha
 AppVersion=3.0.0-alpha.1
 AppPublisher=LazyCue
 AppPublisherURL=https://github.com/deafinicio/LazyCue
-DefaultDirName={autopf}\LazyCue Studio 2
+DefaultDirName={autopf}\LazyCue Studio 3 Alpha
 PrivilegesRequired=admin
 CloseApplications=yes
 RestartApplications=no
@@ -31,11 +31,11 @@ Root: HKLM; Subkey: "Software\Classes\CLSID\{{EFE17B07-E470-4544-9989-49A510D0FF
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{EFE17B07-E470-4544-9989-49A510D0FF05}\InprocServer32"; ValueType: string; ValueData: "{app}\mf\LazyCueMF.dll"; MinVersion: 10.0.22000
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{EFE17B07-E470-4544-9989-49A510D0FF05}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Both"; MinVersion: 10.0.22000
 [Icons]
-Name: "{autoprograms}\LazyCue Studio 2"; Filename: "{app}\LazyCue.exe"
-Name: "{autodesktop}\LazyCue Studio 2"; Filename: "{app}\LazyCue.exe"
+Name: "{autoprograms}\LazyCue Studio 3 Alpha"; Filename: "{app}\LazyCue.exe"
+Name: "{autodesktop}\LazyCue Studio 3 Alpha"; Filename: "{app}\LazyCue.exe"
 [Messages]
-uk.FinishedLabel=Встановлення завершено. Відкрийте LazyCue Studio 2 через меню «Пуск» або ярлик на робочому столі.
-en.FinishedLabel=Setup is complete. Open LazyCue Studio 2 from the Start menu or the desktop shortcut.
+uk.FinishedLabel=Встановлення завершено. Відкрийте LazyCue Studio 3 Alpha через меню «Пуск» або ярлик на робочому столі.
+en.FinishedLabel=Setup is complete. Open LazyCue Studio 3 Alpha from the Start menu or the desktop shortcut.
 [CustomMessages]
 uk.LanAccess=Дозволити LazyCue доступ із локальної підмережі у приватних мережах Windows (TCP 3000)
 en.LanAccess=Allow LazyCue from the local subnet on Windows Private networks (TCP 3000)
@@ -46,7 +46,7 @@ Name: lan; Description: "{cm:LanAccess}"
 
 [Code]
 const
-  RuleName = 'LazyCue Studio 2 - Private LAN TCP 3000';
+  RuleName = 'LazyCue Studio 3 Alpha - Private LAN TCP 3000';
 
 function Firewall(const Arguments: String): Boolean;
 var

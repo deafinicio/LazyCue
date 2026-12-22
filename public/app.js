@@ -322,7 +322,7 @@ function obsPanel() { return `<div class="note-box"><strong>${tr("LUT зміню
 function connectPanel() {
   const controls= `<div id="obs-controls"><form id="obs-form"><div class="two"><label>${tr("Порт")}<input name="port" type="number" value="${meta.connections?.obs.port||4455}" min="1024" max="65535" required></label><label>${tr("Сервер")}<input value="127.0.0.1" disabled></label></div><label>${tr("Пароль OBS WebSocket")}<input name="password" type="password" autocomplete="off" placeholder="${tr("З налаштувань OBS")}"></label><label><input type="checkbox" name="reconnect" ${meta.connections?.obs.reconnect?'checked':''}>${en?'Reconnect during session':'Відновлювати зв’язок протягом сесії'}</label><button class="primary full" type="submit">${tr("Підключити OBS")}</button></form><div id="obs-state" class="hint">${meta.obs.connected?tr("OBS підключено"):tr("OBS не підключено")}</div><div class="buttons"><button id="disconnect-obs">${tr("Відключити")}</button></div></div>`;
   if(meta.embedded)return controls;
-  if(meta.desktop)return controls+'<div class="note-box">'+(en?'Select LazyCue Virtual Camera in Meet. Use Operator / phone on the studio PC to enable LAN control.':'У Meet вибери LazyCue Virtual Camera. Для мережевого доступу натисни «Оператор / телефон» на студійному ПК.')+'</div>';
+  if(meta.desktop)return controls+'<div class="note-box">'+(en?'Select LazyCue Virtual Camera 3 Alpha in Meet. Use Operator / phone on the studio PC to enable LAN control.':'У Meet вибери LazyCue Virtual Camera 3 Alpha. Для мережевого доступу натисни «Оператор / телефон» на студійному ПК.')+'</div>';
   return controls+`<div class="status-bar"><span class="dot green"></span> ${tr("Сервер синхронізує оверлей наживо")}</div><div class="section-label">1 / OBS STUDIO</div><div class="note-box">Sources → + → <strong>Browser</strong>${tr(". Розмір")} <strong>${dims(state.output||"1920x1080")}</strong>${tr(". Розмістіть вище за відеоджерела.")}<code class="code-url">${escape(meta.overlayUrl)}</code><button id="copy-overlay-panel" class="full">${tr("Копіювати адресу оверлею")}</button></div><div class="section-label">${tr("2 / ПАНЕЛЬ ОПЕРАТОРА")}</div><div class="note-box">${tr("Відкрийте одну з адрес у тій самій мережі:")}${meta.lan.map(url=>`<code class="code-url">${escape(url)}/control</code>`).join('') || `<p>${tr("Мережеву адресу не знайдено. Підключіть пристрій до локальної мережі.")}</p>`}${tr("Код доступу:")} <details><summary>${tr("Показати код оператора")}</summary><code class="code-url">${escape(meta.operatorCode)}</code></details></div><div class="section-label">${tr("3 / ВІДЕОКОНФЕРЕНЦІЇ")}</div><div class="note-box">${tr("В OBS натисніть")} <strong>Start Virtual Camera</strong>${tr(". У застосунку для відеозустрічей виберіть")} <strong>OBS Virtual Camera</strong>${tr(". Звук налаштуйте окремо.")}</div><details><summary>${tr("Якщо панель недоступна через мережу")}</summary><p>${tr("Сервер запускається на комп’ютері з OBS. Windows Firewall має дозволяти Node.js у приватній мережі. Пристрої мають бути в одній мережі без ізоляції клієнтів.")}</p><p>${tr("Не передавайте аудиторії код оператора або адресу оверлею. Для голосування існує окреме посилання з обмеженим доступом.")}</p></details>`; }
 function dynamic() {
   $('#app').dataset.revision=state.revision;
@@ -485,7 +485,7 @@ $('#theme-toggle').onclick=()=>{document.body.classList.toggle('light');localSto
 if(localStorage.getItem('space-theme')==='light')document.body.classList.add('light');
 $('#open-overlay').onclick=()=>window.open(meta.overlayUrl,'_blank','noopener');
 $('#logout').onclick=()=>safe(async()=>{studio.shutdown();await request('/api/logout',{});events?.close();$('#app').hidden=true;$('#login').hidden=false;});
-function connection(ok){connected=ok;$('#connection-dot').className=`dot ${ok?'green':''}`;$('#connection-text').textContent=ok&&meta?.embedded?(en?'Local studio':'Локальна студія'):ok?tr("Сервер підключено"):tr("Відновлення зв’язку…");$('#preview-status').textContent=ok&&meta?.desktop?'LazyCue Studio 2 · Program':ok?tr("Синхронізовано із сервером"):tr("Зв’язок втрачено");$('#app').classList.toggle('disconnected',!ok);}
+function connection(ok){connected=ok;$('#connection-dot').className=`dot ${ok?'green':''}`;$('#connection-text').textContent=ok&&meta?.embedded?(en?'Local studio':'Локальна студія'):ok?tr("Сервер підключено"):tr("Відновлення зв’язку…");$('#preview-status').textContent=ok&&meta?.desktop?'LazyCue Studio 3 Alpha · Program':ok?tr("Синхронізовано із сервером"):tr("Зв’язок втрачено");$('#app').classList.toggle('disconnected',!ok);}
 async function boot(){const data=await request('/api/state');state=data.state;meta=data.meta;
 if(meta.desktop){
   if(meta.embedded){
@@ -496,12 +496,12 @@ if(meta.desktop){
     Object.assign(paths,{stats:'M3 3v18h18 M6 15l4-6 4 4 6-9',audio:'M3 10h4l5-5v14l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14',record:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',pip:'M2 4h20v16H2z M11 11h8v6h-8z'});
     const item=(uk,eng)=>[en?eng:uk,en?eng:uk,''];
     Object.assign(tabs,{output:item('Відео','Video'),audio:item('Аудіо','Audio'),record:item('Запис і трансляція','Record & stream'),pip:item('Кадр у кадрі','Picture in picture'),connect:item('Підключення','Connections'),stats:item('Статистика','Statistics')});
-  }else tabs.monitor[1]='LazyCue Studio 2';
+  }else tabs.monitor[1]='LazyCue Studio 3 Alpha';
   tabs.connect[2]=en?'Equipment and LAN':'Обладнання та мережа';
   if(activeTab==='obs')activeTab='connect';
   delete tabs.obs;
   tabs.output[2]=en?'Graphics layout inside the 16:9 camera frame.':'Макет графіки всередині кадру камери 16:9.';
-  $('#about').textContent='LazyCue Studio 2 · 2.6.0';
+  $('#about').textContent='LazyCue Studio · 3.0.0-alpha.1';
 }
 library.update(meta.library||[]);
 for(const field of ['overlayUrl','audienceUrl']){

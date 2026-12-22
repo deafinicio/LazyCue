@@ -9,6 +9,10 @@ if ($LASTEXITCODE) { throw 'Camera sample unavailable' }
 git -C mf-src checkout -q --detach $revision
 if ($LASTEXITCODE -or (git -C mf-src rev-parse HEAD) -ne $revision) { throw 'Camera sample mismatch' }
 Copy-Item mf-src/LICENSE "$dest\LICENSE.txt"
+cl /nologo /std:c++17 /O2 /EHsc /MT test/compute.cpp /Fe:compute-test.exe
+if ($LASTEXITCODE) { throw "NV12 test compile failed" }
+./compute-test.exe
+if ($LASTEXITCODE) { throw "NV12 comparison failed" }
 cl /nologo /std:c++20 /EHsc /O2 /MT /DUNICODE /D_UNICODE studio2/mf/bridge.cpp /link mfplat.lib mfuuid.lib mfsensorgroup.lib ole32.lib advapi32.lib /out:"$dest\Bridge.exe"
 if ($LASTEXITCODE) { throw 'MF session host build failed' }
 Push-Location mf-src/Samples/VirtualCamera/VirtualCameraMediaSource

@@ -11,8 +11,8 @@ function section(start,end,body){
   if(a<0||b<=a)throw Error('Missing camera section '+start);
   source=source.slice(0,a)+body+'\n'+source.slice(b);
 }
-replace('0x5c2cd55c, 0x92ad, 0x4999','0x96948bd4, 0x640c, 0x4a80');
-replace('Unity Video Capture','LazyCue Virtual Camera');
+replace('0x5c2cd55c, 0x92ad, 0x4999','0x94576a49, 0xb520, 0x44e3');
+replace('Unity Video Capture','LazyCue Virtual Camera 3 Alpha');
 replace('#include <math.h>', '#include "resize-area.inl"\n#include "framebus.hpp"');
 replace('m_avgTimePerFrame = 10000000 / 30;', 'm_avgTimePerFrame = bus.period();');
 replace('m_pReceiver = new SharedImageMemory(CapNum);','');
@@ -63,4 +63,4 @@ section('struct ProcessJob','struct ProcessWorkers',`struct ProcessJob {
     }
 };`);
 fs.writeFileSync('UnityCaptureFilter.cpp',source);
-fs.writeFileSync('shared.inl',read('shared.inl').replaceAll('UnityCapture_', 'LazyCueStudio2_'));
+fs.writeFileSync('shared.inl',read('shared.inl').replaceAll('UnityCapture_', 'LazyCueStudio3Alpha_'));

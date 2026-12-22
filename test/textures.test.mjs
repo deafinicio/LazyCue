@@ -85,17 +85,46 @@ test('failed sharing switches monitor to bitmap, failed readback uses capturePag
   assert.equal(route.native,false);
   route.close();
 });
-test('startup probe verifies BGRA row orientation, closes all handles',async()=>{
-  const webContents=new EventEmitter();
-  const first=texture(0,4,4),second=texture(1,4,4);
-  webContents.invalidate=()=>queueMicrotask(()=>webContents.emit('paint',{texture:second}));
-  const win={webContents,async loadURL(){webContents.emit('paint',{texture:first})}};
+for(const torn of [false,true])test('startup probe requires matching moving row markers, torn='+torn,async()=>{
+  const webContents=new EventEmitter(),sent=[];
+  function paint(){
+    const frame=texture(sent.length,4,4);
+    sent.push(frame);
+    webContents.emit('paint',{texture:frame});
+  }
+  webContents.invalidate=()=>queueMicrotask(paint);
+  const win={webContents,async loadURL(){paint()}};
   const reader={async read(info){
     const data=new Uint8Array(64);
     data.set([12,50,222],24);data.set([210,92,27],56);
-    if(!info.handle.ntHandle[0])data.reverse();
+    const id=info.handle.ntHandle[0];
+    for(const i of [0,16,32,48])data.set([167,91,id+Number(torn&&i===48)],i);
+    if(!id)data.reverse();
     return data.buffer;
   }};
-  assert.ok(await probeTextures(win,reader));
-  assert.deepEqual([first.releases,second.releases],[1,1]);
+  assert.equal(await probeTextures(win,reader),!torn);
+  assert.ok(sent.every(f=>f.releases===1));
+  assert.equal(sent.length,torn?2:7);
+});
+test('direct publish keeps snapshots and recording on the bitmap path',async()=>{
+  const {output,route,reads,paints}=harness();
+  output.reading=true;output.epoch=17;
+  route.paint(texture(1));
+  const snapshot=route.request(true);
+  reads[0].resolve('published');
+  await route.pending;
+  assert.equal(reads.length,2);
+  reads[1].resolve(1);
+  await snapshot;
+  assert.deepEqual(paints,[1]);
+  assert.equal(route.directFrames,1);
+  route.paint(texture(2));
+  output.recording=true;
+  const recording=route.request();
+  reads[2].resolve('published');
+  await route.pending;
+  reads[3].resolve(2);
+  await recording;
+  assert.deepEqual(paints,[1,2]);
+  route.close();
 });

@@ -17,8 +17,8 @@ npm ci --prefix $dest --omit=dev --ignore-scripts
 if ($LASTEXITCODE) {throw 'App dependencies missing'}
 $manifest = Get-Content "$dest/package.json" -Raw | ConvertFrom-Json
 $manifest | Add-Member -NotePropertyName main -NotePropertyValue 'studio2/main.mjs'
-$manifest | Add-Member -NotePropertyName productName -NotePropertyValue 'LazyCue Studio 2'
-$manifest.name = 'lazycue-studio-2'
+$manifest | Add-Member -NotePropertyName productName -NotePropertyValue 'LazyCue Studio 3 Alpha'
+$manifest.name = 'lazycue-studio-3-alpha'
 $manifest.version = '3.0.0-alpha.1'
 $manifest | ConvertTo-Json -Depth 8 | Set-Content "$dest/package.json" -Encoding utf8NoBOM
 $encoder = 'https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1'

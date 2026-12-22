@@ -19,17 +19,23 @@ import {TextureOutput,probeTextures,readbackWorker} from './textures.mjs';
 import {VideoOutput} from './output.mjs';
 
 const smoke = process.argv.includes('--studio-test');
+const soak=smoke&&process.argv.includes('--soak-90');
 const root = import.meta.dirname;
 const bin = path.dirname(process.execPath);
 const data = smoke ? fs.mkdtempSync(path.join(app.getPath('temp'),'Studio2-'))
-  : path.join(process.env.LOCALAPPDATA || app.getPath('userData'),'LazyCueStudio2','Data');
+  : path.join(process.env.LOCALAPPDATA || app.getPath('userData'),'LazyCueStudio3Alpha','Data');
 const report = line=>{
-  if(smoke) fs.appendFileSync(path.join(bin,'smoke.log'),String(line)+'\n');
+  if(smoke) fs.appendFileSync(soak?path.join(app.getPath('temp'),'LazyCue-3-soak.log'):path.join(bin,'smoke.log'),String(line)+'\n');
 };
+if(smoke){
+  const testUI=path.join(app.getPath('temp'),'LazyCue3-Test-UI');
+  fs.mkdirSync(testUI,{recursive:true});
+  app.setPath('userData',testUI);
+}
 if(!app.requestSingleInstanceLock())app.exit(0);
 app.commandLine.appendSwitch('force-device-scale-factor','1');
 app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required');
-app.setAppUserModelId('LazyCue.Studio2');
+app.setAppUserModelId('LazyCue.Studio3Alpha');
 
 let mf,recorder, panel, program, studio, desktop, output, textures, closing=false, pendingScreen;
 const frames = {};
@@ -64,10 +70,11 @@ function createWindow(preload,options){
 async function main(){
   const ses=session.defaultSession;
   if(!smoke && process.env.LOCALAPPDATA){
-    const old=path.join(process.env.LOCALAPPDATA,'OverlayStudio','Data');
+    const previous=path.join(process.env.LOCALAPPDATA,'LazyCueStudio2','Data');
+    const old=fs.existsSync(path.join(previous,'state.json'))?previous:path.join(process.env.LOCALAPPDATA,'OverlayStudio','Data');
     if(!fs.existsSync(data)&&fs.existsSync(path.join(old,'state.json'))){
       const result=await dialog.showMessageBox({type:'question',buttons:['Копіювати / Copy','Чистий старт / Start empty'],
-        message:'Скопіювати проєкти й медіа з LazyCue 1.x?\nCopy LazyCue 1.x projects and media?',
+        message:'Скопіювати проєкти й медіа з попередньої версії LazyCue?\nCopy projects and media from the previous LazyCue installation?',
         detail:'Оригінали залишаться на місці. Originals stay in place.'});
       if(!result.response)copyProjects(old,data);
     }
@@ -494,11 +501,17 @@ async function smokeTest(){
   }
   if(output.image?.getSize().width!==1280||output.image?.getSize().height!==720)throw Error('Wrong Program dimensions');
   report('720p25 selected');
+  if(!await run('document.querySelector("#lc-input option[value=\\"motion:\\"]")!==null'))throw Error('Motion source missing');
   await run('document.querySelector("#lc-camera").click()');
   for(let i=0;i<40&&!output.active;i++)await sleep(100);
   if(!output.active)throw Error('Camera start');
   await sleep(250);
   if(output.sent>1)throw Error('Unrequested video before camera open');
+  if(soak){
+    await (await import('./soak.mjs')).soak(run,output,report,90);
+    report('PASS 90 min');
+    return quit();
+  }
   const loopStart=performance.now();
   await (await import('./monitor-test.mjs')).testMonitor(program,panel,report);
   for(let n=0;n<35&&output.reading;n++)await sleep(100);
@@ -559,7 +572,7 @@ async function smokeTest(){
 function fail(err){
   if(closing)return;
   report(err.stack||err);
-  if(!smoke)dialog.showErrorBox('LazyCue Studio 2',err.message);
+  if(!smoke)dialog.showErrorBox('LazyCue Studio 3 Alpha',err.message);
   void quit(1);
 }
 async function quit(code=0){

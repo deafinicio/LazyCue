@@ -1,3 +1,46 @@
+# LazyCue Studio 3.0.0-alpha.1 · Windows x64
+
+## Встановлення та перший тест
+
+Alpha працює окремо від 2.6.0. Залиш стандартну теку встановлення **LazyCue Studio 3 Alpha**. Кожна версія має власний ярлик, камеру, профіль Electron, правило LAN та дані. На першому запуску можна скопіювати проєкти й медіа з 2.x або, якщо 2.x немає, з 1.x. Зміни копії залишаються в Alpha. Локальні чернетки браузера, паролі, налаштування обладнання й мережі потрібно налаштувати окремо. Для повернення закрий Alpha та вибери у програмі відеозв’язку попередню камеру. Не використовуй один пристрій захоплення або порт LAN у двох студіях одночасно.
+
+1. У «Налаштування → Відео» вибери роздільну здатність і частоту виходу ATEM. Доступні 720p і 1080p з 25, 29,97, 30, 50, 59,94 і 60 FPS. Значення 29,97 і 59,94 відповідають 30000/1001 і 60000/1001. Для зміни профілю зупини CAM, REC і LIVE. Після зміни повторно відкрий камеру у клієнті.
+2. До ефіру застосуй тестове джерело «Рух і номер кадру». Переконайся, що лічильники згори й знизу однакові. Увімкни CAM та вибери **LazyCue Virtual Camera 3 Alpha**. У Meet мікрофон вибирається окремо.
+3. У «Статистиці» порівняй джерело, частоту перемальовування, Program і кожного клієнта камери. Повтори з відео ATEM, графікою та PiP. Збережи звіти JSON для порівняння однакових сцен. Статичний кадр може відтворюватися багато разів.
+4. У разі втрати сигналу можна показувати чорний кадр або заставку. Камера без нових подій кадру понад 2,5 с вважається завислою. Цей поріг не застосовується до нерухомого захоплення екрана. Після фізичного від’єднання підключи пристрій, онови список та знову застосуй джерело.
+5. Для REC / LIVE зроби запис оплеску. Якщо звук випереджає рух, задай додатну затримку звуку до 1500 мс. Якщо звук запізнюється, від’ємне значення затримає відео до 120 мс з точністю до кадру. У Meet ця корекція не діє. LIVE отримує запит на порції WebM кожні 250 мс, локальний запис кожну секунду. Фактичний час залежить від кодека та мережі.
+
+## Settings and camera diagnostics
+
+Alpha installs separately. Keep the default folder. It can copy projects and media once from the previous installation. Device, LAN, credential and browser preferences are separate. Close Alpha before switching back to Studio 2. Avoid concurrent use of the same capture device or port.
+
+- Match the output profile to the source. Choose **Motion and frame ID** before a show, apply it on air, start CAM and open **LazyCue Virtual Camera 3 Alpha**. Check the counters at both edges. Reopen the client after a profile change. Try real footage with the same scene and overlays, then compare JSON reports under **Settings → Statistics**.
+- DirectShow RGB remains available. Optional NV12 and YUY2 use BT.709 limited range at native HD sizes. DirectShow VideoInfo consumers may assume another matrix. Check the colour chart in the receiver before using YUV. For an unexpected tint, turn off YUV and reopen the camera. Phase adjustment is opt-in and limited to 0.25 ms per fresh frame. Keep it off unless repeated tests show an improvement.
+- D3D11 startup checks compare animated markers at four heights. Direct publishing bypasses the main process pixel buffer for camera-only demand. Recording, LAN snapshots and compatibility modes retain a bitmap path. If you see artefacts, turn off direct publish. If needed, choose Compatibility and restart.
+- Optional Windows 11 Media Foundation exposes a second, session-only camera. The helper relays NV12 through a per-session local pipe. The first frames compare D3D11 compute and CPU output. Mismatch, slower conversion or unavailable hardware selects CPU. A failed MF startup leaves DirectShow active. Never select a LazyCue camera as its own input.
+- A missing signal can display black or a standby slate. After unplugging, refresh sources and reapply the input. Positive REC / LIVE sync delays audio up to 1500 ms. Negative values delay video up to 120 ms, quantized to frames. Use a recorded clap to calibrate. Conferencing apps use their own microphone input.
+
+### Reading the measurements
+
+The graph shows up to 60 one-second intervals. Each camera client has an anonymous ID. Unique FPS counts new publication serials, including new paints of identical pixels. CAM displays the highest client rate. A black count tracks missing frames while the bus is active, including startup. It does not inspect image brightness. Age measures publication to filter acquisition. Readback includes worker scheduling. Render measures CPU submission. GPU process CPU is host CPU usage, not GPU utilization. p50, p95 and maximum describe samples polled at 50 ms intervals. No metric implies glass-to-glass latency or automatic A/V drift correction.
+
+### Validation and rollback
+
+- Run npm test, npm run check, the compositor and video editor browser tests, and the Windows workflow. The Windows lane exercises concurrent readers, WARP, a DirectShow loopback, packaging, installation and removal. WARP validates shader output on a software device.
+- Optional real-time endurance test on a dedicated Windows PC with Alpha installed and all camera clients closed. Run the command below in PowerShell. The test uses temporary projects, puts a moving pattern on the Alpha camera at 720p25, and samples delivery every five seconds. Inspect the log for stalls and memory growth. Also test a 90-minute real session with ATEM, overlays, recording and a separate Meet receiver at the target profile. Compare audio alignment near the beginning and end.
+- Before promoting a release, confirm direct publishing on physical hardware, Windows 11 MF activation/removal, actual YUV negotiation, multi-client behaviour, colour, long-session memory and lip sync. Remove only Alpha to roll back. Its data is in %LOCALAPPDATA%\LazyCueStudio3Alpha\Data.
+
+```powershell
+& "$env:ProgramFiles\LazyCue Studio 3 Alpha\LazyCue.exe" --studio-test --soak-90
+Get-Content "$env:TEMP\LazyCue-3-soak.log" -Wait
+```
+
+The optional MF component adapts the [Microsoft Windows-Camera sample](https://github.com/microsoft/Windows-Camera/tree/626f8b19c5f367602f2e89c6b314573d3776c9df/Samples/VirtualCamera) under MIT. The installer carries the modified source and license. The source revision and WIL version are pinned in studio2/mf/build.ps1.
+
+---
+
+## Архів версій 2.x / Studio 2.x history
+
 # LazyCue Studio 2.6.0 · Windows x64
 
 ## Прискорення Program у Windows

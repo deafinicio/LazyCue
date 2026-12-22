@@ -31,8 +31,8 @@ window.addEventListener('DOMContentLoaded',()=>{
     '#lc-input{min-width:145px;max-width:240px}#lc-strip b{font-family:inherit}'
   ].join('\n');
   document.head.append(style);
-  document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 3.0.0-alpha.1';
+  document.title='LazyCue Studio 3 Alpha';
+  $('about').textContent='LazyCue Studio · 3.0.0-alpha.1';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -129,6 +129,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ipc.on('audio-levels',(_,data)=>levels(data));
   const perf=document.createElement('output');
   perf.id='lc-perf';
+  perf.textContent=t('Збір статистики…','Collecting statistics…');
   perf.style.cssText='font-variant-numeric:tabular-nums;color:inherit';
   perf.setAttribute('aria-live','off');
   options.append(perf);

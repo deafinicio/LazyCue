@@ -22,7 +22,7 @@ export async function testMonitor(program,panel,report){
   if(ready!==true)throw Error('Missing monitor bars '+JSON.stringify(ready));
   report('Program and Rehearsal bars OK');
   await run(`(async()=>{
-    const camera=(await navigator.mediaDevices.enumerateDevices()).find(d=>d.kind==='videoinput'&&d.label.includes('LazyCue Virtual Camera'));
+    const camera=(await navigator.mediaDevices.enumerateDevices()).find(d=>d.kind==='videoinput'&&d.label.includes('LazyCue Virtual Camera 3 Alpha'));
     window.monitorStream=await navigator.mediaDevices.getUserMedia({
       video:{deviceId:{exact:camera.deviceId},width:{exact:1280},height:{exact:720}},audio:false
     });

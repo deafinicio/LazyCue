@@ -2,13 +2,13 @@
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Requires disposable GitHub runner' }
 $installer = (Get-ChildItem dist/*.exe -File | Select-Object -First 1).FullName
-$dir = Join-Path $env:RUNNER_TEMP "LazyCue Studio 2"
-$key = 'Registry::HKEY_CLASSES_ROOT\CLSID\{96948BD4-640C-4A80-8666-912BD3E70010}\InprocServer32'
+$dir = Join-Path $env:RUNNER_TEMP "LazyCue Studio 3 Alpha"
+$key = 'Registry::HKEY_CLASSES_ROOT\CLSID\{94576A49-B520-44E3-8666-912BD3E70010}\InprocServer32'
 if (Test-Path $key) { throw 'Unexpected existing class' }
 $setup = Start-Process $installer -ArgumentList "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /DIR=""$dir""" -Wait -PassThru
 if ($setup.ExitCode) { throw "Setup exit $($setup.ExitCode)" }
 try {
-    $name = 'LazyCue Studio 2 - Private LAN TCP 3000'
+    $name = 'LazyCue Studio 3 Alpha - Private LAN TCP 3000'
     $rule = Get-NetFirewallRule -DisplayName $name -ErrorAction Stop
     $portFilter = $rule | Get-NetFirewallPortFilter
     if ($rule.Profile -ne 'Private' -or $rule.Direction -ne 'Inbound' -or $rule.Action -ne 'Allow' -or

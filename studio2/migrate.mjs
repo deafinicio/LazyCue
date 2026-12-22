@@ -7,7 +7,7 @@ export function copyProjects(from,to) {
   if(fs.existsSync(to)||!fs.existsSync(path.join(from,'state.json')))return false;
   const data=JSON.parse(fs.readFileSync(path.join(from,'state.json'),'utf8'));
   if(data.version!==1||!data.live?.slate||!data.live.timer||!Array.isArray(data.queue))
-    throw Error('Unexpected LazyCue 1.x project format');
+    throw Error('Unexpected LazyCue project format');
   fs.mkdirSync(path.dirname(to),{recursive:true});
   const temp=fs.mkdtempSync(to+'.import-');
   try{

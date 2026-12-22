@@ -1,5 +1,6 @@
 // Dedicated per-session producer. No cross-session writable shared memory.
 #include "link.hpp"
+#include "compute.hpp"
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfvirtualcamera.h>
@@ -35,7 +36,12 @@ static void serve(HANDLE pipe,HANDLE stop,int h,LONG epoch){
     FrameBus bus;
     int w=FrameBus::width(h);
     std::vector<BYTE> yuv(w*h*3/2);
+    lazycue::Converter converter;
+    bool accelerated=converter.open(w,h);
+    std::vector<BYTE> compare(accelerated?yuv.size():0);
     LONG64 last=-1;
+    int remaining=3;
+    LONG64 gpuTime=0,cpuTime=0;
     while(WaitForSingleObject(stop,0)==WAIT_TIMEOUT&&connectClient(pipe,stop)){
         BYTE request;
         while(WaitForSingleObject(stop,0)==WAIT_TIMEOUT&&transfer(pipe,&request,1,false,500)&&request==1){
@@ -53,7 +59,21 @@ static void serve(HANDLE pipe,HANDLE stop,int h,LONG epoch){
                     memset(yuv.data()+w*h,128,w*h/2);
                     c->black++;last=-1;
                 }else{
-                    if(last!=r.frame->serial)yuv709(r.frame->pixels,yuv.data(),w,h,true);
+                    if(last!=r.frame->serial){
+                        const auto pixels=r.frame->pixels;
+                        if(accelerated&&remaining){
+                            const auto start=FrameBus::now();
+                            accelerated=converter.convert(pixels,compare.data());
+                            const auto mid=FrameBus::now();
+                            yuv709(pixels,yuv.data(),w,h,true);
+                            const auto end=FrameBus::now();
+                            if(remaining<3){gpuTime+=mid-start;cpuTime+=end-mid;}
+                            if(compare!=yuv||(--remaining==0&&gpuTime>=cpuTime))accelerated=false;
+                        }else{
+                            if(accelerated)accelerated=converter.convert(pixels,yuv.data());
+                            if(!accelerated)yuv709(pixels,yuv.data(),w,h,true);
+                        }
+                    }
                     else ++c->repeats;
                     c->age=t-r.frame->stamp;
                     last=r.frame->serial;
@@ -74,7 +94,7 @@ static int start(){
     if(!FrameBus::width(h))return 3;
     ComPtr<IMFVirtualCamera> cam;
     HRESULT hr=MFCreateVirtualCamera(MFVirtualCameraType_SoftwareCameraSource,
-        MFVirtualCameraLifetime_Session,MFVirtualCameraAccess_CurrentUser,L"LazyCue Virtual Camera MF",
+        MFVirtualCameraLifetime_Session,MFVirtualCameraAccess_CurrentUser,L"LazyCue Virtual Camera 3 Alpha MF",
         L"{EFE17B07-E470-4544-9989-49A510D0FF05}",nullptr,0,&cam);
     if(FAILED(hr))return 4;
     if(FAILED(cam->SetGUID(channelKey,channel))||FAILED(cam->SetUINT32(heightKey,h))||
