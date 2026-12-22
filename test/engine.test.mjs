@@ -54,6 +54,7 @@ test('static frames travel once, backpressure counts misses, a new paint refresh
   out.paint(image);
   ready();out.tick(start+33);
   ready();out.tick(start+66);
+  out.requested=true;
   out.child={stdin:{writableNeedDrain:true}};
   out.tick(start+99);
   out.paint(image);
@@ -62,4 +63,27 @@ test('static frames travel once, backpressure counts misses, a new paint refresh
   assert.equal(packets[1],null);
   assert.equal(packets[2],bitmap);
   assert.deepEqual(out.stats(start+1000),{cameraFps:0,recordFps:3,dropped:2,skipped:1});
+});
+
+test('camera sends only requested frames and repeats static frames with one byte',()=>{
+  const out=new VideoOutput('',()=>{},{});
+  clearInterval(out.timer);
+  let copies=0;
+  const bitmap=Buffer.alloc(1920*1080*4);
+  const image={getSize:()=>({width:1920,height:1080}),toBitmap:()=>{copies++;return bitmap},resize:()=>({toJPEG:()=>null})};
+  const writes=[];
+  const pipe={writableNeedDrain:false,write:b=>writes.push(b.length===1?b[0]:b.length)};
+  out.child={stdin:pipe};
+  for(let i=0;i<30;i++){out.paint(image);out.tick()}
+  assert.equal(copies,0);
+  assert.deepEqual(writes,[]);
+  for(let i=0;i<2;i++){out.requested=true;out.flushCamera()}
+  assert.equal(copies,1);
+  assert.deepEqual(writes,[1,bitmap.length,0]);
+  pipe.writableNeedDrain=true;
+  out.paint(image);out.requested=true;out.flushCamera();
+  assert.equal(copies,1);
+  pipe.writableNeedDrain=false;
+  out.flushCamera();
+  assert.equal(copies,2);
 });

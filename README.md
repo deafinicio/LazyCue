@@ -2,7 +2,9 @@
 
 # LazyCue Studio 2 · Desktop studio for Windows
 
-[Studio 2.2.0 guide](STUDIO2.md#en) · [Windows installer](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.0)
+[Studio 2.2.1 guide](STUDIO2.md#en) · [Windows installer](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.1)
+
+**2.2.1** · Recording peak meters, stereo mix protection and on-demand virtual camera frames.
 
 **2.2** · Multi-source video scenes with independent rehearsal, filters and Quick Control switching.
 

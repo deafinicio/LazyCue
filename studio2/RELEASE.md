@@ -1,23 +1,21 @@
-# LazyCue Studio 2.2.0 · Windows x64
+# LazyCue Studio 2.2.1 · Windows x64
 
-## 2.2.0 · Відеосцени
+## 2.2.1 · Якість відео й звуку
 
-1. На студійному ПК відкрий **Сцени → + Відеосцена**. Введи назву. Додай камеру, USB-вихід ATEM, вікно, дисплей, чорний кадр або тестовий сигнал. Перше джерело займає весь кадр, наступні з’являються внизу праворуч. Кількість шарів залежить від ресурсів ПК.
-2. У «Репетиції» перетягуй шар або змінюй розмір за нижній правий кут. Точні координати задаються в пікселях полотна 1920 × 1080. Обертання задається в градусах, обрізання з кожного боку у відсотках. Доступні прозорість, яскравість, контраст, насиченість і розмиття.
-3. Стрілки змінюють порядок. Однакова назва групи дає змогу рухати шари разом. Закріплений учасник блокує спільний рух. Щоб змінити недоступний вхід, обери шар, онови список джерел, вибери новий вхід та натисни «Замінити».
-4. Обери склейку, згасання або шторку. **Зберегти** оновлює проєкт. **В ефір** перемикає тільки відео. Графічні сцени, титри, таймери та звук керуються окремо. Під час переходу попередній кадр фіксується. Після перемикання можна продовжувати редагування у «Репетиції».
-5. У **Quick Control → + Кнопка → Відеосцена** признач збережену сцену. Оператор у LAN отримує назви й ідентифікатори сцен. Дозвіл на показ екрана або вікна діє до закриття програми. Після перезапуску відкрий таку сцену на ПК та перевір джерела перед керуванням з телефона. Видалення сцени потребує перепризначення її кнопок.
+- У «Звук / PiP» перед REC обери запит Mono або Stereo, режим буфера та цільові бітрейти. Типові налаштування — Stereo, збалансований буфер, Opus 192 кбіт/с і VP8 8 Мбіт/с. Для деталізованого запису доступні 12 та 16 Мбіт/с. Більші значення збільшують розмір файлу й можуть підвищити навантаження. LIVE використовує AAC 192 кбіт/с.
+- Під час REC / REC + LIVE індикатори A і B показують піки після підсилення. Наведи курсор, щоб побачити частоту й кількість каналів, які повідомив вхід. Запит 48 кГц і стерео не гарантує підтримки пристроєм. OUT показує суму після стереолімітера до кодування. LIM показує зниження рівня. Стеля −2 dBFS стосується піків відліків, не міжсемплових піків або декодованого файлу. Якщо LIM спрацьовує постійно, зменш підсилення.
+- Віртуальна камера передає лише відео. У Meet вибери Blackmagic або інший мікрофон окремо. Регулятор затримки REC / LIVE, рівні та лімітер не змінюють цей мікрофон. Для перевірки синхронізації запиши плескання на стороні учасника та порівняй звук із моментом контакту долонь.
+- IN показує розміри й заявлену частоту активних відеовходів. CAM показує відповіді на запити DirectShow, включно з повторами. Після стартового кадру без запиту повні кадри не передаються. Програма використовує події декодованих кадрів із резервним таймером, sRGB і високоякісне масштабування. Вихід залишається 1080p30.
 
-## 2.2.0 · Video scenes
+## 2.2.1 · Video and audio quality
 
-1. In **Scenes → + Video scene**, name a scene and add cameras, ATEM USB video, windows, displays, black or bars. The first layer fills the frame. Additional layers start at the bottom right. Capacity depends on hardware.
-2. Drag layers in Rehearsal or resize with the bottom-right handle. Set coordinates in 1920 × 1080 pixels, rotation in degrees and crop percentages. Adjust opacity, brightness, contrast, saturation and blur.
-3. Reorder with arrows. Matching group names link movement. A locked member prevents group movement. Refresh and use Replace to rebind a missing source.
-4. Choose Cut, Fade or Wipe. **Save** updates the project. **Take** changes the live video independently of graphics and audio. Transitions use a snapshot of the outgoing frame. Subsequent edits stay in Rehearsal.
-5. Assign a saved video scene in **Quick Control → + Button → Video scene**. Remote controls receive scene names and IDs. Display permissions last until exit. Reopen and check display scenes on the PC after restarting. Reassign pads if their scene was deleted.
+- In Audio / PiP choose a mono or stereo input preference, audio buffer and target rates before recording. Defaults are stereo, balanced, Opus 192 kbps and VP8 8 Mbps. Optional VP8 12/16 Mbps increases disk use and may cost more CPU. LIVE targets AAC 192 kbps.
+- During REC / REC + LIVE, A and B show post-gain peaks. Hover for reported input sample rate and channel count. The 48 kHz stereo request is best effort. OUT measures the mix after the stereo-linked limiter, before encoding. The −2 dBFS sample ceiling does not guarantee true peaks or decoded levels. Reduce gain if LIM shows sustained reduction.
+- The virtual camera carries video only. Choose Blackmagic or another microphone in Meet. Recording delay and protection do not affect that microphone. Check lip sync with a clap recorded on a receiving device.
+- IN shows active input sizes and reported rates. CAM counts DirectShow deliveries including repeats. After initialization full frames travel on demand. Video uses decoded frame callbacks with a timer fallback, sRGB and high-quality scaling. Output remains 1080p30.
 
 Закрий LazyCue та програми, що використовують віртуальну камеру. Інсталятор без цифрового підпису. Звір SHA-256 із SHA256SUMS.txt та запусти від адміністратора.
 
 Close LazyCue and camera clients. Verify the unsigned installer against SHA256SUMS.txt and run as administrator.
 
-[Посібник / Guide](https://github.com/deafinicio/LazyCue/blob/v2.2.0/STUDIO2.md)
+[Посібник / Guide](https://github.com/deafinicio/LazyCue/blob/v2.2.1/STUDIO2.md)

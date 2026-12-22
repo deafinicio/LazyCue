@@ -13,9 +13,26 @@ static uint32_t input[height][width], output[height][width];
 int main() {
     if (_setmode(_fileno(stdin), _O_BINARY) == -1) return 1;
     SharedImageMemory channel(0);
-    while (fread(input, 1, sizeof input, stdin) == sizeof input) {
-        if (!channel.SendIsReady()) continue;
-        for (int y = 0; y < height; ++y) {
+    if (_setmode(_fileno(stdout), _O_BINARY) == -1) return 1;
+    // The first frame initializes width/height before Receive can signal Want.
+    // A zero heartbeat also lets an orphan exit when the parent closes stdout.
+    bool bootstrap = true, requested = false;
+    for (;;) {
+        if (!channel.SendIsReady()) {
+            if (putchar(0) == EOF || fflush(stdout)) break;
+            Sleep(50);
+            continue;
+        }
+        if (!bootstrap && !requested && !channel.WaitForRequest()) {
+            if (putchar(0) == EOF || fflush(stdout)) break;
+            continue;
+        }
+        if (putchar(1) == EOF || fflush(stdout)) break;
+        const int fresh = getchar();
+        if (fresh == EOF) break;
+        if (fresh != 1 && (fresh != 0 || bootstrap)) return 4;
+        if (fresh && fread(input, 1, sizeof input, stdin) != sizeof input) break;
+        if (fresh) for (int y = 0; y < height; ++y) {
             // SSE2 is baseline on x64. Convert four pixels and flip rows in one pass.
             const __m128i green = _mm_set1_epi32(0xff00);
             const __m128i red = _mm_set1_epi32(0xff0000);
@@ -33,6 +50,9 @@ int main() {
             SharedImageMemory::MIRRORMODE_DISABLED, 1000,
             reinterpret_cast<const uint8_t*>(output));
         if (status == SharedImageMemory::SENDRES_TOOLARGE) return 2;
+        bootstrap = false;
+        // Send itself consumes a pending request when it returns SENDRES_OK.
+        requested = status == SharedImageMemory::SENDRES_OK;
     }
     return ferror(stdin) ? 3 : 0;
 }

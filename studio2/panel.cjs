@@ -26,7 +26,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 2.2.0';
+  $('about').textContent='LazyCue Studio 2 · 2.2.1';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<b>STUDIO 2</b><select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-more">•••</button><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -59,6 +59,66 @@ window.addEventListener('DOMContentLoaded',()=>{
   render.append(gpu,t('GPU для кадрів REC','GPU for REC frames'));
   controls.insertBefore(render,$('stream').parentElement);
   controls.insertBefore(label,$('stream').parentElement);
+  const quality=document.createElement('div');
+  quality.style.cssText='display:flex;align-items:center;flex-wrap:wrap;gap:10px;width:100%';
+  options.append(quality);
+  const settings={};
+  function preference(key,title,values){
+    const box=document.createElement('label');
+    const select=document.createElement('select');
+    select.id='lc-'+key;
+    for(const [value,text] of values)select.add(new Option(text,value));
+    const saved=localStorage.getItem(select.id);
+    if(values.some(([value])=>String(value)===saved))select.value=saved;
+    select.onchange=()=>localStorage.setItem(select.id,select.value);
+    box.append(title,select);quality.append(box);
+    settings[key]=select;
+  }
+  preference('latency',t('Буфер','Buffer'),[['balanced',t('Збалансований','Balanced')],
+    ['interactive',t('Мала затримка','Low latency')],['playback',t('Стабільний','Stable')]]);
+  preference('channels',t('Запит входу','Input request'),[[2,'Stereo'],[1,'Mono']]);
+  preference('audioRate','Opus',[[192000,'192 kbps'],[256000,'256 kbps']]);
+  preference('videoRate','VP8',[[8000000,'8 Mbps'],[12000000,'12 Mbps'],[16000000,'16 Mbps']]);
+  $('delay').parentElement.firstChild.textContent=t('Затримка REC / LIVE (мс) ','REC / LIVE delay (ms) ');
+  const hint=document.createElement('small');
+  hint.textContent=t('У Meet звук іде з обраного там мікрофона. Затримка та лімітер діють лише на REC / LIVE.',
+    'Meet uses its own microphone selection. Delay and limiter affect REC / LIVE only.');
+  quality.append(hint);
+  const meters=document.createElement('div');
+  meters.style.cssText='display:flex;gap:12px;align-items:center;flex-wrap:wrap;width:100%;font-variant-numeric:tabular-nums';
+  options.append(meters);
+  const readings=['A','B','OUT'].map(name=>{
+    const group=document.createElement('div');
+    group.style.cssText='display:grid;gap:4px;flex:1 1 170px';
+    const text=document.createElement('span'),bar=document.createElement('meter');
+    bar.setAttribute('aria-label',name+' dBFS');
+    bar.min=-60;bar.max=4;bar.low=-6;bar.high=0;bar.optimum=-18;
+    bar.style.cssText='height:14px;width:100%';
+    group.append(text,bar);meters.append(group);
+    return {name,bar,text};
+  });
+  const reduction=document.createElement('span'),reset=document.createElement('button');
+  reset.textContent=t('Скинути піки','Reset peaks');
+  reset.type='button';
+  meters.append(reduction,reset);
+  const maxima=[0,0,0];
+  function levels({peaks,formats}){
+    const db=v=>v>0?20*Math.log10(v):-Infinity;
+    const label=v=>db(v)<-60?'−∞':db(v).toFixed(1);
+    readings.forEach(({name,bar,text},i)=>{
+      const value=peaks[i];
+      maxima[i]=Math.max(maxima[i],value);
+      bar.value=Math.max(-60,db(value));
+      text.style.color=maxima[i]>=1?'#f07878':'';
+      text.textContent=name+'  '+label(value)+' dBFS · max '+label(maxima[i]);
+      bar.title=text.title=formats[i]||'';
+    });
+    reduction.textContent='LIM −2 dBFS · '+(peaks[3]>0.001?label(1-peaks[3]):'0')+' dB';
+    reduction.style.color=peaks[3]>0.02?'#e2ac51':'';
+  }
+  reset.onclick=()=>{maxima.fill(0);levels({peaks:[0,0,0,0],formats:[]})};
+  reset.onclick();
+  ipc.on('audio-levels',(_,data)=>levels(data));
   const perf=document.createElement('output');
   perf.id='lc-perf';
   perf.style.cssText='font-variant-numeric:tabular-nums;color:inherit';
@@ -67,7 +127,8 @@ window.addEventListener('DOMContentLoaded',()=>{
   ipc.on('performance',(_,s)=>{
     const text=[t('CPU системи ','System CPU ')+s.cpu+'%'];
     const missed=t('пропущено','missed');
-    if(s.camera)text.push('CAM '+s.cameraFps+' FPS · '+missed+' '+s.dropped);
+    if(s.formats)text.push('IN '+s.formats);
+    if(s.camera)text.push(s.reading?'CAM '+s.cameraFps+' FPS · '+missed+' '+s.dropped:t('CAM · очікує підключення','CAM · waiting for client'));
     if(s.recording)text.push('REC '+s.recordFps+' FPS · '+missed+' '+s.skipped+' · '+s.renderer);
     if(s.codec)text.push('LIVE '+s.codec+(s.codec==='libx264'&&encoder.value!=='libx264'?t(' (резерв)',' (fallback)'):''));
     perf.textContent=text.join('   |   ');
@@ -95,6 +156,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   $('lc-more').onclick=()=>{options.hidden=!options.hidden};
   rec.title=t('Запис у папку «Відео» · WebM','Record to Videos · WebM');
   const errors={
+    'Mix failed':t('Помилка обробки звуку','Audio processing error'),
     GPU:t('Втрачено контекст GPU. Вимкни GPU для кадрів REC і перезапусти запис','GPU context lost. Disable GPU for REC frames and restart recording'),
     ENOSPC:t('Бракує місця на диску','Disk full'),
     EACCES:t('Немає дозволу на запис','Write permission denied'),
@@ -121,7 +183,9 @@ window.addEventListener('DOMContentLoaded',()=>{
     gpu.disabled=encoder.disabled=second.disabled=audio.disabled=r.recording;
     $('broadcast').disabled=r.recording;
     $('stream').disabled=r.recording;
-    if(r.starting)$('lc-saved').textContent='';
+    for(const control of Object.values(settings))control.disabled=r.recording;
+    if(r.starting){$('lc-saved').textContent='';reset.onclick()}
+    if(!r.recording)levels({peaks:[0,0,0,0],formats:[]});
     if(r.path||r.error){
       options.hidden=false;
       $('lc-saved').textContent=[errors[r.error]||r.error,r.path].filter(Boolean).join(' · ');
@@ -139,7 +203,9 @@ window.addEventListener('DOMContentLoaded',()=>{
     if(rec.disabled)return;
     if(!audio.disabled&&second.value&&audio.value===second.value)throw Error(t('Вибери різні входи','Select different inputs'));
     rec.disabled=true;
-    try{await call('record',{start:rec.getAttribute('aria-pressed')!=='true',encoder:encoder.value,gpu:gpu.checked,device:{inputs:[audio.value,second.value],mix:mix()},url});$('stream').value=''}
+    try{await call('record',{start:rec.getAttribute('aria-pressed')!=='true',encoder:encoder.value,gpu:gpu.checked,device:{
+      inputs:[audio.value,second.value],mix:mix(),latency:settings.latency.value,
+      channels:+settings.channels.value,audioRate:+settings.audioRate.value,videoRate:+settings.videoRate.value},url});$('stream').value=''}
     catch(e){rec.disabled=false;throw e}
   })}
   const input=$('lc-input'),info=$('lc-info'),cam=$('lc-camera'),lan=$('lc-lan');

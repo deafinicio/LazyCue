@@ -97,13 +97,15 @@ async function main(){
     return stats;
   }
   let previous=cpuTimes();
+  let formats='';
+  ipcMain.on('source-formats',(event,value)=>{if(trusted(event,program))formats=value});
   const telemetry=setInterval(()=>{
     const current=cpuTimes();
     const elapsed=current.total-previous.total;
     const cpu=elapsed>0?100*(1-(current.idle-previous.idle)/elapsed):0;
     previous=current;
-    notify('performance',{...output.stats(),cpu:Math.round(cpu*10)/10,
-      camera:output.active,recording:!!output.recording,renderer:output.renderer,
+    notify('performance',{...output.stats(),formats,cpu:Math.round(cpu*10)/10,
+      camera:output.active,reading:!!output.reading,recording:!!output.recording,renderer:output.renderer,
       codec:recorder?.streaming?recorder.codec:null});
   },1000);
   telemetry.unref();
@@ -150,6 +152,10 @@ async function main(){
   ipcMain.handle('record-chunk',(e,packet)=>{
     if(!trusted(e,program))throw Error('Window');
     return recorder.chunk(packet);
+  });
+  ipcMain.on('audio-levels',(e,data)=>{
+    if(trusted(e,program)&&data.id===recorder.id&&recorder.started&&!recorder.stopping)
+      notify('audio-levels',data);
   });
   ipcMain.on('record-ready',(e,id,renderer)=>{
     if(trusted(e,program)&&id===recorder.id&&!recorder.stopping&&!recorder.finishing){
@@ -248,6 +254,21 @@ async function smokeTest(){
   }
   if(studio.server.listening||!frames.preview||!await run('!document.querySelector("#app").hidden'))throw Error('Offline boot');
   report('offline');
+  // Load the actual processor via the offline HTTP transport on Windows.
+  report(await program.webContents.executeJavaScript(`(async()=>{
+    const audio=new OfflineAudioContext(2,4800,48000);
+    await audio.audioWorklet.addModule('/studio-audio.js');
+    const mix=new AudioWorkletNode(audio,'studio-mix',{numberOfInputs:2,outputChannelCount:[2]});
+    for(let i=0;i<2;i++){
+      const tone=audio.createConstantSource();
+      tone.connect(mix,0,i);tone.start();
+    }
+    mix.connect(audio.destination);
+    const buffer=await audio.startRendering();
+    const peak=Math.max(...buffer.getChannelData(0));
+    if(peak<0.78||peak>0.795)throw Error('Limiter '+peak);
+    return 'Audio peak '+peak;
+  })()`));
   await run('document.querySelector("#nav [data-tab=scenes]").click()');
   for(let i=0;i<30&&!await run('!!document.querySelector("#vs select option")');i++)await sleep(100);
   if(!await run('!!document.querySelector("#vs select option")'))throw Error('Scene editor missing');
@@ -256,10 +277,17 @@ async function smokeTest(){
   await run('document.querySelector("#lc-camera").click()');
   for(let i=0;i<40&&!output.active;i++)await sleep(100);
   if(!output.active)throw Error('Camera start');
+  await sleep(250);
+  if(output.sent>1)throw Error('Unrequested video before camera open');
   report('sending');
   report(await run(fs.readFileSync(path.join(root,'loopback.js'),'utf8')));
   if(!output.active||output.sent<5||!frames.program)throw Error('No camera frames');
   report('frames '+output.sent);
+  for(let n=0;n<35&&output.reading;n++)await sleep(100);
+  const idle=output.sent;
+  await sleep(350);
+  if(output.sent!==idle)throw Error('Camera continued after disconnect');
+  report('Idle camera traffic stopped');
   await run('document.querySelector("#lc-camera").click()');
   await sleep(250);
   if(output.active)throw Error('Camera stop');

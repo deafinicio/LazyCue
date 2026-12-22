@@ -12,9 +12,11 @@ function compositor(ipc){
   const surface=canvas(),proof=canvas(640,360),thumb=canvas(640,360),bars=canvas();
   surface.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
   document.body.prepend(surface);
-  const ctx=surface.getContext('2d',{alpha:false});
+  const ctx=surface.getContext('2d',{alpha:false,colorSpace:'srgb'});
+  ctx.imageSmoothingQuality='high';
   const small=thumb.getContext('2d',{alpha:false});
-  const sample=proof.getContext('2d',{alpha:false});
+  const sample=proof.getContext('2d',{alpha:false,colorSpace:'srgb'});
+  small.imageSmoothingQuality=sample.imageSmoothingQuality='high';
   const test=bars.getContext('2d',{alpha:false});
   ['#eee','#dfdb16','#15dce1','#1cd454','#e227e3','#e73538','#3135ce','#121318'].forEach((color,i)=>{
     test.fillStyle=color;test.fillRect(i*240,0,240,840);
@@ -65,7 +67,9 @@ function compositor(ipc){
       c.restore();
     }
   }
+  let lastDraw=0;
   function draw(){
+    lastDraw=performance.now();
     render(ctx,live,1);
     if(transition){
       const progress=(performance.now()-transition.time)/transition.duration;
@@ -102,7 +106,34 @@ function compositor(ipc){
     }catch(e){ipc.send('source-info',{error:e.message})}
   });
   draw();preview();
-  setInterval(()=>{if(transition||live.layers.some(l=>!l.hidden&&pool.has(key(l))))draw()},1000/30);
+  // Drive composition from decoded frames. Coalesce multiple layers arriving
+  // during one refresh. The watchdog covers transitions and stalled callbacks.
+  function observe(v,id){
+    if(!v.requestVideoFrameCallback)return;
+    function frame(now){
+      if(pool.get(id)!==v)return;
+      v.requestVideoFrameCallback(frame);
+      if(now-lastDraw>=14&&live.layers.some(l=>!l.hidden&&key(l)===id))draw();
+    }
+    v.requestVideoFrameCallback(frame);
+  }
+  setInterval(()=>{
+    const age=performance.now()-lastDraw;
+    if(transition&&age>=15||live.layers.some(l=>{
+      const v=!l.hidden&&pool.get(key(l));
+      return v&&age>=(v.requestVideoFrameCallback?85:15);
+    }))draw();
+  },1000/30);
+  setInterval(()=>{
+    const sources=new Set();
+    for(const l of visible(live)){
+      const v=pool.get(key(l));
+      if(!v)continue;
+      const fps=v.srcObject.getVideoTracks()[0].getSettings().frameRate;
+      sources.add(v.videoWidth+'×'+v.videoHeight+(fps?' @ '+Math.round(fps*100)/100:''));
+    }
+    ipc.send('source-formats',[...sources].join(' · '));
+  },1000);
   setInterval(preview,100);
   async function acquire(l){
     if(['black','bars'].includes(l.kind)||pool.has(key(l)))return;
@@ -133,6 +164,7 @@ function compositor(ipc){
         ipc.send('source-info',{error:'Signal lost · '+(l.label||track.label)});
       };
       pool.set(key(l),v);
+      observe(v,key(l));
     }catch(e){stop(v);throw e}
   }
   // Serialize display requests. Coalesce pointer moves and newer cuts separately.
@@ -256,30 +288,44 @@ ipc.on('record-start',async(_,{device,id})=>{
     s.stream=s.surface.canvas.captureStream(30);
     const channels=device.inputs;
     if(channels.some(Boolean)){
-      s.audio=new AudioContext({sampleRate:48000});
+      s.audio=new AudioContext({sampleRate:48000,latencyHint:device.latency||'balanced'});
+      await s.audio.audioWorklet.addModule('/studio-audio.js');
+      if(s.stopping)return;
+      s.mix=new AudioWorkletNode(s.audio,'studio-mix',{
+        numberOfInputs:2,numberOfOutputs:1,outputChannelCount:[2],
+        channelCount:2,channelCountMode:'explicit',channelInterpretation:'speakers'
+      });
+      const formats=['',''];
+      s.mix.port.onmessage=({data:peaks})=>{
+        if(!s.stopping&&s===session)ipc.send('audio-levels',{id,peaks,formats});
+      };
+      s.mix.onprocessorerror=()=>stopRecording(s,'Mix failed');
       const dest=s.audio.createMediaStreamDestination();
       s.delay=s.audio.createDelay(2);
-      s.delay.connect(dest);
+      s.mix.connect(s.delay).connect(dest);
       s.gains=[];
       s.mics=[];
       for(const [i,key] of channels.entries()){
         if(!key)continue;
-        const mic=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:key},
+        const mic=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:key},sampleRate:{ideal:48000},channelCount:{ideal:device.channels||2},
           echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
         if(s.stopping){mic.getTracks().forEach(t=>t.stop());return}
         s.mics.push(mic);
-        mic.getAudioTracks()[0].onended=()=>stopRecording(s,'Audio disconnected');
+        const track=mic.getAudioTracks()[0];
+        const settings=track.getSettings();
+        formats[i]=(settings.sampleRate||'?')+' Hz · '+(settings.channelCount||'?')+' ch';
+        track.onended=()=>stopRecording(s,'Audio disconnected');
         const gain=s.audio.createGain();
         s.gains[i]=gain;
-        s.audio.createMediaStreamSource(mic).connect(gain).connect(s.delay);
+        s.audio.createMediaStreamSource(mic).connect(gain).connect(s.mix,0,i);
       }
-      applyMix(device.mix);
+      applyMix(device.mix,true);
       await s.audio.resume();
       if(s.stopping)return;
       s.stream.addTrack(dest.stream.getAudioTracks()[0]);
     }
     const mimeType=s.audio?'video/webm;codecs=vp8,opus':'video/webm;codecs=vp8';
-    const recorder=s.recorder=new MediaRecorder(s.stream,{mimeType,videoBitsPerSecond:8000000});
+    const recorder=s.recorder=new MediaRecorder(s.stream,{mimeType,videoBitsPerSecond:device.videoRate||8000000,...(s.audio?{audioBitsPerSecond:device.audioRate||192000}:{})});
     recorder.ondataavailable=e=>{
       if(!e.data.size)return;
       if(s.pending>=5){stopRecording(s,'Disk too slow');return}
@@ -307,6 +353,7 @@ async function finishRecording(s){
   if(s.finishing)return;
   s.finishing=true;
   s.mics?.forEach(m=>m.getTracks().forEach(t=>t.stop()));
+  s.mix?.port.close();
   if(s.audio)await s.audio.close().catch(()=>{});
   s.stream?.getTracks().forEach(t=>t.stop());
   s.surface?.close();
@@ -323,11 +370,15 @@ ipc.on('record-frame',(_,id,bytes)=>{
   }catch(err){stopRecording(session,err.message==='GPU'?'GPU':err.name)}
 });
 
-function applyMix({a,b,delay}){
+function applyMix({a,b,delay},initial=false){
   if(!session?.audio)return;
   const time=session.audio.currentTime;
-  session.gains.forEach((g,i)=>g.gain.setTargetAtTime(i?b:a,time,0.015));
-  session.delay.delayTime.setTargetAtTime(delay,time,0.02);
+  function set(param,value,smoothing){
+    if(initial)param.setValueAtTime(value,time);
+    else param.setTargetAtTime(value,time,smoothing);
+  }
+  session.gains.forEach((g,i)=>set(g.gain,i?b:a,0.015));
+  set(session.delay.delayTime,delay,0.02);
 }
 ipc.on('mix',(_,settings)=>applyMix(settings));
 

@@ -15,6 +15,9 @@ try {
     $filter = $filter.Replace('0x5c2cd55c, 0x92ad, 0x4999','0x96948bd4, 0x640c, 0x4a80').Replace('Unity Video Capture','LazyCue Virtual Camera')
     Set-Content UnityCaptureFilter.cpp $filter -Encoding utf8
     $shared = (Get-Content -Raw shared.inl).Replace('UnityCapture_', 'LazyCueStudio2_')
+    # Wait on the same auto-reset event the DirectShow filter signals for each read.
+    if (!$shared.Contains('bool SendIsReady()')) {throw 'Camera request API changed'}
+    $shared = $shared.Replace('bool SendIsReady()', 'bool WaitForRequest() { return WaitForSingleObject(m_hWantFrameEvent, 200) == WAIT_OBJECT_0; } bool SendIsReady()')
     Set-Content shared.inl $shared -Encoding utf8
     Copy-Item UnityCaptureFilter.cpp,shared.inl,Streams.cpp,Streams.h,UnityCaptureFilter.def,sender.cpp $dest
     msbuild UnityCaptureFilter.vcxproj /m /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /verbosity:minimal

@@ -21,6 +21,8 @@ export class VideoOutput{
     if(!width||!height)return;
     this.image=width===1920&&height===1080?image:image.resize({width:1920,height:1080});
     this.bitmap=null;
+    this.cameraFresh=true;
+    if(this.requested)this.flushCamera();
     this.fresh=true;
     this.dirty=true;
   }
@@ -37,23 +39,57 @@ export class VideoOutput{
     if(!on){
       const child=this.child;
       this.child=null;
+      this.requested=false;
+      this.reading=false;
       child?.stdin.end();
       if(child)setTimeout(()=>{if(child.exitCode===null)child.kill()},1200).unref();
     }else if(!this.child){
       const child=spawn(path.join(this.bin,'camera','Sender.exe'),[],{
-        windowsHide:true,stdio:['pipe','ignore','ignore']});
+        windowsHide:true,stdio:['pipe','pipe','ignore']});
       this.child=child;
+      this.cameraFresh=true;
+      this.reading=this.requested=false;
+      child.stdout.on('data',data=>{
+        if(this.child!==child)return;
+        for(const flag of data){
+          this.reading=flag===1;
+          if(this.reading){
+            this.requested=true;
+            this.flushCamera();
+          }
+        }
+      });
+      child.stdin.on('drain',()=>this.flushCamera());
       const failed=()=>{
         if(this.child!==child)return;
         this.child=null;
         child.kill();
         this.notify({camera:false,error:'Sender.exe'});
       };
+      child.stdout.on('error',failed);
       child.on('error',failed);
       child.on('exit',failed);
       child.stdin.on('error',failed);
     }
     return {camera:this.active};
+  }
+  flushCamera(){
+    if(!this.requested||!this.child||!this.image||this.child.stdin.writableNeedDrain)return;
+    const pipe=this.child.stdin;
+    this.requested=false;
+    if(this.cameraFresh){
+      this.bitmap??=this.image.toBitmap();
+      if(this.bitmap.length!==1920*1080*4){
+        this.dropped++;
+        this.camera(false);
+        this.notify({camera:false,error:'Invalid camera frame'});
+        return;
+      }
+      pipe.write(Buffer.of(1));
+      pipe.write(this.bitmap);
+      this.cameraFresh=false;
+    }else pipe.write(Buffer.of(0));
+    this.sent++;
   }
   stats(now=performance.now()){
     const {time,sent,delivered}=this.sample;
@@ -65,11 +101,9 @@ export class VideoOutput{
   tick(now=performance.now()){
     const missed=Math.max(0,Math.round((now-this.lastTick)*30/1000)-1);
     this.lastTick=now;
-    if(this.child)this.dropped+=missed+Number(!this.image||this.child.stdin.writableNeedDrain);
+    if(this.requested)this.dropped+=missed+Number(!this.image||this.child?.stdin.writableNeedDrain);
     if(this.recording)this.skipped+=missed+Number(!this.image||!this.record);
-    this.refreshMonitor();
-    const ready=this.child&&!this.child.stdin.writableNeedDrain;
-    if((!ready&&!this.record)||!this.image)return;
+    if(!this.record||!this.image){this.refreshMonitor();return}
     this.bitmap??=this.image.toBitmap();
     if(this.bitmap.length!==1920*1080*4)return;
     if(this.record){
@@ -80,9 +114,7 @@ export class VideoOutput{
       this.fresh=false;
       this.delivered++;
     }
-    if(!ready)return;
-    this.child.stdin.write(this.bitmap);
-    this.sent++;
+    this.refreshMonitor();
   }
   close(){clearInterval(this.timer);this.camera(false)}
 }
