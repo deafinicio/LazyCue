@@ -638,12 +638,15 @@ export function createOverlayServer({ desktopFrames=null, easy=false, dataDir = 
       await stopped;
     },
     server, secrets, getState: () => structuredClone(state),
-    async start() {
+    async start(listenPort=port) {
+      if(!Number.isInteger(listenPort)||listenPort<0||listenPort>65535)throw Error('Invalid port');
       if(server.listening)return server.address();
       refreshAddresses();
       await new Promise((resolve,reject)=>{
-        server.once('error',reject);
-        server.listen(port,host,()=>{server.off('error',reject);resolve()});
+        const listening=()=>{server.off('error',failed);resolve()};
+        function failed(error){server.off('listening',listening);reject(error)}
+        server.once('error',failed);
+        server.listen(listenPort,host,listening);
       });
       log('server','listening '+server.address().port);
       if(!hardware)await enableHardware().catch(()=>log('deck','WebSocket unavailable'));

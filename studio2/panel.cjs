@@ -22,14 +22,20 @@ window.addEventListener('DOMContentLoaded',()=>{
     '#lc-strip #lc-record[aria-pressed=true]{background:#fa5950;color:white}#lc-strip #lc-record{color:#ff776e}',
     '#lc-strip small{overflow:hidden;max-width:160px}#lc-net{background:#87909c15;padding:12px;border-radius:8px}',
     '#lc-net button{margin-right:8px}#lc-net code{user-select:all}#lc-net strong{letter-spacing:2px;font-size:22px}#lc-net img{display:block;margin:8px 0}',
+    '#lc-strip{padding:0;margin:0;border:0;background:transparent;flex-wrap:nowrap}#lc-strip button{white-space:nowrap;height:29px;min-height:0;padding:3px 9px}',
+    '#lc-options{display:grid;gap:12px}#lc-options>section:not([hidden]),#lc-lan-box:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}',
+    '#lc-options h3{width:100%;font-size:14px;margin:0}#lc-options :is(input,select){max-width:100%;width:auto}#lc-options label{flex-wrap:wrap}#lc-options input[type=range]{width:132px}#lc-options output{max-width:100%}',
+    '#lc-options #lc-info{font-size:12px;overflow-wrap:anywhere}#lc-info[data-error=true]{color:#ef6655}#lc-lan-box{margin-bottom:12px}#lc-net{width:100%;margin:0;white-space:pre-line}#lc-net output{display:block;color:var(--accent);margin:8px 0}#lc-port{width:95px}',
+    '#lc-net .studio-tools{margin-bottom:8px}#lc-net img{height:auto}#lc-options #lc-perf{line-height:1.6}#lc-strip [aria-pressed=true]{box-shadow:0 0 0 1px currentColor}',
+    '@media(max-width:1100px){.embedded #about,.embedded #clock{display:none}}@media(max-width:780px){#lc-strip button{font-size:10px;padding:3px 5px}.embedded .breadcrumb{display:none}}',
     '#lc-input{min-width:145px;max-width:240px}#lc-strip b{font-family:inherit}'
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 2.2.4';
+  $('about').textContent='LazyCue Studio 2 · 2.3.0';
   const strip=document.createElement('section');
   strip.id='lc-strip';
-  strip.innerHTML='<b>STUDIO 2</b><select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-more">•••</button><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
+  strip.innerHTML='<select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
   const net=document.createElement('section');
   net.id='lc-net';
   net.hidden=true;
@@ -152,9 +158,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   audio.previousElementSibling.textContent=t('Аудіо запису','Recording audio');
   pip.previousElementSibling.textContent=t('У кутку','Picture in picture');
   $('lc-transition').previousElementSibling.textContent=t('Перехід','Transition');
-  $('lc-more').textContent=t('Звук / PiP','Audio / PiP');
-  $('lc-more').onclick=()=>{options.hidden=!options.hidden};
-  rec.title=t('Запис у папку «Відео» · WebM','Record to Videos · WebM');
+  rec.title=t('Почати або зупинити запис · WebM','Start or stop WebM recording');
   const errors={
     'Mix failed':t('Помилка обробки звуку','Audio processing error'),
     GPU:t('Втрачено контекст GPU. Вимкни GPU для кадрів REC і перезапусти запис','GPU context lost. Disable GPU for REC frames and restart recording'),
@@ -195,15 +199,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   note.className='note-box';
   note.textContent=t('CAM · RGB/sRGB. LIVE · H.264 BT.709. REC · WebM з можливістю експорту в MP4 BT.709. Частота залежить від джерела, ПК та програми відеозв’язку.',
     'CAM · RGB/sRGB. LIVE · H.264 BT.709. REC · WebM with optional BT.709 MP4 export. Actual FPS depends on the source, computer and video client.');
-  const overlayTitle=document.createElement('strong');
-  overlayTitle.textContent=t('Полотно графіки','Graphics canvas');
-  line.append(mode,apply,current);block.append(title,line,note,overlayTitle);
-  function mountProfile(){
-    const form=$('output-form');
-    if(form&&!block.isConnected)form.before(block);
-  }
-  new MutationObserver(mountProfile).observe(document.body,{attributes:true,attributeFilter:['data-workspace']});
-  mountProfile();
+  line.append(mode,apply,current);block.append(line,note);
   let selected,camOn=false,recordOn=false,applying=false;
   function lockMode(){
     mode.disabled=apply.disabled=!selected||camOn||recordOn||applying;
@@ -240,9 +236,10 @@ window.addEventListener('DOMContentLoaded',()=>{
     }finally{exportButton.disabled=false}
   };
   function recordStatus(r){
-    recordOn=!!r.recording;lockMode();
+    recordOn=!!r.recording;lockMode();listen.disabled=recordOn;
+    if(recordOn)stopMonitor();
     exportButton.hidden=!r.path||!!r.error;
-    rec.disabled=false;
+    rec.disabled=false;choose.disabled=!!r.recording;
     rec.setAttribute('aria-pressed',String(r.recording));
     rec.textContent=r.starting?t('■ Скасувати','■ Cancel'):r.recording?(r.streaming?'■ REC + LIVE':'■ REC'):'● REC';
     gpu.disabled=encoder.disabled=second.disabled=audio.disabled=r.recording;
@@ -252,31 +249,38 @@ window.addEventListener('DOMContentLoaded',()=>{
     if(r.starting){$('lc-saved').textContent='';reset.onclick()}
     if(!r.recording)levels({peaks:[0,0,0,0],formats:[]});
     if(r.path||r.error){
-      options.hidden=false;
+      if(r.error)message(errors[r.error]||r.error,true);
+
       $('lc-saved').textContent=[errors[r.error]||r.error,r.path].filter(Boolean).join(' · ');
     }
   }
   ipc.on('record',(_,r)=>recordStatus(r));
   ipc.on('stream-error',(_,error)=>{
     rec.textContent='■ REC';
-    options.hidden=false;
+
     $('lc-saved').textContent=t('Ефір зупинено, запис триває','Stream stopped, recording continues')+' · '+(errors[error]||errors.unknown);
   });
-  $('broadcast').onclick=()=>{if($('stream').value&&confirm(t('Почати запис та інтернет-трансляцію?','Record and start network broadcast?')))begin($('stream').value)};
+  $('broadcast').onclick=()=>{if(!$('stream').value.trim())return message(t('Вкажи адресу трансляції','Enter a streaming URL'),true);if(confirm(t('Почати запис та інтернет-трансляцію?','Record and start network broadcast?')))begin($('stream').value)};
   rec.onclick=()=>begin('');
   function begin(url){return handle(async()=>{
     if(rec.disabled)return;
     if(!audio.disabled&&second.value&&audio.value===second.value)throw Error(t('Вибери різні входи','Select different inputs'));
-    rec.disabled=true;
+    stopMonitor();rec.disabled=listen.disabled=true;
     try{await call('record',{start:rec.getAttribute('aria-pressed')!=='true',encoder:encoder.value,gpu:gpu.checked,device:{
-      inputs:[audio.value,second.value],mix:mix(),latency:settings.latency.value,
+      matrix:settings.matrix.value,inputs:[audio.value,second.value],mix:mix(),latency:settings.latency.value,
       channels:+settings.channels.value,audioRate:+settings.audioRate.value,videoRate:+settings.videoRate.value},url});$('stream').value=''}
-    catch(e){rec.disabled=false;throw e}
+    catch(e){rec.disabled=listen.disabled=false;throw e}
   })}
   const input=$('lc-input'),info=$('lc-info'),cam=$('lc-camera'),lan=$('lc-lan');
   function message(value,error=false){
     info.dataset.error=String(error);
     info.title=info.textContent=value;
+    if(error){
+      const alert=$('lc-alert')||document.createElement('output');
+      alert.id='lc-alert';alert.className='toast';alert.setAttribute('role','alert');
+      alert.textContent=value;alert.style.cssText='display:block;opacity:1;pointer-events:none;z-index:500;background:#ffc1bf;color:#300';
+      document.body.append(alert);clearTimeout(message.timer);message.timer=setTimeout(()=>alert.remove(),6500);
+    }
   }
   async function handle(fn){
     try{await fn()}catch(e){message(e.message,true)}
@@ -322,15 +326,17 @@ window.addEventListener('DOMContentLoaded',()=>{
   }
   $('lc-rescan').title=t('Оновити джерела','Refresh sources');
   input.setAttribute('aria-label',t('Джерело відео','Video source'));
-  $('lc-take').textContent=t('В ефір →','Take →');
+  $('lc-take').textContent=t('Застосувати в ефірі →','Apply on air →');
   action('lc-rescan',refresh);
   action('lc-take',async()=>{
     const source=sources.get(input.value);
-    if(!source)return;
+    if(!source)throw Error(t('Онови джерела','Refresh sources'));
     if(source.id?.startsWith('screen:')&&!confirm(t('Показувати весь екран разом зі сповіщеннями?','Share the entire screen, including notifications?')))return;
     message(t('Підключення…','Connecting…'));
     if(pip.value===input.value)throw Error(t('Вибери різні джерела','Select different sources'));
-    await call('input',{...source,pip:sources.get(pip.value),fade:Number($('lc-transition').value)});
+    const adjustments=Object.fromEntries(Object.entries(sliders).map(([k,v])=>[k,+v.value]));
+    const inset=sources.get(pip.value);
+    await call('input',{...source,...adjustments,pip:inset?{...inset,position:corner.value,percent:+size.value}:null,fade:Number($('lc-transition').value)});
   });
   ipc.on('source-info',(_,r)=>message(r.error||r.label,!!r.error));
   function status({camera,error}){
@@ -342,63 +348,224 @@ window.addEventListener('DOMContentLoaded',()=>{
   status({camera:false});
   ipc.on('status',(_,r)=>status(r));
   action('lc-camera',async()=>status(await call('camera',cam.getAttribute('aria-pressed')!=='true')));
-  lan.textContent=t('Оператор / телефон','Operator / phone');
+  const lanBox=document.createElement('section');
+  lanBox.id='lc-lan-box';
+  lanBox.innerHTML='<div class="studio-tools"><strong>LAN</strong><label>TCP <input id="lc-port" type="number" min="1024" max="65535" value="3000" required></label><output id="lc-lan-status"></output></div>';
+  lanBox.firstChild.insertBefore(lan,lanBox.querySelector('output'));
+  lanBox.append(net);
+  document.querySelector('.desk>section').prepend(lanBox);
+  const port=$('lc-port'),lanStatus=$('lc-lan-status');
+  lan.textContent=t('Увімкнути LAN','Start LAN');
   action('lc-lan',async()=>{
-    const network=await call('network',net.hidden);
-    networkStatus(network);
+    if(net.hidden&&!port.reportValidity())return;
+    try{
+      networkStatus(await call('network',net.hidden?port.valueAsNumber:false));
+    }catch(e){
+      lanStatus.textContent=e.message.includes('EADDRINUSE')?
+        t('Порт зайнято. Обери інший.','Port in use. Choose another.'):e.message;
+    }
   });
   function networkStatus(network){
     strip.dataset.lan=network?'on':'off';
     net.replaceChildren();
     net.hidden=!network;
+    port.disabled=!!network;
     lan.setAttribute('aria-pressed',String(!!network));
-    lan.textContent=network?t('■ Вимкнути LAN','■ Stop LAN'):t('Оператор / телефон','Operator / phone');
-    if(network){
-      const line=text=>{const div=document.createElement('div');div.textContent=text;net.append(div)};
-      const invites=document.createElement('div');
-      let generation=0;
-      for(const url of network.urls){
-        const row=document.createElement('div');
-        const pair=document.createElement('button');
-        pair.textContent=t('QR + PIN для телефона','Phone QR + PIN');
-        pair.onclick=()=>handle(async()=>{
-          const rev=++generation;
-          const {png,pin,expires}=await call('invite',url);
-          if(!row.isConnected||rev!==generation)return;
-          const image=document.createElement('img');
-          image.src=png;
-          image.alt='Quick Control';
-          image.width=208;
-          const digits=document.createElement('strong');
-          digits.textContent='PIN '+pin;
-          invites.replaceChildren(digits,document.createElement('br'),
-            t('Вхід один раз протягом 2 хв. Для другого телефона створи новий QR. Повний доступ оператора.',
-              'One use within 2 min. Generate a new QR for each phone. Full operator access.'),image);
-          row.after(invites);
-          setTimeout(()=>{if(rev===generation)invites.replaceChildren()},Math.max(0,expires-Date.now()));
-        });
-        row.append(pair,'Quick Control  '+url+'?panel=quick&remote=1');
-        net.append(row);
-        line(t('Оператор  ','Operator  ')+url);
-        line(t('Перевірка з телефона  ','Phone connection test  ')+new URL(url).origin+'/api/health');
-      }
-      if(!network.urls.length)line(t('Немає адреси LAN','No LAN address'));
-      else line(t('Якщо сторінка не відкривається, перевір IP Wi-Fi, приватний профіль Windows та ізоляцію клієнтів роутера.',
-                  'If unreachable, check Wi-Fi IP, Windows Private profile and access point isolation.'));
-      const reveal=document.createElement('details');
-      const label=document.createElement('summary');
-      label.style.cssText='font-weight:700;cursor:pointer;font-size:14px';
-      label.textContent=t('Показати постійний код оператора','Show permanent operator code');
-      const code=document.createElement('code');
-      code.textContent=network.code;
-      reveal.append(label,code);
-      net.append(reveal);
+    lan.textContent=network?t('■ Вимкнути LAN','■ Stop LAN'):t('Увімкнути LAN','Start LAN');
+    lanStatus.textContent=network?t('Сервер працює','Server running')+' · TCP '+network.port:t('Сервер вимкнено','Server stopped');
+    if(!network)return;
+    const tools=document.createElement('div');
+    tools.className='studio-tools';
+    const adapter=document.createElement('select');
+    adapter.id='lc-interface';adapter.setAttribute('aria-label',t('Адреса для QR','QR address'));
+    for(const {name,ip} of network.interfaces)adapter.add(new Option(name+' · '+ip,ip));
+    const saved=localStorage.getItem('lc-ip');
+    if(network.interfaces.some(a=>a.ip===saved))adapter.value=saved;
+    const invites=document.createElement('div'),links=document.createElement('div'),result=document.createElement('output');
+    const button=(id,title,fn)=>{
+      const b=document.createElement('button');
+      b.textContent=title;b.id=id;tools.append(b);action(id,fn);
+      return b;
+    };
+    net.append(tools,links,result,invites);
+    tools.append(adapter);
+    button('lc-refresh',t('Оновити адреси','Refresh IPs'),async()=>networkStatus(await call('lan-refresh')));
+    if(!network.urls.length){links.textContent=t('Немає приватної IPv4-адреси LAN','No private LAN IPv4 address');return}
+    let revision=0;
+    const url=()=>network.urls[adapter.selectedIndex];
+    const quick=()=>url()+'?panel=quick&remote=1';
+    function show(){
+      revision++;
+      invites.replaceChildren();
+      result.textContent='';
+      links.textContent='Quick Control  '+quick()+'\n'+t('Оператор  ','Operator  ')+url()+'\n'+
+        t('Перевірка з телефона  ','Check on phone  ')+new URL(url()).origin+'/api/health';
     }
+    adapter.onchange=()=>{localStorage.setItem('lc-ip',adapter.value);show()};
+    show();
+    button('lc-pair',t('QR + PIN для телефона','Phone QR + PIN'),async()=>{
+      const rev=++revision;
+      invites.replaceChildren();
+      const {png,pin,expires}=await call('invite',url());
+      if(!invites.isConnected||rev!==revision)return;
+      const image=document.createElement('img');
+      image.src=png;image.alt='Quick Control';image.width=208;
+      const digits=document.createElement('strong');
+      digits.textContent='PIN '+pin;
+      invites.replaceChildren(digits,document.createElement('br'),
+        t('Одноразовий вхід на 2 хв. Новий код замінює попередній. Повний доступ оператора.',
+          'One use within 2 min. Replaces previous code. Full operator access.'),image);
+      setTimeout(()=>{if(rev===revision)invites.replaceChildren()},Math.max(0,expires-Date.now()));
+    });
+    async function check(){
+      const ip=adapter.value;
+      result.textContent=t('Перевіряю…','Checking…');
+      try{
+        const data=await call('lan-check',ip);
+        if(ip!==adapter.value)return;
+        result.textContent=(data.ok?t('На цьому ПК сервер відповідає','Server reachable on this PC'):t('Сервер не відповідає на цій адресі','Server unreachable on this address'))+
+          ' · Windows '+data.profile+' · '+t('Правило TCP ','TCP rule ')+data.rule+'\n'+
+          (data.profile==='Public'?t('Профіль Public. Правило інсталятора діє лише у приватній мережі.','Public profile. Installer rule only applies to private networks.'):
+          t('Відкрий адресу перевірки на телефоні. Якщо вона недоступна, звір підмережу, профіль Windows, порт і ізоляцію Wi-Fi.','Open the test URL on your phone. Check the subnet, Windows profile, TCP port and Wi-Fi isolation.'));
+      }catch{result.textContent=t('Онови список адрес і повтори перевірку','Refresh IPs and try again')}
+    }
+    button('lc-check',t('Перевірити LAN','Test LAN'),check);
+    button('lc-firewall',t('Узгодити порт із брандмауером…','Update firewall port…'),async()=>{
+      try{if(await call('lan-rule'))await check()}
+      catch{result.textContent=t('Правило не змінено. Перевір дозвіл LAN в інсталяторі та права адміністратора.','Rule unchanged. Check installer LAN option and administrator rights.')}
+    });
+    const reveal=document.createElement('details');
+    const summary=document.createElement('summary');
+    summary.textContent=t('Показати постійний код оператора','Show permanent operator code');
+    const code=document.createElement('code');code.textContent=network.code;
+    reveal.append(summary,code);net.append(reveal);
+    if(network.port!==3000)result.textContent=t('Перевір правило Windows для нового порту.','Check the Windows rule for the new port.');
   }
+  // Keep controls mounted between tabs, preserving source selection and in-flight recording state.
+  const pane=(key,caption,...items)=>{
+    const group=document.createElement('section');
+    group.dataset.group=key;
+    const heading=document.createElement('h3');heading.textContent=caption;
+    group.append(heading,...items);
+    options.append(group);
+    return group;
+  };
+  const parent=id=>$(id).parentElement;
+  const sourceRow=document.createElement('div');
+  sourceRow.className='studio-tools';
+  sourceRow.append(input,$('lc-rescan'),parent('lc-transition'),$('lc-take'),info);
+  pane('output pip',t('Джерело відео','Video source'),sourceRow);
+  const correction=pane('output',t('Корекція джерела','Source adjustments'));
+  const sliders={};
+  for(const [key,caption] of [['brightness',t('Яскравість','Brightness')],['contrast',t('Контраст','Contrast')],['saturation',t('Насиченість','Saturation')]]){
+    const row=document.createElement('label');
+    const range=document.createElement('input');
+    range.type='range';range.min=0;range.max=200;range.id='lc-'+key;
+    range.value=localStorage.getItem(range.id)??100;
+    const value=document.createElement('output');
+    range.oninput=()=>{value.textContent=range.value+'%';localStorage.setItem(range.id,range.value)};
+    range.oninput();sliders[key]=range;
+    row.append(caption,range,value);correction.append(row);
+  }
+  const flat=document.createElement('button');
+  flat.textContent=t('Скинути корекцію','Reset adjustments');
+  flat.onclick=()=>{for(const r of Object.values(sliders)){r.value=100;r.oninput()}};
+  correction.append(flat,parent('lut'),$('lut-clear'));
+  preference('matrix',t('Матриця входу WebM','WebM input matrix'),[['auto',t('Автоматично','Auto')],['bt709','BT.709'],['bt601','BT.601']]);
+  pane('output',t('Формат, колір і моніторинг','Format, colour & monitoring'),block,parent('lc-matrix'),perf);
+  pane('audio',t('Входи запису і трансляції','Recording and stream inputs'),parent('lc-audio'),parent('lc-b'),parent('gain-a'),parent('gain-b'),parent('delay'));
+  pane('audio',t('Якість звуку','Audio quality'),parent('lc-latency'),parent('lc-channels'),parent('lc-audioRate'),hint);
+  // Meter the same mixer as REC without sending microphone audio to speakers.
+  let monitor;
+  const listen=document.createElement('button');
+  listen.id='lc-test-audio';
+  function stopMonitor(){
+    const prev=monitor;
+    monitor=null;
+    if(prev){
+      for(const stream of prev.streams)for(const track of stream.getTracks())track.stop();
+      void prev.context.close();
+      reset.onclick();
+    }
+    listen.textContent=t('Перевірити рівні','Test levels');
+    listen.setAttribute('aria-pressed','false');
+  }
+  stopMonitor();
+  listen.onclick=()=>handle(async()=>{
+    if(monitor)return stopMonitor();
+    const ids=[audio.value,second.value];
+    if(!ids.some(Boolean))throw Error(t('Обери аудіовхід','Select an input'));
+    if(ids[0]===ids[1])throw Error(t('Вибери різні входи','Select different inputs'));
+    const context=new AudioContext({sampleRate:48000,latencyHint:settings.latency.value});
+    const current=monitor={context,streams:[],gains:[]};
+    listen.textContent=t('■ Завершити перевірку','■ Stop test');
+    listen.setAttribute('aria-pressed','true');
+    reset.onclick();
+    try{
+      await context.audioWorklet.addModule('/studio-audio.js');
+      if(monitor!==current)return;
+      const mixer=new AudioWorkletNode(context,'studio-mix',{numberOfInputs:2,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit'});
+      const silence=context.createGain();silence.gain.value=0;
+      mixer.connect(silence).connect(context.destination);
+      const formats=['',''];
+      mixer.port.onmessage=({data:peaks})=>{if(monitor===current)levels({peaks,formats})};
+      for(const [i,id] of ids.entries()){
+        if(!id)continue;
+        const stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:id},sampleRate:{ideal:48000},channelCount:{ideal:+settings.channels.value},echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+        if(monitor!==current){stream.getTracks().forEach(track=>track.stop());return}
+        current.streams.push(stream);
+        const track=stream.getAudioTracks()[0],format=track.getSettings();
+        track.onended=()=>{if(monitor===current){stopMonitor();message(errors['Audio disconnected'],true)}};
+        formats[i]=(format.sampleRate||'?')+' Hz · '+(format.channelCount||'?')+' ch';
+        const gain=current.gains[i]=context.createGain();
+        gain.gain.value=i?mix().b:mix().a;
+        context.createMediaStreamSource(stream).connect(gain).connect(mixer,0,i);
+      }
+      await context.resume();
+    }catch(e){
+      if(monitor===current){stopMonitor();throw Error(errors[e.name]||e.message)}
+    }
+  });
+  for(const node of [audio,second,settings.latency,settings.channels])node.addEventListener('change',stopMonitor);
+  for(const [i,key] of ['gain-a','gain-b'].entries())$(key).addEventListener('input',()=>{
+    if(monitor?.gains[i])monitor.gains[i].gain.value=+$(key).value/100;
+  });
+  pane('audio',t('Вимірювання рівнів · dBFS','Levels · dBFS'),listen,meters);
+  const folder=document.createElement('output'),choose=document.createElement('button');
+  choose.id='lc-folder';choose.textContent=t('Вибрати папку…','Choose folder…');
+  choose.onclick=()=>handle(async()=>{folder.textContent=await call('folder')});
+  pane('record',t('Локальний запис · WebM','Local recording · WebM'),choose,folder,parent('lc-videoRate'),render,$('lc-saved'),exportButton);
+  pane('record',t('Трансляція','Streaming'),parent('stream'),label,$('broadcast'));
+  const corner=document.createElement('select');
+  corner.id='lc-corner';
+  for(const [id,text] of [['br',t('Праворуч унизу','Bottom right')],['bl',t('Ліворуч унизу','Bottom left')],['tr',t('Праворуч угорі','Top right')],['tl',t('Ліворуч угорі','Top left')]])corner.add(new Option(text,id));
+  corner.value=localStorage.getItem('lc-corner')||'br';
+  corner.onchange=()=>localStorage.setItem('lc-corner',corner.value);
+  const size=document.createElement('input');
+  size.type='range';size.min=10;size.max=50;size.value=localStorage.getItem('lc-pip-size')||25;size.id='lc-pip-size';
+  const pct=document.createElement('output');
+  size.oninput=()=>{pct.textContent=size.value+'%';localStorage.setItem('lc-pip-size',size.value)};
+  size.oninput();
+  const position=document.createElement('label'),width=document.createElement('label');
+  position.append(t('Позиція','Position'),corner);width.append(t('Ширина','Width'),size,pct);
+  pane('pip','PiP',parent('lc-pip'),position,width);
+  quality.remove();controls.remove();
+  document.querySelector('.desk>section').prepend(options);
+  document.querySelector('.topbar-right').prepend(strip);
+  const applySettings=()=>{
+    const tab=document.body.dataset.workspace;
+    for(const group of options.children)group.hidden=!group.dataset.group.split(' ').includes(tab);
+    options.hidden=!['audio','record','pip','output'].includes(tab);
+    lanBox.hidden=tab!=='connect';
+    if(tab!=='audio'&&monitor)stopMonitor();
+  };
+  new MutationObserver(applySettings).observe(document.body,{attributes:true,attributeFilter:['data-workspace']});
+  applySettings();
   void handle(async()=>{
     const state=await call('state');
     for(const p of state.profiles||[])mode.add(new Option(p.width+' × '+p.height+' · '+p.fps+' FPS',p.id));
     if(state.selected)showProfile(state.selected);
+    folder.textContent=state.folder||'';port.value=state.port||3000;
     status(state);
     networkStatus(state.network);
     recordStatus(state);

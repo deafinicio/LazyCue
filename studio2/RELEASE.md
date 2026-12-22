@@ -1,53 +1,27 @@
-# LazyCue Studio 2.2.4 · Windows x64
+# LazyCue Studio 2.3.0 · Windows x64
 
-## 2.2.4 · Камера та обладнання
+## Налаштування студії
 
-- Фільтр DirectShow усереднює пікселі за площею, коли клієнт запитує менший кадр RGB24 або RGB32. Виправлено правий край. Масштаб 1:1 не змінено.
-- ⚠ біля IN означає менший розмір або нижчу заявлену частоту джерела відносно профілю. Для PiP це може бути нормально. Автоматичного перемикання джерела немає.
-- У «Підключеннях» додано окремі повідомлення для запуску процесу, UDP, USB HID, синхронізації та MIDI. Для ATEM одинична помилка розбору стану не завершує сеанс. Для RØDE уточнено вибір інтерфейсу USB 1.
-- Збірка перевіряє імітацію ATEM на локальному UDP-порту та завантаження модулів RØDE без фізичних пультів.
+- **Відео**. Вибери камеру, екран або вікно. Налаштуй яскравість, контраст і насиченість. «Застосувати в ефірі» виводить вибране джерело з корекцією. LUT застосовується одразу. Тут також доступні профіль кадру, моніторинг і формат графіки. Для LIVE та експорту MP4 залиш матрицю входу WebM у режимі «Автоматично», якщо немає підстав вручну задати BT.601 або BT.709. Вихід H.264 залишається BT.709, віртуальна камера передає RGB.
+- **Аудіо**. Входи A/B, рівні, затримка, буфер, канали, бітрейт Opus. «Перевірити рівні» вмикає вимірювання піків dBFS без запису та звуку в динаміках. Вихід із вкладки завершує тест. У Meet мікрофон обери окремо.
+- **Запис і трансляція**. Папка зберігається на цьому ПК. Можна змінити якість WebM, обрати GPU, енкодер та адресу LIVE, експортувати останній запис у MP4. REC угорі запускає або зупиняє запис. Для зупинки REC + LIVE також використовуй кнопку вгорі.
+- **Кадр у кадрі**. Обери іншу камеру, кут і ширину, натисни «Застосувати в ефірі». Ці параметри стосуються простого джерела. Відеосцени мають власні шари.
+- **Підключення**. Увімкни LAN, вибери IP для посилань і QR, перевір доступність через /api/health з телефона. Вибір адаптера змінює посилання, сервер слухає всі IPv4-інтерфейси. «Перевірити LAN» показує результат на ПК, профіль Windows та порт правила інсталятора, якщо ці дані доступні. Знак ? означає, що даних немає. Стандартний TCP-порт 3000 можна змінити перед стартом. Після зміни натисни «Узгодити порт із брандмауером» та підтвердь дію в Windows. Потрібне правило інсталятора для приватної мережі та локальної підмережі. Після оновлення інсталятора перевір порт повторно. Кожне QR-запрошення та відповідний PIN дають один вхід оператора протягом двох хвилин.
 
-## 2.2.4 · Camera and hardware
+У Quick Control натисни «Налаштувати», щоб змінити сітку чи додати кнопки. Медіатека і проєкти використовують вбудоване вікно введення. Перейменування зберігає адресу медіа та прив’язки.
 
-- DirectShow area downscaling for RGB24/32, corrected right boundary, unchanged 1:1 path. ⚠ marks input dimensions or reported rate below the output profile, including small PiP sources.
-- Separate worker, UDP, USB HID, sync and MIDI errors. ATEM state parsing warnings no longer terminate the session. More precise selection of the USB 1 control collection.
-- Windows tests use an ATEM loopback fixture, HID enumeration and MIDI module loading. Physical devices require on-site verification.
+## Studio settings
 
-## 2.2.3 · Профілі та колір
+- **Video** combines inputs, colour controls, output profiles, graphics canvas and performance readings. Apply the selected source to Program to use the adjustments. LUT changes take effect immediately. Automatic WebM matrix detection can be overridden with BT.601 or BT.709 for H.264 encoding. LIVE and MP4 stay BT.709. Virtual camera output is RGB.
+- **Audio** includes inputs, gain, delay, buffer, channels, Opus rate and peak meters. Test levels without recording or speaker playback. Leaving the tab ends the test. Meet has its own microphone selection.
+- **Record & stream** includes a local folder picker, WebM bitrate, GPU, LIVE destination, encoder and MP4 export. Use the top REC button to start recording or stop REC / LIVE.
+- **Picture in picture** controls the inset camera, corner and width. Apply on air to update the simple input. Video scenes keep their own layers.
+- **Connections** includes device and LAN controls. Set a port before starting LAN, select the address for links and QR, then check /api/health from your phone. The server listens on all IPv4 interfaces. Local diagnostics report Windows profile and installer port when available. After changing port, update the installer rule with administrator confirmation. Private networks and LocalSubnet only. Check again after reinstalling. Each QR and PIN pair grants one operator sign-in within two minutes.
 
-- У «Формат виходу → Відеовихід студії» обери 720p або 1080p з 25, 30, 50 чи 60 FPS. Зупини CAM та REC / LIVE перед застосуванням. Профіль зберігається на ПК. Типовий режим — 1080p30. Для 50/60 FPS перевір значення IN, CAM та REC на своєму обладнанні. Програма відеозв’язку може вибрати іншу роздільну здатність та частоту.
-- Макет графіки й координати сцен залишаються незалежними від профілю. Композиція формується на полотні 1920 × 1080. У режимі 720p готовий кадр зменшується до 1280 × 720. Для перевірки діапазону обери «Шкала кольорів та сірого» як джерело.
-- Віртуальна камера отримує RGB з полотна sRGB. LIVE передає H.264 у BT.709 з телевізійним діапазоном. Для WebM із міткою BT.709 матриця зберігається. Для непозначеного VP8 використано припущення BT.601 limited за результатами тестів Chromium.
-- Після завершення REC натисни «Створити MP4 · BT.709» у «Звук / PiP» до наступного запису. FFmpeg перекодує останній запис у H.264 з AAC за наявності звуку. Копія .bt709.mp4 створюється поруч із WebM. Дочекайся появи шляху до файлу перед закриттям студії.
-
-## 2.2.3 · Profiles and colour
-
-- Stop CAM and REC / LIVE, then use Output format → Studio video output to select 720p or 1080p at 25/30/50/60 fps. The selection persists locally. Default is 1080p30. Actual rates depend on inputs, hardware and client negotiation.
-- The 1920 × 1080 composite is downscaled for 720p. Overlay dimensions remain independent. Use the colour and grey chart source to examine levels.
-- The camera receives RGB from sRGB canvases. LIVE targets limited-range BT.709 H.264. Tagged BT.709 matrices are preserved. Untagged Chromium VP8 is treated as limited-range BT.601 based on software-renderer tests.
-- After REC use Audio / PiP → Export MP4 · BT.709 before starting another recording. FFmpeg transcodes the last recording into a separate H.264 MP4 beside the original WebM with AAC when audio is present. Wait for the output path before exiting.
-
-## 2.2.2 · DirectShow
-
-- Віртуальна камера обмежує відповіді до цільових 30 кадрів/с. За частих запитів на момент передачі береться найновіший кадр. Лічильник повторів у «Звук / PiP» показує повторне використання кадру з моменту запуску застосунку. Для статичної сцени це нормально.
-- Camera delivery now targets 30 fps even when clients request frames faster. The latest available frame wins. Audio / PiP counts frame reuse since launch, which is normal for static scenes.
-
-## 2.2.1 · Якість відео й звуку
-
-- У «Звук / PiP» перед REC обери запит Mono або Stereo, режим буфера та цільові бітрейти. Типові налаштування — Stereo, збалансований буфер, Opus 192 кбіт/с і VP8 8 Мбіт/с. Для деталізованого запису доступні 12 та 16 Мбіт/с. Більші значення збільшують розмір файлу й можуть підвищити навантаження. LIVE використовує AAC 192 кбіт/с.
-- Під час REC / REC + LIVE індикатори A і B показують піки після підсилення. Наведи курсор, щоб побачити частоту й кількість каналів, які повідомив вхід. Запит 48 кГц і стерео не гарантує підтримки пристроєм. OUT показує суму після стереолімітера до кодування. LIM показує зниження рівня. Стеля −2 dBFS стосується піків відліків, не міжсемплових піків або декодованого файлу. Якщо LIM спрацьовує постійно, зменш підсилення.
-- Віртуальна камера передає лише відео. У Meet вибери Blackmagic або інший мікрофон окремо. Регулятор затримки REC / LIVE, рівні та лімітер не змінюють цей мікрофон. Для перевірки синхронізації запиши плескання на стороні учасника та порівняй звук із моментом контакту долонь.
-- IN показує розміри й заявлену частоту активних відеовходів. CAM показує відповіді на запити DirectShow, включно з повторами. Після стартового кадру без запиту повні кадри не передаються. Програма використовує події декодованих кадрів із резервним таймером, sRGB і високоякісне масштабування. Вихід залишається 1080p30.
-
-## 2.2.1 · Video and audio quality
-
-- In Audio / PiP choose a mono or stereo input preference, audio buffer and target rates before recording. Defaults are stereo, balanced, Opus 192 kbps and VP8 8 Mbps. Optional VP8 12/16 Mbps increases disk use and may cost more CPU. LIVE targets AAC 192 kbps.
-- During REC / REC + LIVE, A and B show post-gain peaks. Hover for reported input sample rate and channel count. The 48 kHz stereo request is best effort. OUT measures the mix after the stereo-linked limiter, before encoding. The −2 dBFS sample ceiling does not guarantee true peaks or decoded levels. Reduce gain if LIM shows sustained reduction.
-- The virtual camera carries video only. Choose Blackmagic or another microphone in Meet. Recording delay and protection do not affect that microphone. Check lip sync with a clap recorded on a receiving device.
-- IN shows active input sizes and reported rates. CAM counts DirectShow deliveries including repeats. After initialization full frames travel on demand. Video uses decoded frame callbacks with a timer fallback, sRGB and high-quality scaling. Output remains 1080p30.
+Use Configure to edit the Quick Control grid. Media and project naming now use an in-app dialog. Renaming keeps media URLs and bindings intact.
 
 Закрий LazyCue та програми, що використовують віртуальну камеру. Інсталятор без цифрового підпису. Звір SHA-256 із SHA256SUMS.txt та запусти від адміністратора.
 
 Close LazyCue and camera clients. Verify the unsigned installer against SHA256SUMS.txt and run as administrator.
 
-[Посібник / Guide](https://github.com/deafinicio/LazyCue/blob/v2.2.4/STUDIO2.md)
+[Посібник / Guide](https://github.com/deafinicio/LazyCue/blob/v2.3.0/STUDIO2.md)

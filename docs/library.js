@@ -1,5 +1,5 @@
 // The server owns filenames. The UI works exclusively with stable asset URLs.
-export function createLibrary({$,en,esc,request,read,nav,safe,toast,studio,proof}){
+export function createLibrary({askText,$,en,esc,request,read,nav,safe,toast,studio,proof}){
   const t=(uk,eng)=>en?eng:uk;
   const movie=a=>/\.(webm|mp4)$/.test(a);
   const raster=a=>/\.(png|jpg|webp|gif)$/.test(a);
@@ -55,7 +55,7 @@ export function createLibrary({$,en,esc,request,read,nav,safe,toast,studio,proof
     const demo=read().demo;
     $('#editor').insertAdjacentHTML('afterbegin',`
       <div class="studio-tools media-tools">
-        <button type="button" data-tab="canvas" class="${tab==='canvas'?'primary':''}">${t('Макет','Layout')}</button>
+        ${tab==='canvas'?'':'<button type="button" data-tab="canvas">← '+t('До редактора шарів','Back to layers')+'</button>'}
         <button type="button" data-tab="logo" class="${tab==='logo'?'primary':''}">${t('Окреме зображення','Single image')}</button>
         <label class="upload-button">＋ ${t('Завантажити','Upload')}<input type="file" multiple id="media-upload" accept=".png,.jpg,.jpeg,.gif,.webp,.mp4,.webm${demo?'':',.svg,.json,.woff2'}"></label>
         <span id="upload-progress" role="status">${demo?'1 MB':t('Відео до 128 МБ','Video up to 128 MB')}</span>
@@ -95,7 +95,7 @@ export function createLibrary({$,en,esc,request,read,nav,safe,toast,studio,proof
         }
         return;
       }
-      const name=action==='rename'?prompt(t('Нова назва без розширення','New name without extension'),title(asset))?.trim():undefined;
+      const name=action==='rename'?await askText(t('Нова назва без розширення','New name without extension'),title(asset)):undefined;
       if(action==='rename'&&!name)return;
       if(action==='delete'){
         if(studio.inDraft(asset))throw Error(t('Спочатку приберіть файл із чернетки макета.','Remove this file from the layout draft first.'));

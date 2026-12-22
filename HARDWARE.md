@@ -43,3 +43,9 @@ For Companion HTTP actions use POST, the same header and the JSON body above. Fo
 - RØDECaster Pro II. З’єднайте USB 1 з ПК кабелем даних. Поява аудіовходу не підтверджує наявність керування HID. Закрийте інші програми керування, повторіть підключення. MIDI є окремим режимом без зворотного зв’язку. Після з’єднання керування залишається заблокованим до явного розблокування.
 - Якщо помилка повторюється, збережіть текст зі вкладки «Підключення» та відповідні рядки з %LOCALAPPDATA%\LazyCueStudio2\Data\diagnostics.log.
 - Check the ATEM IPv4 address and test Ethernet separately from USB. ATEM uses UDP 9910 independently of the operator server. Use USB 1 for RØDE control, close other control apps and check the exact error. Audio detection alone does not verify HID. MIDI has no return state.
+
+## Studio 2.3.0 · LAN
+
+У «Налаштування → Підключення» вибери порт TCP 1024–65535 та увімкни LAN. Сервер використовує всі IPv4-інтерфейси. Обери адресу мережі телефона для посилань і QR. Перевір /api/health на телефоні до входу. У разі зміни порту узгодь правило інсталятора через окрему кнопку з підтвердженням адміністратора. Встановлення повертає правило до 3000. Чинні сеанси телефона завершуються після зупинки LAN.
+
+In Settings → Connections, select TCP 1024–65535 before starting LAN. The selector chooses the advertised address, not a bind restriction. Check /api/health on the phone. Changing the installer firewall port requires separate administrator confirmation. Reinstalling restores the rule to 3000. Stopping LAN ends mobile sessions.

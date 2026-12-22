@@ -13,7 +13,8 @@ export function profile(id='1080p30'){
 
 // Only walk Matroska master elements on the path to Video/Colour. IDs
 // inside SeekHead or compressed frame data are not colour declarations.
-export function matrix(bytes){
+export function matrix(bytes,override='auto'){
+  if(override==='bt709'||override==='bt601')return override;
   const data=Buffer.from(bytes.buffer,bytes.byteOffset,Math.min(bytes.length,65536));
   function read(pos,id){
     if(!data[pos])return null;
@@ -55,13 +56,13 @@ export function colorArgs(source){
 
 // Only the main process provides a completed recording path. Preserve the
 // original WebM even when conversion is interrupted or the disk fills up.
-export async function export709(binary,input){
+export async function export709(binary,input,override){
   const file=await fs.promises.open(input,'r');
   const header=Buffer.alloc(65536);
   let source;
   try{
     const {bytesRead}=await file.read(header);
-    source=matrix(header.subarray(0,bytesRead));
+    source=matrix(header.subarray(0,bytesRead),override);
   }finally{await file.close()}
   const output=input.replace(/\.webm$/i,'.bt709.mp4');
   await promisify(execFile)(binary,['-nostdin','-n','-loglevel','error','-i',input,

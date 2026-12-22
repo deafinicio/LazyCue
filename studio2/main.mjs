@@ -1,3 +1,4 @@
+import {adapters,diagnose,validPort,matchFirewall} from './network.mjs';
 import {profile,profiles,export709} from './profiles.mjs';
 import {binary} from './encoders.mjs';
 import {validateScene} from './scenes.mjs';
@@ -68,6 +69,16 @@ async function main(){
     }
   }
   studio=createOverlayServer({dataDir:data,port:smoke?0:3000,desktopFrames:frames});
+  const portFile=path.join(data,'lan-port.txt'),folderFile=path.join(data,'record-folder.txt');
+  let port=3000,folder=smoke?data:app.getPath('videos');
+  if(fs.existsSync(portFile)){
+    const value=Number(fs.readFileSync(portFile,'utf8'));
+    if(validPort(value))port=value;
+  }
+  if(!smoke&&fs.existsSync(folderFile)){
+    const saved=fs.readFileSync(folderFile,'utf8');
+    if(path.isAbsolute(saved))folder=saved;
+  }
   desktop=localTransport(studio);
   ses.protocol.handle('http',request=>desktop.serve(request));
   const grant=(contents,permission,url)=>Boolean(contents && !contents.isDestroyed() &&
@@ -153,7 +164,7 @@ async function main(){
     });
   }
   frames.takeScene=(scene,signal)=>compose('live',validateScene(scene),signal);
-  recorder=new Recording(smoke?data:app.getPath('videos'),send,result=>{
+  recorder=new Recording(folder,send,result=>{
     output.recording=false;output.record=null;
     lastRecording=result.error?null:result.path;
     notify('record',result);
@@ -215,7 +226,7 @@ async function main(){
       case 'export709':
         if(!lastRecording||recorder.file||exporting)throw Error('Export unavailable');
         exporting=true;
-        try{return await export709(binary,lastRecording)}
+        try{return await export709(binary,lastRecording,recorder.inputMatrix)}
         finally{exporting=false}
       case 'screens': return (await screens()).map(({id,name})=>({id,name}));
       case 'input':
@@ -236,7 +247,16 @@ async function main(){
           recorder.stop();
         }
         return;
-      case 'state': return {selected,profiles,camera:output.active,recording:!!recorder.file,streaming:recorder.streaming,network:networkInfo()};
+      case 'folder': {
+        if(recorder.file)throw Error('REC');
+        const {canceled,filePaths}=await dialog.showOpenDialog(panel,{defaultPath:recorder.folder,properties:['openDirectory','createDirectory']});
+        if(canceled)return recorder.folder;
+        if(recorder.file)throw Error('REC');
+        fs.accessSync(filePaths[0],fs.constants.W_OK);
+        fs.writeFileSync(folderFile,filePaths[0]);
+        return recorder.folder=filePaths[0];
+      }
+      case 'state': return {folder:recorder.folder,port,selected,profiles,camera:output.active,recording:!!recorder.file,streaming:recorder.streaming,network:networkInfo()};
       case 'invite': {
         const qr=(await import('qrcode')).default;
         if(!networkInfo()?.urls.includes(arg))throw Error('LAN offline');
@@ -245,8 +265,29 @@ async function main(){
         return {pin,expires,png:await qr.toDataURL(link,{width:280})};
       }
       case 'network':
-        if(arg)await studio.start();
-        else await studio.stopRemote();
+        if(arg!==false){
+          if(!validPort(arg))throw Error('TCP 1024–65535');
+          if(!studio.server.listening){
+            await studio.start(smoke?0:arg);
+            port=arg;
+            try{fs.writeFileSync(portFile,String(port))}catch{await studio.stopRemote();throw Error('LAN settings')}
+          }
+        }else await studio.stopRemote();
+        return networkInfo();
+      case 'lan-check':
+        if(!studio.server.listening)throw Error('LAN offline');
+        return diagnose(arg,studio.server.address().port);
+      case 'lan-rule': {
+        if(!studio.server.listening||smoke)throw Error('LAN offline');
+        const actual=studio.server.address().port;
+        const reply=await dialog.showMessageBox(panel,{type:'question',buttons:['Скасувати / Cancel','Дозволити / Allow'],defaultId:0,cancelId:0,
+          message:'LazyCue · Windows Firewall · TCP '+actual,
+          detail:'Застосувати порт до правила інсталятора? Тільки приватна мережа та локальна підмережа. / Update installer rule for Private networks and LocalSubnet only?'});
+        if(reply.response===1)await matchFirewall(actual);
+        return reply.response===1;
+      }
+      case 'lan-refresh':
+        studio.refreshAddresses();
         return networkInfo();
       case 'frames':return {
         preview:frames.previewId!==arg.previewId?frames.preview:null,
@@ -266,8 +307,9 @@ async function main(){
 
 function networkInfo(){
   if(!studio.server.listening)return null;
-  const urls=studio.addresses.map(ip=>'http://'+ip+':'+studio.server.address().port+'/control');
-  return {urls,code:studio.secrets.control};
+  const interfaces=adapters().filter(a=>studio.addresses.includes(a.ip));
+  const urls=interfaces.map(({ip})=>'http://'+ip+':'+studio.server.address().port+'/control');
+  return {urls,interfaces,port:studio.server.address().port,code:studio.secrets.control};
 }
 async function screens(){
   return (await desktopCapturer.getSources({types:['screen','window'],thumbnailSize:{width:0,height:0}}))
@@ -342,7 +384,7 @@ async function smokeTest(){
   report('Renderer '+output.renderer);
   if(!output.delivered||!await run('document.querySelector("#lc-perf").textContent.includes("CPU")'))
     throw Error('Missing video telemetry');
-  await run('document.querySelector("#lc-lan").click()');
+  await run('document.querySelector("#nav [data-tab=connect]").click();document.querySelector("#lc-lan").click()');
   for(let i=0;i<40&&!studio.server.listening;i++)await sleep(100);
   if(!studio.server.listening)throw Error('No operator listener');
   const tabs=await run('Array.from(document.querySelectorAll("#nav [data-tab]"), el=>el.dataset.tab)');
@@ -359,7 +401,7 @@ async function smokeTest(){
   if(forbidden.status!==401)throw Error('Missing operator login');
   const page=await fetch(remote+'/control?panel=quick&remote=1');
   if(!page.ok)throw Error('Quick Control page');
-  await run('document.querySelector("#lc-lan").click()');
+  await run('document.querySelector("#nav [data-tab=connect]").click();document.querySelector("#lc-lan").click()');
   for(let i=0;i<40&&studio.server.listening;i++)await sleep(100);
   if(studio.server.listening)throw Error('LAN stop');
   report('LAN and Quick Control OK');

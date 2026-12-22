@@ -1,6 +1,6 @@
 import {production} from './desk.js';
 import {effects,mountAssets,initialPads,artLayer} from './formats.js';
-export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redraw,english,fit}){
+export function createStudio({askText,upload,$,esc,act,request,safe,toast,nav,read,redraw,english,fit}){
  const t=(uk,en)=>english?en:uk;
  const labels={'video.take':t('Відеосцена','Video scene'),'obs.audio':'OBS · Audio',multi:'Multi Action',preset:t('Пресет','Preset'),rode:'RØDE',
  'clip.take':t('Ролик','Clip'),
@@ -161,6 +161,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
   editPad(pads().length,{...initialPads()[0],...item});
  }
  function mountDeck(){
+  if(read().meta.embedded)$('#pad-window').hidden=true;
   $('#new-multi').onclick=()=>add({type:'multi',label:'Multi Action',data:{steps:[]}});
   $('#desk-settings').title=t('Назви каналів та клавіші','Channel names and shortcuts');
   $('#keys').onclick=()=>{if(selection>=0)$('#pad-cancel').click();editing=false;$('#configure').textContent='⚙ '+t('Налаштувати','Configure');$('#configure').classList.remove('primary');const list=$('#key-list');list.hidden=!list.hidden;$('#pad-grid').hidden=!list.hidden;$('#keys').classList.toggle('primary',!list.hidden);refresh()};
@@ -562,7 +563,7 @@ export function createStudio({upload,$,esc,act,request,safe,toast,nav,read,redra
   const op=(name,id)=>safe(async()=>{
    const data={id};
    if(['copy','new','rename'].includes(name)){
-    data.name=prompt(t('Назва проєкту','Project name'))?.trim();if(!data.name)return;
+    data.name=await askText(t('Назва проєкту','Project name'),name==='rename'?read().state.projects?.find(p=>p.id===id)?.name:'',70);if(!data.name)return;
    }
    if(['copy','new','load'].includes(name)&&!confirm(t('Перемкнути проєкт для всіх і очистити ефірну графіку?','Switch for everyone and clear live graphics?')))return;
    if(name==='delete'&&!confirm(t('Видалити цей проєкт назавжди?','Delete this project permanently?')))return;

@@ -1,4 +1,27 @@
-# LazyCue Studio 2.2.4 · Windows x64
+# LazyCue Studio 2.3.0 · Windows x64
+
+## Налаштування студії
+
+- **Відео**. Вибери камеру, екран або вікно. Налаштуй яскравість, контраст і насиченість. «Застосувати в ефірі» виводить вибране джерело з корекцією. LUT застосовується одразу. Тут також доступні профіль кадру, моніторинг і формат графіки. Для LIVE та експорту MP4 залиш матрицю входу WebM у режимі «Автоматично», якщо немає підстав вручну задати BT.601 або BT.709. Вихід H.264 залишається BT.709, віртуальна камера передає RGB.
+- **Аудіо**. Входи A/B, рівні, затримка, буфер, канали, бітрейт Opus. «Перевірити рівні» вмикає вимірювання піків dBFS без запису та звуку в динаміках. Вихід із вкладки завершує тест. У Meet мікрофон обери окремо.
+- **Запис і трансляція**. Папка зберігається на цьому ПК. Можна змінити якість WebM, обрати GPU, енкодер та адресу LIVE, експортувати останній запис у MP4. REC угорі запускає або зупиняє запис. Для зупинки REC + LIVE також використовуй кнопку вгорі.
+- **Кадр у кадрі**. Обери іншу камеру, кут і ширину, натисни «Застосувати в ефірі». Ці параметри стосуються простого джерела. Відеосцени мають власні шари.
+- **Підключення**. Увімкни LAN, вибери IP для посилань і QR, перевір доступність через /api/health з телефона. Вибір адаптера змінює посилання, сервер слухає всі IPv4-інтерфейси. «Перевірити LAN» показує результат на ПК, профіль Windows та порт правила інсталятора, якщо ці дані доступні. Знак ? означає, що даних немає. Стандартний TCP-порт 3000 можна змінити перед стартом. Після зміни натисни «Узгодити порт із брандмауером» та підтвердь дію в Windows. Потрібне правило інсталятора для приватної мережі та локальної підмережі. Після оновлення інсталятора перевір порт повторно. Кожне QR-запрошення та відповідний PIN дають один вхід оператора протягом двох хвилин.
+
+У Quick Control натисни «Налаштувати», щоб змінити сітку чи додати кнопки. Медіатека і проєкти використовують вбудоване вікно введення. Перейменування зберігає адресу медіа та прив’язки.
+
+## Studio settings
+
+- **Video** combines inputs, colour controls, output profiles, graphics canvas and performance readings. Apply the selected source to Program to use the adjustments. LUT changes take effect immediately. Automatic WebM matrix detection can be overridden with BT.601 or BT.709 for H.264 encoding. LIVE and MP4 stay BT.709. Virtual camera output is RGB.
+- **Audio** includes inputs, gain, delay, buffer, channels, Opus rate and peak meters. Test levels without recording or speaker playback. Leaving the tab ends the test. Meet has its own microphone selection.
+- **Record & stream** includes a local folder picker, WebM bitrate, GPU, LIVE destination, encoder and MP4 export. Use the top REC button to start recording or stop REC / LIVE.
+- **Picture in picture** controls the inset camera, corner and width. Apply on air to update the simple input. Video scenes keep their own layers.
+- **Connections** includes device and LAN controls. Set a port before starting LAN, select the address for links and QR, then check /api/health from your phone. The server listens on all IPv4 interfaces. Local diagnostics report Windows profile and installer port when available. After changing port, update the installer rule with administrator confirmation. Private networks and LocalSubnet only. Check again after reinstalling. Each QR and PIN pair grants one operator sign-in within two minutes.
+
+Use Configure to edit the Quick Control grid. Media and project naming now use an in-app dialog. Renaming keeps media URLs and bindings intact.
+
+## Історія попередніх версій / Previous releases
+
 
 ## 2.2.4 · Камера та обладнання
 
@@ -52,7 +75,7 @@
 2. У «Репетиції» перетягуй шар або змінюй розмір за нижній правий кут. Точні координати задаються в пікселях полотна 1920 × 1080. Обертання задається в градусах, обрізання з кожного боку у відсотках. Доступні прозорість, яскравість, контраст, насиченість і розмиття.
 3. Стрілки змінюють порядок. Однакова назва групи дає змогу рухати шари разом. Закріплений учасник блокує спільний рух. Щоб змінити недоступний вхід, обери шар, онови список джерел, вибери новий вхід та натисни «Замінити».
 4. Обери склейку, згасання або шторку. **Зберегти** оновлює проєкт. **В ефір** перемикає тільки відео. Графічні сцени, титри, таймери та звук керуються окремо. Під час переходу попередній кадр фіксується. Після перемикання можна продовжувати редагування у «Репетиції».
-5. У **Quick Control → + Кнопка → Відеосцена** признач збережену сцену. Оператор у LAN отримує назви й ідентифікатори сцен. Дозвіл на показ екрана або вікна діє до закриття програми. Після перезапуску відкрий таку сцену на ПК та перевір джерела перед керуванням з телефона. Видалення сцени потребує перепризначення її кнопок.
+5. У **Quick Control → Налаштувати → + Кнопка → Відеосцена** признач збережену сцену. Оператор у LAN отримує назви й ідентифікатори сцен. Дозвіл на показ екрана або вікна діє до закриття програми. Після перезапуску відкрий таку сцену на ПК та перевір джерела перед керуванням з телефона. Видалення сцени потребує перепризначення її кнопок.
 
 ## 2.2.0 · Video scenes
 
@@ -106,37 +129,37 @@ LAN addresses, QR, PIN and operator code appear only in Connections while LAN is
 
 
 
-[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.4)
+[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.3.0)
 
 <a id="uk"></a>
 
 ## Перший запуск
 
-Завантаж LazyCue-Studio-2.2.4-x64.exe зі сторінки релізу v2.2.4. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
+Завантаж LazyCue-Studio-2.3.0-x64.exe зі сторінки релізу v2.3.0. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
 
 Застосунок працює поруч із 1.x і зберігає дані в %LOCALAPPDATA%\LazyCueStudio2\Data. За першого запуску, якщо знайдено збережений проєкт у %LOCALAPPDATA%\OverlayStudio\Data, можна скопіювати його разом з архівом проєктів, медіа й даними голосувань. Перед цим збережи чернетки й закрий стару програму. Копіювання потребує додаткового місця. Коди доступу, автоматичні підключення, стан браузера та його локальні чернетки залишаються в 1.x. Якщо обрано чистий старт, повторний запуск не замінить дані.
 
 ### Від ATEM до Meet
 
 1. Підключи ATEM Mini Pro ISO до комп’ютера через USB-C. Залиш монітор на HDMI Out. Ethernet використовуй для керування мікшером у «Підключеннях». Додаткова карта захвату для програмного сигналу не потрібна.
-2. Запусти **LazyCue Studio 2**. Угорі вибери відеопристрій ATEM, вікно або екран. Кнопка ↻ оновлює список. **В ефір →** змінює відео одразу, зокрема під час запису. Початкове джерело — кольорова тестова таблиця. Для презентації з цього ж ПК краще захоплювати окреме вікно. Спільний екран може показати панель і сповіщення.
-3. **Звук / PiP** дозволяє додати іншу камеру в правий нижній кут, вибрати Cut або Fade (400 чи 900 мс). Для застосування натисни **В ефір →**. Для двох ракурсів одного ATEM використовуй його власний PiP. USB дає один зведений сигнал.
+2. Запусти **LazyCue Studio 2**. У «Налаштування → Відео» вибери відеопристрій ATEM, вікно або екран. Кнопка ↻ оновлює список. **Застосувати в ефірі →** змінює відео одразу, зокрема під час запису. Початкове джерело — кольорова тестова таблиця. Для презентації з цього ж ПК краще захоплювати окреме вікно. Спільний екран може показати панель і сповіщення.
+3. **Кадр у кадрі** дозволяє додати іншу камеру у вибраний кут, вибрати Cut або Fade (400 чи 900 мс). Для застосування натисни **Застосувати в ефірі →**. Для двох ракурсів одного ATEM використовуй його власний PiP. USB дає один зведений сигнал.
 4. У «Репетиції» видно поточне відео під чернеткою графіки. Відкрий «Ефекти» і постав стрілку на слайді. Перевір, що вона з’являється в **Program** тільки після команди показу. Заставка на весь екран перекриває камеру. «Зняти все» прибирає графіку, відеоджерело працює далі.
 5. Натисни **Віртуальна камера**. У Meet вибери **LazyCue Virtual Camera** та окремо мікрофон RØDECaster або аудіовхід ATEM. Перевір зображення й синхронізацію на другому пристрої з вимкненим мікрофоном. Program показує кадр до передавання у Meet.
-6. **REC** пише Program у WebM у системній папці «Відео». Якщо є вхід Blackmagic, його буде вибрано автоматично до першої ручної зміни. Аудіовхід вибирається до старту в **Звук / PiP**. Повторне натискання завершує файл і показує шлях. Звук кліпів, системний звук і мікрофон автоматично не змішуються. Віртуальна камера передає тільки відео.
+6. **REC** пише Program у WebM у вибраній папці (типово «Відео»). Якщо є вхід Blackmagic, його буде вибрано автоматично до першої ручної зміни. Аудіовхід вибирається до старту в **Аудіо**. Повторне натискання завершує файл і показує шлях. Звук кліпів, системний звук і мікрофон автоматично не змішуються. Віртуальна камера передає тільки відео.
 7. Заверши запис, зупини камеру. Якщо джерело зникло, перевір кабель і вибери вхід повторно. Для відкату закрий Studio 2, видали її через «Установлені програми» і запусти 1.x з попередніми налаштуваннями. Видалення знімає реєстрацію камери. Особисті дані залишаються окремо.
 
 ### Оператор і Quick Control
 
-Мережевий порт під час звичайного запуску закритий. Для роботи з іншого пристрою натисни **Оператор / телефон** на студійному ПК. Вибери адресу потрібного адаптера та передай код довіреному оператору. Для телефона або планшета є окрема адреса Quick Control. Код надає повний доступ оператора. Спрощена панель не обмежує права. Студійні джерела, камера й REC керуються на головному ПК.
+Мережевий порт під час звичайного запуску закритий. Для роботи з іншого пристрою натисни **Підключення → Увімкнути LAN** на студійному ПК. Вибери адресу потрібного адаптера та передай код довіреному оператору. Для телефона або планшета є окрема адреса Quick Control. Код надає повний доступ оператора. Спрощена панель не обмежує права. Студійні джерела, камера й REC керуються на головному ПК.
 
-Доступ використовує HTTP на порту 3000 на всіх IPv4-інтерфейсах. Використовуй довірену приватну мережу. Не відкривай порт в інтернет. Голосування з інших пристроїв також потребує мережі. Учасникам передавай лише посилання голосування. **Вимкнути LAN** розриває мережеві сесії. Локальна панель продовжує роботу.
+Доступ використовує HTTP на вибраному порту (типово 3000) на всіх IPv4-інтерфейсах. Використовуй довірену приватну мережу. Не відкривай порт в інтернет. Голосування з інших пристроїв також потребує мережі. Учасникам передавай лише посилання голосування. **Вимкнути LAN** розриває мережеві сесії. Локальна панель продовжує роботу.
 
 ### Режими роботи й обмеження
 
 Типовий профіль 1080p30. Розмір макета графіки не підвищує роздільну здатність відео. Прев’ю зменшені для економії ресурсів. Плавний перехід використовує останній кадр попереднього джерела. Збережені сцени містять графіку. Після запуску відеовхід слід обрати вручну. Команди, які керували самим OBS, не мають вбудованого відповідника. Віртуальний мікрофон і плагіни OBS не підтримуються.
 
-- У «Звук / PiP» обери мікрофон A та за потреби другий вхід B. Ручний вибір A зберігається, включно з вимкненням. За відсутності збереженого пристрою вибери інший. Перед REC перевір обидва входи. Регулятори A/B задають підсилення, Delay додає затримку звуку до 1500 мс. Ці параметри діють на запис і трансляцію. У Meet обери Blackmagic Design або інший мікрофон окремо.
+- У «Аудіо» обери мікрофон A та за потреби другий вхід B. Ручний вибір A зберігається, включно з вимкненням. За відсутності збереженого пристрою вибери інший. Перед REC перевір обидва входи. Регулятори A/B задають підсилення, Delay додає затримку звуку до 1500 мс. Ці параметри діють на запис і трансляцію. У Meet обери Blackmagic Design або інший мікрофон окремо.
 - LUT приймає 3D .cube з сіткою 2–65 і діапазоном 0–1. Потрібен WebGL 2. Корекція стосується основного відео, графіка та PiP зберігають свої кольори.
 - Для передавання введи повну адресу RTMP, RTMPS або SRT у режимі caller. Натисни REC + LIVE. Локальний запис зберігається паралельно. Для зупинки натисни ■ REC. Перевір приймання на сервісі. Адреса з ключем потрапляє до командного рядка FFmpeg і може бути видимою локальним адміністраторам. Ключ у проєкті не зберігається. Під час трансляції заклади ресурс CPU на додаткове кодування H.264 і місце для WebM.
 
@@ -148,9 +171,9 @@ LAN addresses, QR, PIN and operator code appear only in Connections while LAN is
 
 Download the EXE from Releases and run the unsigned installer as administrator. It registers a separate x64 DirectShow camera. A first-run prompt can copy saved 1.x projects, library and ballots to %LOCALAPPDATA%\LazyCueStudio2\Data. Close 1.x and save browser drafts first. No passwords or hardware startup preferences are imported. To roll back, close and uninstall Studio 2, then reopen 1.x.
 
-Select a USB camera, display or window and press **Take**. Start with bars, then try an ATEM program feed over USB. Ethernet controls the switcher. **Audio / PiP** offers a second camera, Cut or a frozen-frame fade, and a recording input. Rehearse graphics over clean video. Program shows the result. Start **Virtual camera**, select **LazyCue Virtual Camera** in Meet and select audio separately. **REC** writes WebM to Videos, using Blackmagic when available until you select an input or disable A. Audio from clips is not mixed into the recording.
+Select a USB camera, display or window and press **Take**. Start with bars, then try an ATEM program feed over USB. Ethernet controls the switcher. **Audio** and **Picture in picture** offer a second camera, Cut or a frozen-frame fade, and a recording input. Rehearse graphics over clean video. Program shows the result. Start **Virtual camera**, select **LazyCue Virtual Camera** in Meet and select audio separately. **REC** writes WebM to Videos, using Blackmagic when available until you select an input or disable A. Audio from clips is not mixed into the recording.
 
-**Operator / phone** enables HTTP on port 3000. Use the separate Quick Control URL for mobile. Both interfaces have operator privileges. Use a trusted private network. Share only voting links with the audience. Disabling LAN revokes remote sessions. Physical hardware, conferencing compatibility and long-running A/V sync require a separate rehearsal.
+**Connections → Start LAN** enables HTTP on the selected port (default 3000). Use the separate Quick Control URL for mobile. Both interfaces have operator privileges. Use a trusted private network. Share only voting links with the audience. Disabling LAN revokes remote sessions. Physical hardware, conferencing compatibility and long-running A/V sync require a separate rehearsal.
 
 ## Architecture and build
 

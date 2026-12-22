@@ -42,8 +42,7 @@ try{
  const asset=await row.getAttribute('data-asset');
  const part=await p.request.get(base+asset,{headers:{Range:'bytes=0-9'}});
  assert.equal(part.status(),206);assert.equal((await part.body()).length,10);
- p.once('dialog',d=>d.accept('Новий ролик'));
- await p.click('[data-media=rename]');await row.getByText('Новий ролик').waitFor();
+ await p.click('[data-media=rename]');await p.fill('#name-input','Новий ролик');await p.press('#name-input','Enter');await row.getByText('Новий ролик').waitFor();
  await p.click('[data-media=preview]');
  const proof=p.frameLocator('#proof-frame'),out=p.frameLocator('#preview');
  await proof.locator('video').waitFor();assert.ok(await proof.locator('video').evaluate(v=>v.muted));

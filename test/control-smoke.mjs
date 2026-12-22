@@ -27,7 +27,7 @@ try{
  await p.locator('#layer-count').filter({hasText:'1'}).waitFor();
  assert.equal(app.getState().live.effect.kind,'confetti');
  await p.click('#keys');await p.click('[data-assign="0"]');await p.click('#pad-delete');await p.locator('[data-assign="11"]').waitFor({state:'detached'});
- await p.click('[data-tab="projects"]');await p.click('#project-copy');
+ await p.click('[data-tab="projects"]');await p.click('#project-copy');await p.fill('#name-input','Show B');await p.press('#name-input','Enter');
  await p.locator('.project-row').filter({hasText:'Show B'}).waitFor();
  await p.click('[data-op="load"]');await p.waitForFunction(()=>document.querySelector('[data-id="main"] small')?.textContent==='Active');
  await p.click('[data-tab="connect"]');await p.locator('#atem-ip').waitFor();

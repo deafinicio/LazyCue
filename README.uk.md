@@ -2,7 +2,9 @@
 
 # LazyCue Studio 2 · Настільна студія для Windows
 
-[Інструкція Studio 2.2.4](STUDIO2.md#uk) · [Інсталятор Windows](https://github.com/deafinicio/LazyCue/releases/tag/v2.2.4)
+[Інструкція Studio 2.3.0](STUDIO2.md#uk) · [Інсталятор Windows](https://github.com/deafinicio/LazyCue/releases/tag/v2.3.0)
+
+**2.3.0** · Налаштування відео, аудіо, запису, PiP та LAN. Спрощений Quick Control. Виправлено перейменування медіа та проєктів.
 
 **2.2.4** · Зменшення кадру віртуальної камери, діагностика ATEM та RØDECaster.
 

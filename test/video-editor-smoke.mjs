@@ -10,7 +10,7 @@ const dataDir=fs.mkdtempSync(join(tmpdir(),'lc-editor-'));
 let taken;
 const server=createOverlayServer({desktopFrames:{takeScene:s=>{taken=s}},dataDir,port:0,host:'127.0.0.1'});
 const {port}=await server.start();
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
 try{
   const root='http://127.0.0.1:'+port;
   const context=await browser.newContext({viewport:{width:1366,height:768}});
@@ -22,6 +22,9 @@ try{
   await page.exposeFunction('invoke',async(_,cmd,arg)=>{
     switch(cmd){
       case 'screens':return [];
+      case 'folder':return 'New folder';
+      case 'network':return arg?{port:arg,interfaces:[{name:'Wi-Fi',ip:'192.168.0.101'},{name:'Virtual',ip:'172.28.247.146'}],urls:['http://192.168.0.101:3000/control','http://172.28.247.146:3000/control']}:null;
+      case 'invite':return {pin:'12345678',expires:Date.now()+120000,png:'data:,'};
       case 'state':return {profiles:[{width:1280,height:720,id:'720p25',fps:25}],selected:{width:1920,height:1080,id:'1080p30',fps:30}};
       case 'profile':return {width:1280,height:720,id:'720p25',fps:25};
       case 'frames':return {};
@@ -34,6 +37,41 @@ try{
   const code=['audio-choice.js','scene-editor.cjs','panel.cjs'].map(f=>fs.readFileSync('studio2/'+f,'utf8')).join('\n');
   await page.addInitScript("if(window.top===window){let require=()=>({ipcRenderer:{on(){},invoke:(...args)=>window.invoke(...args)}});"+code+'}');
   await page.goto(root+'/control');
+  const visit=tab=>page.click('#nav [data-tab="'+tab+'"]');
+  await page.waitForSelector('#nav [data-tab=audio]');
+  for(const tab of await page.locator('#nav [data-tab]').evaluateAll(nodes=>nodes.map(n=>n.dataset.tab))){
+    await visit(tab);
+    await page.waitForFunction(tab=>document.body.dataset.workspace===tab,tab);
+    await page.waitForTimeout(70);
+    if(process.env.PANEL_TEST)await page.screenshot({path:'/tmp/test-'+tab+'.png'});
+    assert.equal(await page.locator('#lc-lan').isVisible(),tab==='connect');
+    assert.equal(await page.locator('#lc-profile').isVisible(),tab==='output');
+    assert.equal(await page.locator('#lc-audio').isVisible(),tab==='audio');
+    assert.equal(await page.locator('#lc-folder').isVisible(),tab==='record');
+    assert.equal(await page.locator('#lc-pip').isVisible(),tab==='pip');
+    const dup=await page.evaluate(()=>[...document.querySelectorAll('[id]')].filter(el=>document.getElementById(el.getAttribute('id'))!==el).map(el=>el.getAttribute('id')));
+    assert.deepEqual(dup,[],tab);
+  }
+  await page.click('#lc-lan');
+  await page.click('#lc-pair');
+  await page.waitForSelector('#lc-net strong');
+  await page.selectOption('#lc-interface','172.28.247.146');
+  assert.equal(await page.locator('#lc-net strong').count(),0);
+  await page.click('#lc-lan');
+  await visit('audio');
+  await page.waitForSelector('#lc-audio option:nth-child(2)',{state:'attached'});
+  await page.selectOption('#lc-audio',{index:1});
+  await page.click('#lc-test-audio');
+  await page.waitForFunction(()=>document.querySelector('#lc-options meter').title.includes('Hz'));
+  await visit('record');
+  assert.equal(await page.getAttribute('#lc-test-audio','aria-pressed'),'false');
+  await page.click('#lc-folder');
+  await page.getByText('New folder',{exact:true}).waitFor();
+  await visit('quick');
+  assert.equal(await page.locator('#live-summary').isVisible(),false);
+  assert.equal(await page.locator('#lc-input').isVisible(),false);
+  assert.equal(await page.locator('.monitors .preview-card:visible').count(),2);
+
   await page.click('#nav [data-tab=output]');
   await page.selectOption('#lc-profile','720p25');
   await page.click('#lc-apply');
@@ -103,6 +141,15 @@ try{
   assert.deepEqual(state.videoCatalog,[{name:scene.name,id:scene.id}]);
   assert.equal(state.videoScenes,undefined);
   taken=null;
+  const mobile=await browser.newContext({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  const phone=await mobile.newPage();
+  phone.setDefaultTimeout(6000);
+  const invitation=server.invite();
+  await phone.goto(root+'/control?panel=quick&remote=1#token='+invitation.key);
+  await phone.waitForSelector('#pad-grid button');
+  assert.equal(await phone.evaluate(()=>location.hash),'');
+  assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await mobile.close();
   const operator=await browser.newContext();
   const auth=await operator.request.post(root+'/api/auth',{data:{token:server.secrets.control}});
   assert.ok(auth.ok());

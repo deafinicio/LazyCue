@@ -27,7 +27,7 @@ export class Recording {
     this.codec=null;
     this.sentStart=false;
     this.url=url;
-    this.profile=device.profile;
+    this.profile=device.profile;this.inputMatrix=device.matrix;
     const file=this.file=fs.createWriteStream(this.path,{flags:'wx'});
     this.done=finished(file).catch(e=>{this.failure=e.code||'Write failed'});
     file.once('error',e=>{
@@ -69,7 +69,7 @@ export class Recording {
           if(this.id!==id||this.finishing)return;
           this.stream=null;
           this.warn(reason);
-        },undefined,this.codec,this.profile,matrix(bytes));
+        },undefined,this.codec,this.profile,matrix(bytes,this.inputMatrix));
       }catch{this.warn('encoder')}
     }
     this.stream?.push(bytes);

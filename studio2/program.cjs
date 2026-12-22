@@ -69,7 +69,10 @@ function compositor(ipc){
       const sw=width*(100-l.left-l.right)/100,sh=height*(100-l.top-l.bottom)/100;
       let {x,y,w,h}=l;
       if(l.corner){
-        h=Math.min(480,480*sh/sw);w=h*sw/sh;x=1860-w;y=1020-h;
+        const percent=Math.max(10,Math.min(50,l.percent||25));
+        h=Math.min(960,1920*percent/100*sh/sw);w=h*sw/sh;
+        x=l.position?.endsWith('l')?60:1860-w;
+        y=l.position?.startsWith('t')?60:1020-h;
       }
       const ratio=Math.min(w/sw,h/sh);
       const dw=l.fit==='stretch'?w:sw*ratio,dh=l.fit==='stretch'?h:sh*ratio;

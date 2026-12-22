@@ -112,3 +112,36 @@ test('LAN QR and PIN are alternatives, single use and invalidated on stop',async
   assert.equal((await login(fresh.pin)).status,401);
   assert.equal((await fetch(base+'/api/state',{headers})).status,401);
 });
+
+import {adapters,validPort} from '../studio2/network.mjs';
+test('LAN offers physical IPv4 before virtual adapters and validates TCP ports',()=>{
+  const ip=address=>({family:'IPv4',address});
+  const options=adapters({'vEthernet (WSL)':[ip('172.28.247.146')],'Wi-Fi':[ip('192.168.0.101'),ip('127.0.0.1'),ip('169.254.1.10')]});
+  assert.deepEqual(options.map(a=>a.ip),['192.168.0.101','172.28.247.146']);
+  for(const port of [0,1023,'3000',65536,3000.5])assert.equal(validPort(port),false);
+  assert.equal(validPort(3001),true);
+});
+test('LAN handles occupied ports, restart with a selected port, PIN redemption and logout on stop',async t=>{
+  const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'lc-ports-'));
+  const studio=createOverlayServer({dataDir,desktopFrames:{},host:'127.0.0.1',port:0});
+  const desktop=localTransport(studio);
+  const blocker=(await import('node:net')).createServer();
+  t.after(async()=>{blocker.close();desktop.close();await studio.close();fs.rmSync(dataDir,{recursive:true,force:true})});
+  await new Promise(resolve=>blocker.listen(0,'127.0.0.1',resolve));
+  const {port}=blocker.address();
+  await assert.rejects(studio.start(port),{code:'EADDRINUSE'});
+  await new Promise(resolve=>blocker.close(resolve));
+  const base=origin+':'+port;
+  await studio.start(port);
+  assert.equal((await fetch(base+'/api/health',{headers:{connection:'close'}})).status,200);
+  const pin=studio.invite().pin;
+  const login=()=>fetch(base+'/api/auth',{method:'POST',headers:{connection:'close','content-type':'application/json'},body:JSON.stringify({token:pin})});
+  const session=await login();
+  assert.equal(session.status,200);
+  assert.equal((await login()).status,401);
+  const cookie=session.headers.get('set-cookie').split(';')[0];
+  const get=()=>fetch(base+'/api/state',{headers:{connection:'close',cookie}});
+  assert.equal((await get()).status,200);
+  await studio.stopRemote();await studio.start(port);
+  assert.equal((await get()).status,401);
+});

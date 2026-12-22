@@ -34,3 +34,11 @@ test('WebM matrix follows track metadata, ignoring SeekHead and payload bytes',(
   assert.match(colorArgs('bt709')[1],/^setparams/);
   assert.match(colorArgs('bt601')[1],/^colorspace=/);
 });
+
+test('Only known WebM matrix overrides bypass detection',()=>{
+  const unknown=Buffer.alloc(0);
+  assert.equal(matrix(unknown,'bt709'),'bt709');
+  assert.equal(matrix(unknown,'bt601'),'bt601');
+  assert.equal(matrix(unknown,'auto'),matrix(unknown));
+  assert.equal(matrix(unknown,'invalid'),matrix(unknown));
+});

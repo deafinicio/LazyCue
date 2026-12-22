@@ -15,6 +15,14 @@ try {
         $portFilter.LocalPort -ne '3000' -or $portFilter.Protocol -ne 'TCP' -or
         ($rule | Get-NetFirewallAddressFilter).RemoteAddress -notcontains 'LocalSubnet' -or
         ($rule | Get-NetFirewallApplicationFilter).Program -ne "$dir\LazyCue.exe") {throw 'Wrong LAN firewall scope'}
+    # Check the same port update used by Settings before launching the installed app.
+    foreach ($target in 38081,3000) {
+        & "$env:SystemRoot\System32\netsh.exe" advfirewall firewall set rule "name=$name" "program=$dir\LazyCue.exe" dir=in protocol=TCP new "localport=$target" profile=private remoteip=LocalSubnet action=allow enable=yes
+        if ($LASTEXITCODE) {throw 'Installer rule port update failed'}
+        $changed = Get-NetFirewallRule -DisplayName $name -ErrorAction Stop
+        if (($changed | Get-NetFirewallPortFilter).LocalPort -ne "$target" -or $changed.Profile -ne 'Private' -or
+            ($changed | Get-NetFirewallAddressFilter).RemoteAddress -notcontains 'LocalSubnet') {throw 'LAN rule scope changed'}
+    }
     $dll = (Get-Item $key).GetValue('')
     if ($dll -ne "$dir\camera\LazyCueCamera.dll" -or !(Test-Path $dll)) { throw 'Wrong COM server' }
     $app = Start-Process "$dir\LazyCue.exe" -ArgumentList '--studio-test' -PassThru

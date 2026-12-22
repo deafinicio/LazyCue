@@ -185,11 +185,17 @@ function nav(tab) {
   for(const column of document.querySelectorAll('.desk>section'))column.scrollTop=0;
   $('#reset-image').hidden=tab!=='logo';
   $('#nav').innerHTML=Object.entries(tabs).filter(([id])=>!['logo','clip'].includes(id)).map(([id,[label]])=>`<button aria-label="${label}" data-tab="${id}" class="${id===section?'active':''}" title="${label}">${icon(id)}<span>${label}</span></button>`).join('');
+  if(meta.embedded){
+    const heading=document.createElement('strong');
+    heading.className='settings-heading';
+    heading.textContent=en?'Settings':'Налаштування';
+    $('#nav [data-tab=output]').before(heading);
+  }
   $('#breadcrumb').textContent=tabs[section][0]; $('#page-title').textContent=tabs[tab][0];
   $('#page-description').textContent=tabs[tab][2];
   $('#editor-title').textContent=tabs[tab][1]; $('#editor-subtitle').textContent=''; $('#editor-icon').innerHTML=icon(tab);
   $('.queue-card').hidden=tab!=='question';
-  const views={...studio.views,clip:clipPanel,slate:slatePanel,logo:logoPanel,ticker:tickerPanel,output:outputPanel,question:questionPanel,speakers:speakersPanel,timer:timerPanel,graphics:graphicsPanel,polls:pollsPanel,scenes:scenesPanel,effects:effectsPanel,obs:obsPanel,connect:connectPanel};
+  const views={audio:()=>"",record:()=>"",pip:()=>"",...studio.views,clip:clipPanel,slate:slatePanel,logo:logoPanel,ticker:tickerPanel,output:outputPanel,question:questionPanel,speakers:speakersPanel,timer:timerPanel,graphics:graphicsPanel,polls:pollsPanel,scenes:scenesPanel,effects:effectsPanel,obs:obsPanel,connect:connectPanel};
   $('#editor').innerHTML=views[tab](); studio.enter(tab);if(editing)library.mount(tab);bindForms();panelDynamic();summary();
   if(['clip','slate','speakers','timer','logo','ticker','effects'].includes(tab)){
     const form=$('#editor form'),button=takeButton(form);
@@ -315,6 +321,7 @@ function scenesPanel() { return `<div class="note-box">${tr("Сцена збер
 function obsPanel() { return `<div class="note-box"><strong>${tr("LUT змінює відео в OBS.")}</strong> ${tr("Прозорий Browser Source сам не може перефарбувати камеру під ним. Ця панель керує вже доданими фільтрами через OBS WebSocket 5.")}</div><div class="buttons"><button id="load-obs">${tr("Оновити джерела")}</button></div><label style="margin-top:16px">${tr("Джерело відео")}<select id="obs-source"><option value="">${tr("Спочатку підключіть OBS")}</option></select></label><div id="obs-filters"></div><details><summary>${tr("Як підготувати LUT")}</summary><p>${tr("В OBS: Tools → WebSocket Server Settings → Enable WebSocket server. Залиште автентифікацію ввімкненою. Сервер цієї програми й OBS мають працювати на одному комп’ютері.")}</p><p>${tr("На потрібному джерелі відкрийте Filters → Effect Filters → Apply LUT та оберіть свій LUT. Потім оновіть джерела в панелі. Можна вмикати фільтр та змінювати його інтенсивність.")}</p><p>${tr("Фільтр діє на все зображення вибраного джерела.")}</p></details>`; }
 function connectPanel() {
   const controls= `<div id="obs-controls"><form id="obs-form"><div class="two"><label>${tr("Порт")}<input name="port" type="number" value="${meta.connections?.obs.port||4455}" min="1024" max="65535" required></label><label>${tr("Сервер")}<input value="127.0.0.1" disabled></label></div><label>${tr("Пароль OBS WebSocket")}<input name="password" type="password" autocomplete="off" placeholder="${tr("З налаштувань OBS")}"></label><label><input type="checkbox" name="reconnect" ${meta.connections?.obs.reconnect?'checked':''}>${en?'Reconnect during session':'Відновлювати зв’язок протягом сесії'}</label><button class="primary full" type="submit">${tr("Підключити OBS")}</button></form><div id="obs-state" class="hint">${meta.obs.connected?tr("OBS підключено"):tr("OBS не підключено")}</div><div class="buttons"><button id="disconnect-obs">${tr("Відключити")}</button></div></div>`;
+  if(meta.embedded)return controls;
   if(meta.desktop)return controls+'<div class="note-box">'+(en?'Select LazyCue Virtual Camera in Meet. Use Operator / phone on the studio PC to enable LAN control.':'У Meet вибери LazyCue Virtual Camera. Для мережевого доступу натисни «Оператор / телефон» на студійному ПК.')+'</div>';
   return controls+`<div class="status-bar"><span class="dot green"></span> ${tr("Сервер синхронізує оверлей наживо")}</div><div class="section-label">1 / OBS STUDIO</div><div class="note-box">Sources → + → <strong>Browser</strong>${tr(". Розмір")} <strong>${dims(state.output||"1920x1080")}</strong>${tr(". Розмістіть вище за відеоджерела.")}<code class="code-url">${escape(meta.overlayUrl)}</code><button id="copy-overlay-panel" class="full">${tr("Копіювати адресу оверлею")}</button></div><div class="section-label">${tr("2 / ПАНЕЛЬ ОПЕРАТОРА")}</div><div class="note-box">${tr("Відкрийте одну з адрес у тій самій мережі:")}${meta.lan.map(url=>`<code class="code-url">${escape(url)}/control</code>`).join('') || `<p>${tr("Мережеву адресу не знайдено. Підключіть пристрій до локальної мережі.")}</p>`}${tr("Код доступу:")} <details><summary>${tr("Показати код оператора")}</summary><code class="code-url">${escape(meta.operatorCode)}</code></details></div><div class="section-label">${tr("3 / ВІДЕОКОНФЕРЕНЦІЇ")}</div><div class="note-box">${tr("В OBS натисніть")} <strong>Start Virtual Camera</strong>${tr(". У застосунку для відеозустрічей виберіть")} <strong>OBS Virtual Camera</strong>${tr(". Звук налаштуйте окремо.")}</div><details><summary>${tr("Якщо панель недоступна через мережу")}</summary><p>${tr("Сервер запускається на комп’ютері з OBS. Windows Firewall має дозволяти Node.js у приватній мережі. Пристрої мають бути в одній мережі без ізоляції клієнтів.")}</p><p>${tr("Не передавайте аудиторії код оператора або адресу оверлею. Для голосування існує окреме посилання з обмеженим доступом.")}</p></details>`; }
 function dynamic() {
@@ -348,7 +355,7 @@ function bindForms() {
   onForm('title-form',async d=>{await act('title.take',d);toast(tr("Титр показано"));});
   if($('#save-speaker')) $('#save-speaker').onclick=()=>safe(async()=>{const f=$('#title-form');if(!f.reportValidity())return;await act('speaker.save',values(f));toast(tr("Ведучого збережено"));});
   onForm('timer-form',async d=>act('timer.take',{seconds:secondsOf(d),autoHide:!!d.autoHide,label:d.label.trim()||tr('Час на відповідь')}));
-  onForm('output-form',async d=>{await act('output.set',d);toast(tr("Формат застосовано. Узгодьте розмір джерела в OBS."));});
+  onForm('output-form',async d=>{await act('output.set',d);toast(meta.desktop?(en?"Graphics canvas updated":"Формат графіки застосовано"):tr("Формат застосовано. Узгодьте розмір джерела в OBS."));});
   onForm('effect-form',async d=>{await act('effect.fire',effectData(d));toast(tr("Ефект запущено"));});
   onForm('brand-form',async(d,f)=>{await act('brand.set',{...d,pace:Number(d.pace),scale:Number(d.scale),margin:Number(d.margin),reducedMotion:f.elements.reducedMotion.checked});toast(tr("Оформлення застосовано"));});
   if($('#brand-form')){
@@ -396,7 +403,35 @@ function bindForms() {
 }
 async function loadObs(){const data=await request('/api/obs/inputs');$('#obs-source').innerHTML=`<option value="">${tr("Оберіть джерело")}</option>`+data.inputs.map(i=>`<option value="${escape(i.inputName)}">${escape(i.inputName)}</option>`).join('');}
 async function loadFilters(){const source=$('#obs-source').value;if(!source){$('#obs-filters').replaceChildren();return;}const data=await request(`/api/obs/filters?source=${encodeURIComponent(source)}`);$('#obs-filters').innerHTML=data.filters.map(f=>`<div class="filter-row"><div class="filter-top"><label>${escape(f.filterName)}</label><input type="checkbox" data-filter="${escape(f.filterName)}" ${f.filterEnabled?'checked':''} aria-label="${tr("Увімкнути")} ${escape(f.filterName)}"></div><div class="filter-kind">${escape(f.filterKind)}</div>${f.filterKind==='clut_filter'?`<label>${tr("Інтенсивність LUT")}<input type="range" min="0" max="100" value="${Math.round((f.filterSettings.clut_amount??1)*100)}" data-lut="${escape(f.filterName)}"></label>`:''}</div>`).join('') || `<p class="hint">${tr("Фільтрів немає. Додайте Apply LUT у самому OBS.")}</p>`;}
-async function copy(value){try{if(navigator.clipboard&&isSecureContext)await navigator.clipboard.writeText(value);else{const el=document.createElement('textarea');el.value=value;el.style.cssText='position:fixed;opacity:0';document.body.append(el);el.select();if(!document.execCommand('copy'))throw new Error();el.remove();}toast(tr("Скопійовано"));}catch{prompt(tr("Скопіюйте адресу:"),value);}}
+function askText(title,value='',maxLength=160,readOnly=false){
+  return new Promise(resolve=>{
+    const dialog=document.createElement('dialog');
+    dialog.className='text-dialog';
+    const form=document.createElement('form');
+    form.method='dialog';
+    const label=document.createElement('label');
+    label.textContent=title;
+    const field=document.createElement('input');
+    field.id='name-input';field.value=value;field.maxLength=maxLength;
+    field.readOnly=readOnly;field.required=!readOnly;field.autocomplete='off';
+    label.append(field);
+    const cancel=document.createElement('button');
+    cancel.type='button';cancel.textContent=readOnly?(en?'Close':'Закрити'):(en?'Cancel':'Скасувати');
+    cancel.onclick=()=>dialog.close();
+    const save=document.createElement('button');
+    save.className='primary';save.value='save';save.textContent=en?'Save':'Зберегти';
+    save.hidden=readOnly;
+    field.oninput=()=>save.disabled=!field.value.trim();
+    field.oninput();
+    form.append(label,cancel,save);dialog.append(form);document.body.append(dialog);
+    dialog.onclose=()=>{
+      dialog.remove();
+      resolve(dialog.returnValue==='save'?field.value.trim():null);
+    };
+    dialog.showModal();field.focus();field.select();
+  });
+}
+async function copy(value){try{if(navigator.clipboard&&isSecureContext)await navigator.clipboard.writeText(value);else{const el=document.createElement('textarea');el.value=value;el.style.cssText='position:fixed;opacity:0';document.body.append(el);el.select();if(!document.execCommand('copy'))throw new Error();el.remove();}toast(tr("Скопійовано"));}catch{await askText(tr("Скопіюйте адресу:"),value,value.length,true);}}
 async function safe(fn){try{await fn();}catch(error){toast(tr(error.message),true);}}
 document.addEventListener('click',e=>{
   const tab=e.target.closest('[data-tab]')?.dataset.tab;if(tab){nav(tab);return;}
@@ -453,12 +488,20 @@ $('#logout').onclick=()=>safe(async()=>{studio.shutdown();await request('/api/lo
 function connection(ok){connected=ok;$('#connection-dot').className=`dot ${ok?'green':''}`;$('#connection-text').textContent=ok&&meta?.embedded?(en?'Local studio':'Локальна студія'):ok?tr("Сервер підключено"):tr("Відновлення зв’язку…");$('#preview-status').textContent=ok&&meta?.desktop?'LazyCue Studio 2 · Program':ok?tr("Синхронізовано із сервером"):tr("Зв’язок втрачено");$('#app').classList.toggle('disconnected',!ok);}
 async function boot(){const data=await request('/api/state');state=data.state;meta=data.meta;
 if(meta.desktop){
-  tabs.monitor[1]='LazyCue Studio 2';
+  if(meta.embedded){
+    document.body.classList.add('embedded');
+    if(activeTab==='monitor')activeTab='output';
+    delete tabs.monitor;
+    delete tabs.connect;
+    Object.assign(paths,{audio:'M3 10h4l5-5v14l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14',record:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',pip:'M2 4h20v16H2z M11 11h8v6h-8z'});
+    const item=(uk,eng)=>[en?eng:uk,en?eng:uk,''];
+    Object.assign(tabs,{output:item('Відео','Video'),audio:item('Аудіо','Audio'),record:item('Запис і трансляція','Record & stream'),pip:item('Кадр у кадрі','Picture in picture'),connect:item('Підключення','Connections')});
+  }else tabs.monitor[1]='LazyCue Studio 2';
   tabs.connect[2]=en?'Equipment and LAN':'Обладнання та мережа';
   if(activeTab==='obs')activeTab='connect';
   delete tabs.obs;
   tabs.output[2]=en?'Graphics layout inside the 16:9 camera frame.':'Макет графіки всередині кадру камери 16:9.';
-  $('#about').textContent='LazyCue Studio 2 · 2.2.4';
+  $('#about').textContent='LazyCue Studio 2 · 2.3.0';
 }
 library.update(meta.library||[]);
 for(const field of ['overlayUrl','audienceUrl']){
@@ -479,8 +522,8 @@ offset=data.now-Date.now();$('#login').hidden=true;$('#app').hidden=false;if(rem
 }
 studio.syncProject();nav(activeTab);dynamic();fitPreview();events?.close();events=new EventSource('/api/events');events.addEventListener('signal',studio.onSignal);events.addEventListener('library',()=>safe(library.refresh));events.addEventListener('state',e=>{const d=JSON.parse(e.data);connection(true);receive(d);});events.addEventListener('clock',e=>{offset=Number(e.data)-Date.now();});events.onopen=()=>connection(true);events.onerror=()=>connection(false);}
 $('#login-form').onsubmit=async e=>{e.preventDefault();try{await request('/api/auth',{token:values(e.target).token});await boot();}catch(error){$('#login-error').textContent=error.message;}};
-const studio=createStudio({upload:f=>library.upload(f),$,esc:escape,act,request,safe,toast,nav,read:()=>({state,meta}),redraw:()=>rehearse(lastSample),english:en,fit:fitPreview});
-const library=createLibrary({$,en,esc:escape,request,read:()=>meta,nav,safe,toast,studio,proof:()=>rehearse()});
+const studio=createStudio({askText,upload:f=>library.upload(f),$,esc:escape,act,request,safe,toast,nav,read:()=>({state,meta}),redraw:()=>rehearse(lastSample),english:en,fit:fitPreview});
+const library=createLibrary({askText,$,en,esc:escape,request,read:()=>meta,nav,safe,toast,studio,proof:()=>rehearse()});
 studio.pin(layers=>{
  const f=$('#editor form'),d=f?values(f):{};
  if(f&&!f.reportValidity())throw Error(en?'Check the form':'Перевірте поля');
