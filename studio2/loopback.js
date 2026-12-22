@@ -27,9 +27,17 @@
       throw Error('Unexpected pixels '+JSON.stringify([sample(110,9),sample(130,9)]));
     }
     await until(([r,g,b],[r2,g2,b2])=>r>150&&b<120&&b2>140&&r2<120);
+    const start=performance.now();
+    const frames=v.getVideoPlaybackQuality().totalVideoFrames;
+    await new Promise(r=>setTimeout(r,1600));
+    const count=v.getVideoPlaybackQuality().totalVideoFrames-frames;
+    const rate=(count*1000/(performance.now()-start)).toFixed(1);
+    if(count<5)throw Error('Camera stalled: '+count);
+    const cut=performance.now();
     document.querySelector('#lc-input').value='black:';
     document.querySelector('#lc-take').click();
     await until((a,b)=>[...a,...b].every(x=>x<35));
+    const cutMs=Math.round(performance.now()-cut);
     const title=await fetch('/api/action',{method:'POST',headers:{'content-type':'application/json'},
       body:JSON.stringify({type:'title.take',data:{name:'LazyCue Studio',role:'Camera test'}})});
     if(!title.ok)throw Error('Title command');
@@ -39,6 +47,6 @@
       for(let i=0;i<pixels.length;i+=4)if(pixels[i]>80)bright++;
       return bright>10;
     });
-    return 'DirectShow readback, CUT and title over black OK';
+    return 'DirectShow readback, CUT and title over black OK · 720p25 Chromium '+rate+' FPS · CUT observed within '+cutMs+' ms (100 ms sampling)';
   }finally{stream.getTracks().forEach(t=>t.stop())}
 })()

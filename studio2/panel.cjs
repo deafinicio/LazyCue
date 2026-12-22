@@ -32,7 +32,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 2.3.0';
+  $('about').textContent='LazyCue Studio 2 · 2.4.0';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -134,7 +134,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     const text=[t('CPU системи ','System CPU ')+s.cpu+'%'];
     const missed=t('пропущено','missed');
     if(s.formats)text.push('IN '+s.formats);
-    if(s.camera)text.push(s.reading?'CAM '+s.cameraFps+' FPS · '+missed+' '+s.dropped+' · '+t('повтори ','repeats ')+s.repeated:t('CAM · очікує підключення','CAM · waiting for client'));
+    if(s.camera)text.push(s.reading?'CAM '+(s.client?s.client+' / ':'')+s.cameraFps+' FPS · '+missed+' '+s.dropped+' · '+t('повтори ','repeats ')+s.repeated:t('CAM · очікує підключення','CAM · waiting for client'));
     if(s.recording)text.push('REC '+s.recordFps+' FPS · '+missed+' '+s.skipped+' · '+s.renderer);
     if(s.codec)text.push('LIVE '+s.codec+(s.codec==='libx264'&&encoder.value!=='libx264'?t(' (резерв)',' (fallback)'):''));
     perf.textContent=text.join('   |   ');
@@ -457,19 +457,31 @@ window.addEventListener('DOMContentLoaded',()=>{
   pane('output pip',t('Джерело відео','Video source'),sourceRow);
   const correction=pane('output',t('Корекція джерела','Source adjustments'));
   const sliders={};
+  let adjustFrame;
+  function adjust(){
+    const source=sources.get(input.value);
+    cancelAnimationFrame(adjustFrame);
+    if(source)adjustFrame=requestAnimationFrame(()=>handle(()=>call('adjust',{
+      kind:source.kind,id:source.id,...Object.fromEntries(Object.entries(sliders).map(([k,v])=>[k,+v.value]))
+    })));
+  }
+  const help=document.createElement('small');
+  help.textContent=t('Зміни одразу видно в ефірі для активного окремого джерела. Для сцен використовуй редактор сцени.',
+    'Changes go live immediately for the active single source. Use the scene editor for scenes.');
+  correction.append(help);
   for(const [key,caption] of [['brightness',t('Яскравість','Brightness')],['contrast',t('Контраст','Contrast')],['saturation',t('Насиченість','Saturation')]]){
     const row=document.createElement('label');
     const range=document.createElement('input');
     range.type='range';range.min=0;range.max=200;range.id='lc-'+key;
     range.value=localStorage.getItem(range.id)??100;
     const value=document.createElement('output');
-    range.oninput=()=>{value.textContent=range.value+'%';localStorage.setItem(range.id,range.value)};
+    range.oninput=e=>{value.textContent=range.value+'%';localStorage.setItem(range.id,range.value);if(e)adjust()};
     range.oninput();sliders[key]=range;
     row.append(caption,range,value);correction.append(row);
   }
   const flat=document.createElement('button');
   flat.textContent=t('Скинути корекцію','Reset adjustments');
-  flat.onclick=()=>{for(const r of Object.values(sliders)){r.value=100;r.oninput()}};
+  flat.onclick=()=>{for(const r of Object.values(sliders)){r.value=100;r.oninput()}adjust()};
   correction.append(flat,parent('lut'),$('lut-clear'));
   preference('matrix',t('Матриця входу WebM','WebM input matrix'),[['auto',t('Автоматично','Auto')],['bt709','BT.709'],['bt601','BT.601']]);
   pane('output',t('Формат, колір і моніторинг','Format, colour & monitoring'),block,parent('lc-matrix'),perf);

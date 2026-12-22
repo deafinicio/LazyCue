@@ -1,15 +1,18 @@
 import {profile} from './profiles.mjs';
 import path from 'node:path';
-import {spawn} from 'node:child_process';
+import {createRequire} from 'node:module';
+
+const load=createRequire(import.meta.url);
+const STOP=0,START=1,PUBLISH=2,STATUS=3;
 
 export class VideoOutput{
-  constructor(bin,notify,frames){
+  constructor(bin,notify,frames,loadPublisher=load){
+    this.loadPublisher=loadPublisher;
     this.bin=bin;
     this.notify=notify;
     this.frames=frames;
     this.sent=0;
     this.repeated=0;
-    this.nextCamera=0;
     this.delivered=0;
     this.dropped=0;
     this.skipped=0;
@@ -25,7 +28,18 @@ export class VideoOutput{
     this.byteLength=p.width*p.height*4;
     clearInterval(this.timer);
     this.lastTick=performance.now();
-    this.timer=setInterval(()=>this.tick(),1000/p.fps);
+    const period=1000/p.fps;
+    let deadline=this.lastTick+period;
+    const run=()=>{
+      const now=performance.now();
+      if(now>=deadline-0.5){
+        this.tick(now);
+        deadline+=period;
+        if(deadline<=now)deadline=now+period;
+      }
+      this.timer=setTimeout(run,Math.max(1,Math.ceil(deadline-performance.now())));
+    };
+    this.timer=setTimeout(run,period);
     if(this.image)this.paint(this.image);
   }
   paint(image){
@@ -34,7 +48,7 @@ export class VideoOutput{
     this.image=image;
     this.bitmap=null;
     this.cameraFresh=true;
-    if(this.requested)this.flushCamera();
+    if(this.reading)this.publish();
     this.fresh=true;
     this.dirty=true;
   }
@@ -56,85 +70,47 @@ export class VideoOutput{
       this.frames.program=this.image.resize({width:640,quality:'good'}).toJPEG(80);
     }
   }
-  get active(){return !!this.child}
+  get active(){return !!this.publisher}
   camera(on){
     if(!on){
-      const child=this.child;
-      this.child=null;
-      clearTimeout(this.cameraTimer);
-      this.cameraTimer=null;
-      this.requested=false;
+      clearInterval(this.pollTimer);
+      this.publisher?.(STOP);
+      this.publisher=null;
       this.reading=false;
-      child?.stdin.end();
-      if(child)setTimeout(()=>{if(child.exitCode===null)child.kill()},1200).unref();
-    }else if(!this.child){
-      const child=spawn(path.join(this.bin,'camera','Sender.exe'),[String(this.profile.height)],{
-        windowsHide:true,stdio:['pipe','pipe','ignore']});
-      this.child=child;
-      this.nextCamera=0;
+      this.client='';
+    }else if(!this.active){
+      const publisher=this.loadPublisher(path.join(this.bin,'camera','Publisher.node'));
+      if(typeof publisher!=='function'||!publisher(START,this.profile.fps,this.profile.height))
+        throw Error('Camera shared memory unavailable');
+      this.publisher=publisher;
+      this.sent=this.sample.sent=this.repeated=this.dropped=this.failed=0;
+      this.reading=false;
       this.cameraFresh=true;
-      this.reading=this.requested=false;
-      child.stdout.on('data',data=>{
-        if(this.child!==child)return;
-        for(const flag of data){
-          this.reading=flag===1;
-          if(this.reading){
-            this.requested=true;
-            this.flushCamera();
-          }
-        }
-      });
-      child.stdin.on('drain',()=>this.flushCamera());
-      const failed=()=>{
-        if(this.child!==child)return;
-        this.child=null;
-        this.requested=this.reading=false;
-        clearTimeout(this.cameraTimer);
-        this.cameraTimer=null;
-        child.kill();
-        this.notify({camera:false,error:'Sender.exe'});
-      };
-      child.stdout.on('error',failed);
-      child.on('error',failed);
-      child.on('exit',failed);
-      child.stdin.on('error',failed);
+      this.pollTimer=setInterval(()=>this.pollCamera(),50);
     }
     return {camera:this.active};
   }
-  flushCamera(now=performance.now()){
-    if(!this.requested||!this.child||!this.image||this.child.stdin.writableNeedDrain)return;
-    // Some DirectShow consumers request as quickly as Send completes.
-    // Pace only outstanding requests, using the newest paint at delivery.
-    if(this.cameraTimer)return;
-    const wait=this.nextCamera-now;
-    if(wait>0.5){
-      this.cameraTimer=setTimeout(()=>{
-        this.cameraTimer=null;
-        this.flushCamera();
-      },Math.ceil(wait));
+  pollCamera(){
+    const [reading,reads,repeats,missed,w,h,period]=JSON.parse(this.publisher(STATUS));
+    this.sent=reads;
+    this.repeated=repeats;
+    this.dropped=missed+this.failed;
+    this.reading=!!reading;
+    this.client=reading&&period?w+'×'+h+' @ '+Math.round(1e7/period):'';
+    if(reading&&this.cameraFresh)this.publish();
+  }
+  publish(){
+    if(!this.image)return;
+    const bitmap=this.pixels();
+    if(bitmap.length!==this.byteLength){
+      this.camera(false);
+      this.notify({camera:false,error:'Invalid camera frame'});
       return;
     }
-    const period=1000/this.profile.fps;
-    // Keep timer rounding from accumulating. Never burst after a stall.
-    this.nextCamera=Math.max(this.nextCamera,now-3)+period;
-    const pipe=this.child.stdin;
-    this.requested=false;
-    if(this.cameraFresh){
-      this.pixels();
-      if(this.bitmap.length!==this.byteLength){
-        this.dropped++;
-        this.camera(false);
-        this.notify({camera:false,error:'Invalid camera frame'});
-        return;
-      }
-      pipe.write(Buffer.of(1));
-      pipe.write(this.bitmap);
-      this.cameraFresh=false;
-    }else{
-      pipe.write(Buffer.of(0));
-      this.repeated++;
-    }
-    this.sent++;
+    // Contended slots are skipped, never queued. A new paint supersedes
+    // the pending image, including while the reader is disconnected.
+    if(this.publisher(PUBLISH,bitmap))this.cameraFresh=false;
+    else this.failed++;
   }
   stats(now=performance.now()){
     const {time,sent,delivered}=this.sample;
@@ -146,7 +122,6 @@ export class VideoOutput{
   tick(now=performance.now()){
     const missed=Math.max(0,Math.round((now-this.lastTick)*this.profile.fps/1000)-1);
     this.lastTick=now;
-    if(this.requested&&!this.cameraTimer)this.dropped+=missed+Number(!this.image||this.child?.stdin.writableNeedDrain);
     if(this.recording)this.skipped+=missed+Number(!this.image||!this.record);
     if(!this.record||!this.image){this.refreshMonitor();return}
     this.pixels();

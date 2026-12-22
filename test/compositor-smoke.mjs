@@ -9,7 +9,7 @@ try{
   page.on('pageerror',err=>errors.push(err.message));
   await page.addScriptTag({content:"const require=()=>({ipcRenderer:{on(){}}});"+fs.readFileSync('studio2/program.cjs','utf8')});
   const result=await page.evaluate(async()=>{
-    const sources=[],calls=[],handlers={},responses=new Map();
+    const constraints=[],sources=[],calls=[],handlers={},responses=new Map();
     const hardware=async({video})=>{
       const id=video.deviceId.exact;
       calls.push(id);
@@ -18,6 +18,7 @@ try{
       canvas.width=160;canvas.height=90;
       const ctx=canvas.getContext('2d');
       const stream=canvas.captureStream(20);
+      stream.getVideoTracks()[0].applyConstraints=async c=>{constraints.push(c)};
       sources.push({canvas,stream});
       ctx.fillStyle=id;
       ctx.fillRect(0,0,160,90);
@@ -60,10 +61,23 @@ try{
     await send('live',[{...layer,brightness:0}],'fade');
     await wait(350);
     const filtered=pixel();
+    handlers.profile(null,{width:1280,height:720,fps:25});
+    const dimensions=[surface.width,surface.height];
+    handlers.adjust(null,{kind:'video',id:'red',brightness:100});
+    const scenePixel=pixel();
+    handlers.input(null,{kind:'video',id:'red'});
+    const livePixel=pixel();
+    handlers.adjust(null,{kind:'video',id:'red',brightness:0});
+    const adjusted=pixel();
     await send('live',[{...layer,kind:'black'}]);
-    return {first,before,proof,after,failure,preserved,calls,filtered,released:sources.every(s=>!s.stream.active)};
+    return {constraints,dimensions,scenePixel,livePixel,adjusted,first,before,proof,after,failure,preserved,calls,filtered,released:sources.every(s=>!s.stream.active)};
   });
   assert.deepEqual(errors,[]);
+  assert.deepEqual(result.dimensions,[1280,720]);
+  assert.deepEqual(result.constraints,[{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:25,max:25}}]);
+  assert.deepEqual(result.scenePixel,[0,0,0]);
+  assert.deepEqual(result.livePixel,[255,0,0]);
+  assert.deepEqual(result.adjusted,[0,0,0]);
   assert.equal(result.first,true);
   assert.deepEqual(result.before,[255,0,0]);
   assert.ok(result.proof>240);

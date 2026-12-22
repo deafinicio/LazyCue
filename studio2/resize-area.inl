@@ -1,5 +1,6 @@
 // One plan per DirectShow stream. All workers finish before the next update.
 #include <vector>
+#include <string.h>
 #include <stdint.h>
 #include <math.h>
 struct AreaPlan {
@@ -41,19 +42,29 @@ struct AreaPlan {
         x.build(w,width,scale);
         y.build(h,height,scale);
     }
-    template<int N>
+    template<int N,int Input=N,bool Flip=false>
     void rows(const void* input,void* output,size_t begin,size_t end) const {
         const uint8_t* src=(const uint8_t*)input;
         uint8_t* dst=(uint8_t*)output+begin*dw*N;
+        static_assert(Input>=N,"Unexpected source format");
+        if(sw==dw && sh==dh) {
+            for(size_t r=begin;r<end;++r) {
+                const uint8_t* p=src+(Flip?sh-1-r:r)*sw*Input;
+                if(Input==N) memcpy(dst,p,dw*N);
+                else for(size_t i=0;i<dw;++i) memcpy(dst+i*N,p+i*Input,N);
+                dst+=dw*N;
+            }
+            return;
+        }
         for(size_t r=begin;r<end;++r) {
             const Span& v=y.spans[r];
             for(size_t c=0;c<dw;++c,dst+=N) {
                 const Span& u=x.spans[c];
                 uint32_t sum[N]={};
                 for(size_t j=0;j<v.count && u.count;++j) {
-                    const uint8_t* p=src+((v.first+j)*sw+u.first)*N;
+                    const uint8_t* p=src+((Flip?sh-1-v.first-j:v.first+j)*sw+u.first)*Input;
                     const unsigned wy=y.weights[v.offset+j];
-                    for(size_t k=0;k<u.count;++k,p+=N) {
+                    for(size_t k=0;k<u.count;++k,p+=Input) {
                         const unsigned weight=wy*x.weights[u.offset+k];
                         for(int i=0;i<N;++i) sum[i]+=weight*p[i];
                     }

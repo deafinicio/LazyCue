@@ -105,6 +105,7 @@ async function main(){
     try{selected=profile(fs.readFileSync(profilePath,'utf8').trim())}
     catch{report('Invalid profile, using 1080p30')}
   }
+  program.setContentSize(selected.width,selected.height);
   program.webContents.setFrameRate(selected.fps);
   output=new VideoOutput(bin,status=>notify('status',status),frames);
   output.configure(selected);
@@ -124,7 +125,7 @@ async function main(){
     const elapsed=current.total-previous.total;
     const cpu=elapsed>0?100*(1-(current.idle-previous.idle)/elapsed):0;
     previous=current;
-    notify('performance',{...output.stats(),formats,repeated:output.repeated,cpu:Math.round(cpu*10)/10,
+    notify('performance',{...output.stats(),client:output.client,formats,repeated:output.repeated,cpu:Math.round(cpu*10)/10,
       camera:output.active,reading:!!output.reading,recording:!!output.recording,renderer:output.renderer,
       codec:recorder?.streaming?recorder.codec:null});
   },1000);
@@ -218,6 +219,7 @@ async function main(){
         fs.writeFileSync(profilePath+'.tmp',next.id);
         fs.renameSync(profilePath+'.tmp',profilePath);
         selected=next;
+        program.setContentSize(next.width,next.height);
         program.webContents.setFrameRate(next.fps);
         output.configure(next);
         send('profile',next);
@@ -233,6 +235,7 @@ async function main(){
         if(arg.kind==='display')allowedDisplays.add(arg.id);
         program.webContents.send('input',arg);
         return;
+      case 'adjust': send('adjust',arg);return;
       case 'mix': send('mix',arg);return;
       case 'lut': send('lut',arg===null?null:parseCube(arg));return;
       case 'camera': return output.camera(arg);
@@ -349,6 +352,8 @@ async function smokeTest(){
   await run('document.querySelector("#lc-profile").value="720p25";document.querySelector("#lc-apply").click()');
   for(let i=0;i<40&&output.profile.id!=='720p25';i++)await sleep(100);
   if(output.profile.id!=='720p25')throw Error('Profile switch failed');
+  for(let i=0;i<40&&output.image?.getSize().width!==1280;i++)await sleep(100);
+  if(output.image?.getSize().width!==1280||output.image?.getSize().height!==720)throw Error('Wrong Program dimensions');
   report('720p25 selected');
   await run('document.querySelector("#lc-camera").click()');
   for(let i=0;i<40&&!output.active;i++)await sleep(100);

@@ -1,7 +1,7 @@
 [Setup]
 AppId=LazyCue.Studio2
 AppName=LazyCue Studio 2
-AppVersion=2.3.0
+AppVersion=2.4.0
 AppPublisher=LazyCue
 AppPublisherURL=https://github.com/deafinicio/LazyCue
 DefaultDirName={autopf}\LazyCue Studio 2
@@ -11,7 +11,7 @@ RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=LazyCue-Studio-2.3.0-x64
+OutputBaseFilename=LazyCue-Studio-2.4.0-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
@@ -21,6 +21,8 @@ UninstallDisplayIcon={app}\LazyCue.exe
 [Languages]
 Name: "uk"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
+[InstallDelete]
+Type: files; Name: "{app}\camera\Sender.exe"
 [Files]
 Source: "..\bundle\*"; DestDir: "{app}"; Excludes: "LazyCueCamera.dll,smoke.log"; Flags: recursesubdirs ignoreversion
 Source: "..\bundle\camera\LazyCueCamera.dll"; DestDir: "{app}\camera"; Flags: 64bit regserver ignoreversion

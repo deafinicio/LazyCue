@@ -30,4 +30,16 @@ template<int N> void check() {
         assert(dst[i]==(x>=160&&x<1120?127:0));
     }
 }
-int main(){check<3>();check<4>();}
+int main(){
+    check<3>();check<4>();
+    AreaPlan p;
+    uint8_t src[]={11,22,33,255,44,55,66,255,77,88,99,255,112,124,136,255},out[16]={};
+    p.prepare(2,2,2,2);
+    p.rows<3,4,true>(src,out,0,2);
+    assert(out[0]==77 && out[3]==112 && out[6]==11 && out[11]==66);
+    p.rows<4,4,true>(src,out,0,2);
+    assert(!memcmp(out,src+8,8) && !memcmp(out+8,src,8));
+    p.prepare(2,2,1,1);
+    p.rows<3,4,true>(src,out,0,1);
+    assert(out[0]==61 && out[1]==72 && out[2]==84);
+}

@@ -1,63 +1,91 @@
-// LazyCue camera bridge. Chromium supplies top-down BGRA, the filter reads
-// bottom-up RGBA. Never forward an incomplete frame or buffer stale input.
-#include "shared.inl"
-#include <emmintrin.h>
-#include <io.h>
-#include <fcntl.h>
-#include <stdio.h>
-#include <stdlib.h>
+// Resolve the stable Node-API from the running Electron executable. This
+// avoids a node.exe import or a dependency on a specific Electron ABI.
+#define NAPI_VERSION 8
+#include <node_api.h>
+#include <cstdio>
+#include "framebus.hpp"
 
-template<int width, int height>
-static int run() {
-    static uint32_t input[height][width], output[height][width];
-    if (_setmode(_fileno(stdin), _O_BINARY) == -1) return 1;
-    SharedImageMemory channel(0);
-    if (_setmode(_fileno(stdout), _O_BINARY) == -1) return 1;
-    // The first frame initializes width/height before Receive can signal Want.
-    // A zero heartbeat also lets an orphan exit when the parent closes stdout.
-    bool bootstrap = true, requested = false;
-    for (;;) {
-        if (!channel.SendIsReady()) {
-            if (putchar(0) == EOF || fflush(stdout)) break;
-            Sleep(50);
-            continue;
-        }
-        if (!bootstrap && !requested && !channel.WaitForRequest()) {
-            if (putchar(0) == EOF || fflush(stdout)) break;
-            continue;
-        }
-        if (putchar(1) == EOF || fflush(stdout)) break;
-        const int fresh = getchar();
-        if (fresh == EOF) break;
-        if (fresh != 1 && (fresh != 0 || bootstrap)) return 4;
-        if (fresh && fread(input, 1, sizeof input, stdin) != sizeof input) break;
-        if (fresh) for (int y = 0; y < height; ++y) {
-            // SSE2 is baseline on x64. Convert four pixels and flip rows in one pass.
-            const __m128i green = _mm_set1_epi32(0xff00);
-            const __m128i red = _mm_set1_epi32(0xff0000);
-            const __m128i alpha = _mm_set1_epi32(-16777216);
-            for (int x = 0; x < width; x += 4) {
-                const auto p = _mm_loadu_si128(reinterpret_cast<const __m128i*>(&input[y][x]));
-                const auto rb = _mm_or_si128(_mm_srli_epi32(_mm_and_si128(p, red), 16),
-                                            _mm_and_si128(_mm_slli_epi32(p, 16), red));
-                const auto rgba = _mm_or_si128(rb, _mm_or_si128(alpha, _mm_and_si128(p, green)));
-                _mm_storeu_si128(reinterpret_cast<__m128i*>(&output[height - 1 - y][x]), rgba);
-            }
-        }
-        auto status = channel.Send(width, height, width, sizeof output,
-            SharedImageMemory::FORMAT_UINT8, SharedImageMemory::RESIZEMODE_LINEAR,
-            SharedImageMemory::MIRRORMODE_DISABLED, 1000,
-            reinterpret_cast<const uint8_t*>(output));
-        if (status == SharedImageMemory::SENDRES_TOOLARGE) return 2;
-        bootstrap = false;
-        // Send itself consumes a pending request when it returns SENDRES_OK.
-        requested = status == SharedImageMemory::SENDRES_OK;
-    }
-    return ferror(stdin) ? 3 : 0;
+static FrameBus* bus;
+static int height;
+static LONG64 serial;
+static decltype(&napi_get_cb_info) args;
+static decltype(&napi_get_value_int32) integer;
+static decltype(&napi_get_buffer_info) buffer;
+static decltype(&napi_create_string_utf8) stringValue;
+
+static void stop() {
+    if (bus && bus->data) InterlockedExchange(&bus->data->active,0);
+    delete bus;
+    bus=nullptr;
 }
 
-int main(int argc, char** argv) {
-    if (argc == 2 && strcmp(argv[1], "720") == 0) return run<1280,720>();
-    if (argc == 1 || (argc == 2 && strcmp(argv[1], "1080") == 0)) return run<1920,1080>();
-    return 5;
+static bool publish(const void* src,size_t size) {
+    if (!src || size!=size_t(FrameBus::width(height))*height*4) return false;
+    auto s=bus->data;
+    int current=s->latest;
+    if(current<0 || current>2) current=2;
+    for(int offset=1;offset<=2;offset++) {
+        int i=(current+offset)%3;
+        if(!bus->lock(i)) continue;
+        auto& slot=s->slots[i];
+        memcpy(slot.pixels,src,size);
+        slot.height=height;
+        slot.serial=++serial;
+        ReleaseMutex(bus->locks[i]);
+        InterlockedExchange(&s->latest,i);
+        return true;
+    }
+    return false;
+}
+
+static napi_value dispatch(napi_env env,napi_callback_info info) {
+    napi_value argv[3],result;
+    size_t count=3;
+    int32_t op;
+    if(args(env,info,&count,argv,nullptr,nullptr)!=napi_ok || count<1 ||
+       integer(env,argv[0],&op)!=napi_ok) return nullptr;
+    if(op==0) { stop(); return nullptr; }
+    if(op==1) {
+        int32_t fps,h;
+        if(count!=3 || integer(env,argv[1],&fps)!=napi_ok || integer(env,argv[2],&h)!=napi_ok ||
+           !FrameBus::width(h) || !(fps==25 || fps==30 || fps==50 || fps==60)) return nullptr;
+        stop();
+        bus=new FrameBus();
+        auto s=bus->data;
+        if(!s) { stop(); return nullptr; }
+        InterlockedExchange(&s->active,0);
+        height=h;
+        s->height=h; s->fps=fps; s->latest=-1;
+        s->reads=s->repeats=s->missed=s->reader=0;
+        InterlockedExchange64(&s->heartbeat,GetTickCount64());
+        InterlockedExchange(&s->active,1);
+    }
+    if(!bus) return nullptr;
+    auto s=bus->data;
+    if(op==2) {
+        void* src=nullptr;
+        size_t size=0;
+        if(count!=2 || buffer(env,argv[1],&src,&size)!=napi_ok || !publish(src,size)) return nullptr;
+        return argv[0];
+    }
+    const LONG64 now=GetTickCount64();
+    InterlockedExchange64(&s->heartbeat,now);
+    const LONG64 reader=s->reader;
+    char status[192];
+    snprintf(status,sizeof(status),"[%d,%lld,%lld,%lld,%ld,%ld,%ld]",
+        int(reader && now-reader<300),s->reads,s->repeats,s->missed,
+        s->clientWidth,s->clientHeight,s->interval);
+    return stringValue(env,status,NAPI_AUTO_LENGTH,&result)==napi_ok?result:nullptr;
+}
+
+NAPI_MODULE_INIT() {
+    HMODULE host=GetModuleHandleW(NULL);
+    auto make=(decltype(&napi_create_function))GetProcAddress(host,"napi_create_function");
+    args=(decltype(args))GetProcAddress(host,"napi_get_cb_info");
+    integer=(decltype(integer))GetProcAddress(host,"napi_get_value_int32");
+    buffer=(decltype(buffer))GetProcAddress(host,"napi_get_buffer_info");
+    stringValue=(decltype(stringValue))GetProcAddress(host,"napi_create_string_utf8");
+    napi_value fn;
+    if(!make||!args||!integer||!buffer||!stringValue) return exports;
+    return make(env,"publisher",NAPI_AUTO_LENGTH,dispatch,nullptr,&fn)==napi_ok?fn:exports;
 }

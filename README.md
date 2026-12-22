@@ -2,7 +2,9 @@
 
 # LazyCue Studio 2 · Desktop studio for Windows
 
-[Studio 2.3.0 guide](STUDIO2.md#en) · [Windows installer](https://github.com/deafinicio/LazyCue/releases/tag/v2.3.0)
+[Studio 2.4.0 guide](STUDIO2.md#en) · [Windows installer](https://github.com/deafinicio/LazyCue/releases/tag/v2.4.0)
+
+**2.4.0** · Shared-memory virtual camera, native 720p composition, input and camera FPS diagnostics.
 
 **2.3.0** · Video, audio, recording, PiP and LAN settings. Simplified Quick Control. Fixed media and project naming.
 

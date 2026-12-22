@@ -49,7 +49,7 @@ function compositor(ipc){
       brightness:100,contrast:100,saturation:100,opacity:100,blur:0};
     const layers=[{...base,...source}];
     if(source.pip)layers.push({...base,...source.pip,corner:true});
-    return {layers,transition:source.fade?'fade':'cut',duration:source.fade};
+    return {simple:true,layers,transition:source.fade?'fade':'cut',duration:source.fade};
   }
   let live=single({kind:'bars',id:''});
   function release(){
@@ -64,6 +64,7 @@ function compositor(ipc){
       const v=pool.get(key(l));
       if(!v&&!['bars','black','chart'].includes(l.kind))continue;
       if(v&&v.readyState<2)continue;
+      if(v&&scene===live)v.lastRendered=v.currentTime;
       const image=v?(grade&&i===0?grade.apply(v):v):l.kind==='chart'?chart:bars;
       const width=image.videoWidth||image.width,height=image.videoHeight||image.height;
       const sw=width*(100-l.left-l.right)/100,sh=height*(100-l.top-l.bottom)/100;
@@ -89,7 +90,7 @@ function compositor(ipc){
   let lastDraw=0;
   function draw(){
     lastDraw=performance.now();
-    render(ctx,live,1);
+    render(ctx,live,surface.width/1920);
     if(transition){
       const progress=(performance.now()-transition.time)/transition.duration;
       if(progress<1){
@@ -127,12 +128,18 @@ function compositor(ipc){
   draw();preview();
   // Drive composition from decoded frames. Coalesce multiple layers arriving
   // during one refresh. The watchdog covers transitions and stalled callbacks.
+  let lastRefresh=-1;
+  const decoded=new WeakMap();
   function observe(v,id){
     if(!v.requestVideoFrameCallback)return;
     function frame(now){
       if(pool.get(id)!==v)return;
       v.requestVideoFrameCallback(frame);
-      if(now-lastDraw>=14&&live.layers.some(l=>!l.hidden&&key(l)===id))draw();
+      decoded.set(v,(decoded.get(v)||0)+1);
+      if(now!==lastRefresh&&live.layers.some(l=>!l.hidden&&key(l)===id)){
+        lastRefresh=now;
+        draw();
+      }
     }
     v.requestVideoFrameCallback(frame);
   }
@@ -141,19 +148,27 @@ function compositor(ipc){
     const age=performance.now()-lastDraw;
     if(transition&&age>=15||live.layers.some(l=>{
       const v=!l.hidden&&pool.get(key(l));
-      return v&&age>=(v.requestVideoFrameCallback?85:15);
+      return v&&age>=(v.requestVideoFrameCallback?85:15)&&v.currentTime!==v.lastRendered;
     }))draw();
+  }
+  function captureSize(){
+    return {width:{ideal:format.width},height:{ideal:format.height},frameRate:{ideal:target,max:target}};
+  }
+  function retune(v){
+    const track=v.srcObject.getVideoTracks()[0];
+    track.applyConstraints({...track.getConstraints(),...captureSize()})
+      .catch(()=>ipc.send('source-info',{error:'IN · '+track.label+' · '+format.width+'×'+format.height+' @ '+target}));
   }
   function setRate(fps){
     target=fps;
     clearInterval(watchdog);
     watchdog=setInterval(checkFrames,1000/fps);
-    for(const v of pool.values()){
-      const track=v.srcObject.getVideoTracks()[0];
-      const constraints=track.getConstraints();
-      track.applyConstraints({...constraints,frameRate:{ideal:fps,max:fps}})
-        .catch(()=>ipc.send('source-info',{error:'FPS · '+track.label}));
+    if(surface.width!==format.width||surface.height!==format.height){
+      surface.width=format.width;
+      surface.height=format.height;
+      ctx.imageSmoothingQuality='high';
     }
+    for(const v of pool.values())retune(v);
     test.fillStyle='black';test.fillRect(0,840,1920,240);
     test.fillStyle='white';test.fillText('LazyCue   /   TEST     '+format.width+' × '+format.height+'   '+fps+' FPS',90,978);
     draw();
@@ -162,15 +177,22 @@ function compositor(ipc){
   setRate(format.fps);
   ipc.on('profile',(_,p)=>{format=p;setRate(p.fps)});
 
+  let countedAt=performance.now();
   setInterval(()=>{
-    const sources=new Set();
+    const now=performance.now(),elapsed=now-countedAt;
+    countedAt=now;
+    const sources=new Set(),seen=new Set();
     for(const l of visible(live)){
       const v=pool.get(key(l));
-      if(!v)continue;
+      if(!v||seen.has(v))continue;
+      seen.add(v);
+      const observed=Math.round((decoded.get(v)||0)*10000/elapsed)/10;
       const fps=v.srcObject.getVideoTracks()[0].getSettings().frameRate;
       const below=v.videoWidth<format.width||v.videoHeight<format.height||(fps>0&&fps<format.fps*0.99);
-      sources.add((below?'⚠ ':'')+v.videoWidth+'×'+v.videoHeight+(fps?' @ '+Math.round(fps*100)/100:''));
+      sources.add((below?'⚠ ':'')+v.videoWidth+'×'+v.videoHeight+(fps?' @ '+Math.round(fps*100)/100:'')+
+        (v.requestVideoFrameCallback?' / '+observed+' FPS':''));
     }
+    for(const v of pool.values())decoded.set(v,0);
     ipc.send('source-formats',[...sources].join(' · '));
   },1000);
   setInterval(preview,100);
@@ -178,7 +200,7 @@ function compositor(ipc){
     if(['black','bars','chart'].includes(l.kind)||pool.has(key(l)))return;
     const v=document.createElement('video');
     v.muted=true;v.playsInline=true;
-    const size={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:target,max:target}};
+    const initial=format,size=captureSize();
     try{
       if(l.kind==='display')await ipc.invoke('choose-display',l.id);
       const request=l.kind==='display'?navigator.mediaDevices.getDisplayMedia({video:size,audio:false}):
@@ -203,6 +225,7 @@ function compositor(ipc){
         ipc.send('source-info',{error:'Signal lost · '+(l.label||track.label)});
       };
       pool.set(key(l),v);
+      if(initial!==format)retune(v);
       observe(v,key(l));
     }catch(e){stop(v);throw e}
   }
@@ -227,7 +250,7 @@ function compositor(ipc){
         else{
           if(scene.transition!=='cut'){
             const from=canvas();
-            from.getContext('2d').drawImage(surface,0,0);
+            from.getContext('2d').drawImage(surface,0,0,1920,1080);
             transition={from,time:performance.now(),duration:scene.duration,kind:scene.transition};
           }else transition=null;
           const prior=live;
@@ -258,6 +281,17 @@ function compositor(ipc){
     pending[slot]={slot,scene,token};
     void pump();
   }
+  ipc.on('adjust',(_,source)=>{
+    // Source controls must never change an independent scene or take a
+    // pending source to air. Also update an in-flight single-source cut.
+    for(const scene of [live,running?.scene,pending.live?.scene]){
+      if(!scene?.simple||key(scene.layers[0])!==key(source))continue;
+      for(const k of ['brightness','contrast','saturation']){
+        if(Number.isFinite(source[k]))scene.layers[0][k]=Math.min(200,Math.max(0,source[k]));
+      }
+      if(scene===live)draw();
+    }
+  });
   ipc.on('input',(_,source)=>queue('live',single(source)));
   ipc.on('composition',(_,job)=>queue(job.slot,job.scene,job.token));
   ipc.on('cancel-composition',(_,token)=>{
