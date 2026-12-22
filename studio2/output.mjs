@@ -40,7 +40,7 @@ export class VideoOutput{
     this.timer=setTimeout(run,period);
     if(this.image)this.paint(this.image);
   }
-  paint(image){
+  paint(image,show=true){
     const {width,height}=image.getSize();
     if(!width||!height)return;
     this.image=image;
@@ -48,7 +48,7 @@ export class VideoOutput{
     this.cameraFresh=true;
     if(this.reading)this.publish();
     this.fresh=true;
-    this.monitor?.paint(image);
+    if(show)this.monitor?.paint(image);
   }
   pixels(){
     if(!this.bitmap){
@@ -85,7 +85,9 @@ export class VideoOutput{
     this.sent=reads;
     this.repeated=repeats;
     this.dropped=missed+this.failed;
+    const connected=reading&&!this.reading;
     this.reading=!!reading;
+    if(connected)this.onDemand?.();
     this.client=reading&&period?w+'×'+h+' @ '+Math.round(1e7/period):'';
     if(reading&&this.cameraFresh)this.publish();
   }

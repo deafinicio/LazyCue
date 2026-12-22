@@ -1,6 +1,25 @@
-# LazyCue Studio 2.5.0 · Windows x64
+# LazyCue Studio 2.6.0 · Windows x64
 
-## Плавність Program і «Репетиції»
+## Прискорення Program у Windows
+
+У «Налаштування → Відео → Вивід Program» доступні два режими. Зміни зберігаються на цьому ПК і діють після перезапуску студії.
+
+- **Авто** перевіряє Direct3D 11 на тестовому зображенні. Якщо драйвер і відеоадаптер підтримують передачу спільних текстур, Program отримує кадр через GPU. Якщо запуск перевірки було перервано, діє сумісний режим. Щоб повторити перевірку, збережи «Сумісний», потім «Авто» та перезапусти застосунок.
+- **Сумісний** залишає передачу через растрові кадри, як у 2.5.0. Вибери його, якщо бачиш артефакти чи проблеми з відеодрайвером.
+
+Рядок статистики показує активний спосіб передачі. **D3D11 · GPU** означає спільні текстури для Program. **D3D11 · BGRA** означає резервну передачу пікселів на панель. **capturePage** використовується, якщо зчитування через D3D11 недоступне під час роботи. Пропуски зчитування GPU рахуються окремо від пропусків монітора.
+
+Віртуальна камера зберігає сумісність із RGB. За потреби камера й запис використовують один результат зчитування кадру з відеопам’яті. Для порівняння режимів залиш незмінними профіль, джерело, сцену та клієнт камери. Порівняй IN, Program, CAM і навантаження CPU під час руху. Внутрішній час Program не показує повну затримку від об’єктива до екрана.
+
+## Program acceleration on Windows
+
+Settings → Video → Program output takes effect on restart. Auto checks Direct3D 11 with a known colour pattern before starting the studio. Compatibility uses the 2.5.0 bitmap transport. After an interrupted probe, select Compatibility and then Auto and restart to retry.
+
+**D3D11 · GPU** shares the final texture with Program. **D3D11 · BGRA** uses the bitmap fallback for the panel. **capturePage** indicates a readback fallback. Virtual camera and recording share on-demand readback from a separate worker. Camera output remains RGB. The GPU readback skip count is separate from monitor skips. Compare modes with the same profile, source, motion and camera client. Panel timing excludes acquisition and physical display latency.
+
+The Windows build uses the [Electron shared texture API](https://www.electronjs.org/docs/latest/api/shared-texture) and [ID3D11Device1::OpenSharedResource1](https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/nf-d3d11_1-id3d11device1-opensharedresource1). A worker matches the adapter by LUID and reuses a staging texture. For validation run npm test, test/video-editor-smoke.mjs and the Windows workflow. WARP tests cover pitch, channel order and profile changes. A real GPU and capture device are required for hardware latency measurements.
+
+## 2.5.0 · Плавність Program і «Репетиції»
 
 - Знято обмеження 10 FPS для обох локальних моніторів. Program одразу отримує готові кадри з графікою. Якщо панель зайнята, проміжні кадри пропускаються. Картинка підлаштовується під розмір вікна до 1280 пікселів завширшки. Роздільна здатність камери та запису визначається окремо профілем.
 - «Репетиція» отримує відеокадри напряму з композитора. Чернетка залишається окремою від ефіру. JPEG формується лише за запитом віддаленого клієнта.
@@ -160,13 +179,13 @@ LAN addresses, QR, PIN and operator code appear only in Connections while LAN is
 
 
 
-[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.5.0)
+[Українська](#uk) · [English](#en) · [Windows builds](https://github.com/deafinicio/LazyCue/releases/tag/v2.6.0)
 
 <a id="uk"></a>
 
 ## Перший запуск
 
-Завантаж LazyCue-Studio-2.5.0-x64.exe зі сторінки релізу v2.5.0. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
+Завантаж LazyCue-Studio-2.6.0-x64.exe зі сторінки релізу v2.6.0. Закрий програми, що використовують камеру. Запусти EXE з правами адміністратора. Підпису видавця ще немає. Під час установлення реєструється окремий 64-бітний фільтр DirectShow **LazyCue Virtual Camera**. Системний компонент OBS не потрібен.
 
 Застосунок працює поруч із 1.x і зберігає дані в %LOCALAPPDATA%\LazyCueStudio2\Data. За першого запуску, якщо знайдено збережений проєкт у %LOCALAPPDATA%\OverlayStudio\Data, можна скопіювати його разом з архівом проєктів, медіа й даними голосувань. Перед цим збережи чернетки й закрий стару програму. Копіювання потребує додаткового місця. Коди доступу, автоматичні підключення, стан браузера та його локальні чернетки залишаються в 1.x. Якщо обрано чистий старт, повторний запуск не замінить дані.
 

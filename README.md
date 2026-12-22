@@ -2,7 +2,9 @@
 
 # LazyCue Studio 2 · Desktop studio for Windows
 
-[Studio 2.5.0 guide](STUDIO2.md#en) · [Windows installer](https://github.com/deafinicio/LazyCue/releases/tag/v2.5.0)
+[Studio 2.6.0 guide](STUDIO2.md#en) · [Windows installer](https://github.com/deafinicio/LazyCue/releases/tag/v2.6.0)
+
+**2.6.0** · Direct3D 11 shared textures for Program with a startup test, compatibility mode and on-demand frame readback.
 
 **2.5.0** · Local Program and Rehearsal monitors receive fresh frames directly. Video settings report Program FPS and panel transfer time.
 

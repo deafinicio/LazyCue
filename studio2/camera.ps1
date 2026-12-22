@@ -7,12 +7,16 @@ git -C camera-src fetch --depth 1 https://github.com/schellingb/UnityCapture.git
 if ($LASTEXITCODE) { throw 'Camera source unavailable' }
 git -C camera-src checkout -q --detach $revision
 if ($LASTEXITCODE -or (git -C camera-src rev-parse HEAD) -ne $revision) { throw 'Unexpected revision' }
-Copy-Item studio2/sender.cpp,studio2/framebus.hpp,studio2/resize-area.inl camera-src/Source
+Copy-Item studio2/d3d11-read.hpp,studio2/readback.cpp,studio2/sender.cpp,studio2/framebus.hpp,studio2/resize-area.inl camera-src/Source
 Push-Location camera-src/Source
 try {
     node ../../studio2/patch-camera.mjs
     if ($LASTEXITCODE) {throw 'Camera patch failed'}
-    Copy-Item framebus.hpp,resize-area.inl $dest
+    Copy-Item readback.cpp,d3d11-read.hpp,framebus.hpp,resize-area.inl $dest
+    cl /nologo /std:c++17 /O2 /EHsc /MT ../../test/d3d11.cpp /Fe:d3d-test.exe /link d3d11.lib dxgi.lib
+    if ($LASTEXITCODE) {throw 'D3D11 test build failed'}
+    ./d3d-test.exe
+    if ($LASTEXITCODE) {throw 'D3D11 readback failed'}
     cl /nologo /O2 /EHsc /MT ../../test/resize.cpp /Fe:resize-test.exe
     if ($LASTEXITCODE) {throw 'Scaler test build failed'}
     ./resize-test.exe
@@ -29,6 +33,8 @@ try {
     if (!(Select-String -Path hashes.txt -Pattern ("^" + $hash + "\s+" + [regex]::Escape($archive) + "$"))) {throw 'Header checksum mismatch'}
     tar -xzf $archive
     if ($LASTEXITCODE) {throw 'Missing Node-API headers'}
+    cl /nologo /std:c++17 /LD /O2 /EHsc /MT /I"node-$v/include/node" readback.cpp /link d3d11.lib dxgi.lib /out:"$dest\Readback.node"
+    if ($LASTEXITCODE) {throw 'D3D11 readback build failed'}
     cl /nologo /LD /O2 /EHsc /MT /I"node-$v/include/node" sender.cpp /link /out:"$dest\Publisher.node"
     if ($LASTEXITCODE) { throw 'Frame publisher build failed' }
 } finally { Pop-Location }

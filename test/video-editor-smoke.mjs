@@ -35,7 +35,7 @@ try{
     }
   });
   const code=['audio-choice.js','scene-editor.cjs','panel.cjs'].map(f=>fs.readFileSync('studio2/'+f,'utf8')).join('\n');
-  await page.addInitScript("if(window.top===window){let require=()=>({ipcRenderer:{on(){},invoke:(...args)=>window.invoke(...args)}});"+code+'}');
+  await page.addInitScript("if(window.top===window){let require=()=>({sharedTexture:{setSharedTextureReceiver:f=>window.receive=f},ipcRenderer:{on(){},send:(...args)=>window.ack=args,invoke:(...args)=>window.invoke(...args)}});"+code+'}');
   await page.goto(root+'/control');
   const visit=tab=>page.click('#nav [data-tab="'+tab+'"]');
   await page.waitForSelector('#nav [data-tab=audio]');
@@ -46,6 +46,7 @@ try{
     if(process.env.PANEL_TEST)await page.screenshot({path:'/tmp/test-'+tab+'.png'});
     assert.equal(await page.locator('#lc-lan').isVisible(),tab==='connect');
     assert.equal(await page.locator('#lc-profile').isVisible(),tab==='output');
+    assert.equal(await page.locator('#lc-engine').isVisible(),tab==='output');
     assert.equal(await page.locator('#lc-audio').isVisible(),tab==='audio');
     assert.equal(await page.locator('#lc-folder').isVisible(),tab==='record');
     assert.equal(await page.locator('#lc-pip').isVisible(),tab==='pip');
@@ -73,6 +74,20 @@ try{
   assert.equal(await page.locator('.monitors .preview-card:visible').count(),2);
 
   await page.click('#nav [data-tab=output]');
+  await page.selectOption('#lc-engine','compat');
+  const rendered=await page.evaluate(async()=>{
+    const source=document.createElement('canvas');
+    source.width=1280;source.height=720;
+    const ctx=source.getContext('2d');
+    ctx.fillStyle='#1d52d3';ctx.fillRect(0,0,1280,720);
+    const frame=new VideoFrame(source,{timestamp:0});
+    let released=0;
+    await window.receive({importedSharedTexture:{getVideoFrame:()=>frame,release(){released++}}},17,640);
+    const screen=document.querySelector('.program .lc-feed');
+    const result=[...screen.getContext('2d').getImageData(10,10,1,1).data];
+    return [released,frame.codedWidth,screen.width,screen.height,result,window.ack];
+  });
+  assert.deepEqual(rendered,[1,0,640,360,[29,82,211,255],['monitor-drawn',17,true]]);
   await page.selectOption('#lc-profile','720p25');
   await page.click('#lc-apply');
   await page.waitForFunction(()=>document.body.dataset.studioOutput?.includes('25 FPS'));

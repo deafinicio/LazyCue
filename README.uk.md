@@ -2,7 +2,9 @@
 
 # LazyCue Studio 2 · Настільна студія для Windows
 
-[Інструкція Studio 2.5.0](STUDIO2.md#uk) · [Інсталятор Windows](https://github.com/deafinicio/LazyCue/releases/tag/v2.5.0)
+[Інструкція Studio 2.6.0](STUDIO2.md#uk) · [Інсталятор Windows](https://github.com/deafinicio/LazyCue/releases/tag/v2.6.0)
+
+**2.6.0** · Спільні текстури Direct3D 11 для Program, перевірка під час запуску, режим сумісності та зчитування кадрів на запит.
 
 **2.5.0** · Program і «Репетиція» отримують готові кадри напряму. У налаштуваннях відео видно частоту оновлення й час передачі до Program.
 

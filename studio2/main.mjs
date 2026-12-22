@@ -5,7 +5,7 @@ import {validateScene} from './scenes.mjs';
 import {parseCube} from './cube.mjs';
 import {copyProjects} from './migrate.mjs';
 import {Recording} from './record.mjs';
-import {app, BrowserWindow, MessageChannelMain, desktopCapturer, dialog, ipcMain, session} from 'electron';
+import {app, BrowserWindow, MessageChannelMain, sharedTexture, nativeImage, desktopCapturer, dialog, ipcMain, session} from 'electron';
 import {cpus} from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +13,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {createOverlayServer} from '../server.mjs';
 import {localTransport,origin} from './local.mjs';
 import {ProgramMonitor,snapshots} from './monitor.mjs';
+import {TextureOutput,probeTextures,readbackWorker} from './textures.mjs';
 import {VideoOutput} from './output.mjs';
 
 const smoke = process.argv.includes('--studio-test');
@@ -28,7 +29,7 @@ app.commandLine.appendSwitch('force-device-scale-factor','1');
 app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required');
 app.setAppUserModelId('LazyCue.Studio2');
 
-let recorder, panel, program, studio, desktop, output, closing=false, pendingScreen;
+let recorder, panel, program, studio, desktop, output, textures, closing=false, pendingScreen;
 const frames = {};
 function trusted(event,win){
   if(!win||win.isDestroyed()||event.sender!==win.webContents)return false;
@@ -44,7 +45,7 @@ function createWindow(preload,options){
   const win = new BrowserWindow({
     show:false,autoHideMenuBar:true,backgroundColor:'#101214',...options,
     webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,
-      backgroundThrottling:false,offscreen:!!options.offscreen,preload:path.join(root,preload)}
+      backgroundThrottling:false,offscreen:options.offscreen||false,preload:path.join(root,preload)}
   });
   win.removeMenu();
   const web=win.webContents;
@@ -96,7 +97,6 @@ async function main(){
       cb(source?{video:source}:{});
     }catch{cb({})}
   });
-  program=createWindow('program.cjs',{offscreen:true,width:1920,height:1080,frame:false,useContentSize:true});
   panel=createWindow('panel.cjs',{width:1480,height:930,minWidth:1000,minHeight:680,icon:path.join(root,'lazycue.ico')});
   app.on('second-instance',()=>{if(panel.isMinimized())panel.restore();panel.focus()});
   panel.on('close',e=>{if(!closing){e.preventDefault();void quit()}});
@@ -106,11 +106,70 @@ async function main(){
     try{selected=profile(fs.readFileSync(profilePath,'utf8').trim())}
     catch{report('Invalid profile, using 1080p30')}
   }
-  program.setContentSize(selected.width,selected.height);
-  program.webContents.setFrameRate(selected.fps);
+  const modeFile=path.join(data,'program-mode.txt');
+  const guard=path.join(data,'texture-test.pending');
+  const mode=fs.existsSync(modeFile)&&fs.readFileSync(modeFile,'utf8').trim()==='compat'?'compat':'auto';
   const monitor=new ProgramMonitor(frame=>notify('program-frame',frame));
   output=new VideoOutput(bin,status=>notify('status',status),monitor);
   output.configure(selected);
+  let reader,reason='compat';
+  const readbackPath=path.join(bin,'camera','Readback.node');
+  if(smoke){
+    const worker=readbackWorker(readbackPath);
+    if(!await worker.loaded)throw Error('Readback worker load failed');
+    worker.close();
+    report('D3D11 module loaded in Electron worker');
+  }
+  if(mode==='auto')await app.getGPUInfo('basic').catch(()=>{});
+  if(mode==='auto'){
+    reason='unavailable';
+    if(fs.existsSync(guard))reason='guard';
+    else if(process.platform==='win32'&&sharedTexture?.importSharedTexture&&
+      app.getGPUFeatureStatus().gpu_compositing?.startsWith('enabled')){
+      let probe,passed=false;
+      try{
+        fs.writeFileSync(guard,'probe');
+        reader=readbackWorker(readbackPath);
+        probe=new BrowserWindow({show:false,frame:false,width:320,height:180,useContentSize:true,
+          webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,
+            backgroundThrottling:false,offscreen:{useSharedTexture:true}}});
+        passed=await probeTextures(probe,reader);
+      }catch(e){report('D3D11 probe '+e.message)}
+      finally{probe?.destroy()}
+      if(!passed){
+        reader?.close();reader=null;reason='probe';
+        fs.rmSync(guard,{force:true});
+      }
+    }
+  }
+  function programWindow(accelerated){
+    const window=createWindow('program.cjs',{offscreen:accelerated?{useSharedTexture:true}:true,
+      width:selected.width,height:selected.height,frame:false,useContentSize:true});
+    window.webContents.setFrameRate(selected.fps);
+    return window;
+  }
+  program=programWindow(!!reader);
+  if(reader){
+    textures=new TextureOutput({reader,api:sharedTexture,output,monitor,
+      target:()=>panel.webContents.mainFrame,
+      capture:()=>program.webContents.capturePage(),
+      bitmap:(data,size)=>{
+        const bytes=Buffer.from(data);
+        return {getSize:()=>size,toBitmap:()=>bytes,
+          resize:opts=>nativeImage.createFromBitmap(bytes,size).resize(opts)};
+      }});
+    output.onDemand=()=>textures?.request();
+    program.webContents.on('paint',({texture})=>{
+      if(texture){
+        if(textures)textures.paint(texture);
+        else texture.release();
+      }
+    });
+  }
+  function handleBitmap(){
+    program.webContents.on('paint',(_,dirty,image)=>output.paint(image));
+  }
+  if(!textures)handleBitmap();
   function cpuTimes(){
     const stats={idle:0,total:0};
     for(const {times} of cpus()){
@@ -127,12 +186,11 @@ async function main(){
     const elapsed=current.total-previous.total;
     const cpu=elapsed>0?100*(1-(current.idle-previous.idle)/elapsed):0;
     previous=current;
-    notify('performance',{...output.stats(),monitor:monitor.stats(),client:output.client,formats,repeated:output.repeated,cpu:Math.round(cpu*10)/10,
+    notify('performance',{path:textures?.path||reason,readMisses:textures?.drops||0,...output.stats(),monitor:monitor.stats(),client:output.client,formats,repeated:output.repeated,cpu:Math.round(cpu*10)/10,
       camera:output.active,reading:!!output.reading,recording:!!output.recording,renderer:output.renderer,
       codec:recorder?.streaming?recorder.codec:null});
   },1000);
   telemetry.unref();
-  program.webContents.on('paint',(_,dirty,image)=>output.paint(image));
   const send=(...args)=>{if(!program.isDestroyed())program.webContents.send(...args)};
   const allowedDisplays=new Set(),requests=new Map();
   let serial=0;
@@ -185,6 +243,7 @@ async function main(){
     if(trusted(e,program)&&id===recorder.id&&!recorder.stopping&&!recorder.finishing){
       if(!recorder.started){
         output.recording=output.fresh=true;
+        textures?.request();
         output.renderer=renderer;
         notify('record',{recording:true,streaming:recorder.streaming,codec:recorder.codec});
         recorder.started=true;
@@ -196,7 +255,10 @@ async function main(){
     if(trusted(e,program))void recorder.finish(result);
   });
   const jpg=snapshots(output,()=>send('preview-snapshot'));
-  frames.snapshot=jpg.get;
+  frames.snapshot=async key=>{
+    if(key==='program'&&textures)await textures.request(true);
+    return jpg.get(key);
+  };
   ipcMain.on('clean',(e,bytes)=>{
     if(trusted(e,program))jpg.finish(bytes instanceof Uint8Array&&bytes.length<500000?Buffer.from(bytes):null);
   });
@@ -213,7 +275,9 @@ async function main(){
     if(trusted(e,panel))monitor.subscribe(width);
   });
   ipcMain.on('monitor-drawn',(e,id,ok)=>{
-    if(trusted(e,panel))monitor.ack(id,ok===true);
+    if(!trusted(e,panel))return;
+    if(textures)textures.acknowledge(id,ok===true);
+    else monitor.ack(id,ok===true);
   });
   ipcMain.on('source-info',(e,value)=>{if(trusted(e,program))notify('source-info',value)});
   ipcMain.handle('studio',async(event,cmd,arg)=>{
@@ -229,12 +293,19 @@ async function main(){
         for(const l of scene?.layers||[])if(l.kind==='display'&&!l.hidden)allowedDisplays.add(l.id);
         return compose(cmd==='take-video'?'live':'draft',scene);
       }
+      case 'program-mode':
+        if(!['auto','compat'].includes(arg))throw Error('Invalid Program mode');
+        fs.writeFileSync(modeFile+'.tmp',arg);
+        fs.renameSync(modeFile+'.tmp',modeFile);
+        fs.rmSync(guard,{force:true});
+        return;
       case 'profile': {
         if(output.active||recorder.file)throw Error('Stop CAM / REC / LIVE');
         const next=profile(arg);
         fs.writeFileSync(profilePath+'.tmp',next.id);
         fs.renameSync(profilePath+'.tmp',profilePath);
         selected=next;
+        textures?.reset();
         program.setContentSize(next.width,next.height);
         program.webContents.setFrameRate(next.fps);
         output.configure(next);
@@ -275,7 +346,7 @@ async function main(){
         fs.writeFileSync(folderFile,filePaths[0]);
         return recorder.folder=filePaths[0];
       }
-      case 'state': return {folder:recorder.folder,port,selected,profiles,camera:output.active,recording:!!recorder.file,streaming:recorder.streaming,network:networkInfo()};
+      case 'state': return {programMode:mode,folder:recorder.folder,port,selected,profiles,camera:output.active,recording:!!recorder.file,streaming:recorder.streaming,network:networkInfo()};
       case 'invite': {
         const qr=(await import('qrcode')).default;
         if(!networkInfo()?.urls.includes(arg))throw Error('LAN offline');
@@ -311,10 +382,28 @@ async function main(){
     }
     throw Error('Command');
   });
-  await program.loadURL(origin+'/overlay?key='+studio.secrets.overlay);
-  send('profile',selected);
+  async function loadProgram(){
+    await program.loadURL(origin+'/overlay?key='+studio.secrets.overlay);
+    send('profile',selected);
+  }
+  await loadProgram();
+  if(textures){
+    for(let n=0;n<40&&!textures.latest;n++)await sleep(50);
+    await textures.request(true);
+    if(!textures.latest||!textures.native||!output.image){
+      textures.close();textures=null;
+      program.destroy();
+      program=programWindow(false);
+      handleBitmap();
+      reason='probe';
+      await loadProgram();
+    }
+    if(!textures)fs.rmSync(guard,{force:true});
+  }
+  report('Program engine '+(textures?.path||reason));
   await panel.loadURL(origin+'/control');
   panel.show();
+  if(textures)setTimeout(()=>fs.rmSync(guard,{force:true}),5000).unref();
   report('loaded');
   if(smoke)await smokeTest();
 }
@@ -332,11 +421,15 @@ async function screens(){
 async function smokeTest(){
   const run=js=>panel.webContents.executeJavaScript(js);
   for(let i=0;i<80;i++){
-    if(await run('!document.querySelector("#app").hidden && !!document.querySelector("#lc-camera")') && output.image)break;
+    if(await run('!document.querySelector("#app").hidden && !!document.querySelector("#lc-camera")') && (output.image||textures?.latest))break;
     await sleep(150);
   }
-  if(studio.server.listening||!output.image||!await run('!document.querySelector("#app").hidden'))throw Error('Offline boot');
+  if(studio.server.listening||!(output.image||textures?.latest)||!await run('!document.querySelector("#app").hidden'))throw Error('Offline boot');
   report('offline');
+  await run('document.querySelector("#lc-engine").value="compat";document.querySelector("#lc-engine").dispatchEvent(new Event("change"))');
+  await sleep(150);
+  if(fs.readFileSync(path.join(data,'program-mode.txt'),'utf8')!=='compat')throw Error('Program preference');
+  report('Program preference persisted');
   await (await import('./device-check.mjs')).checkDevices();
   report('ATEM UDP loopback, HID enumeration and MIDI module passed');
   // Load the actual processor via the offline HTTP transport on Windows.
@@ -363,7 +456,10 @@ async function smokeTest(){
   await run('document.querySelector("#lc-profile").value="720p25";document.querySelector("#lc-apply").click()');
   for(let i=0;i<40&&output.profile.id!=='720p25';i++)await sleep(100);
   if(output.profile.id!=='720p25')throw Error('Profile switch failed');
-  for(let i=0;i<40&&output.image?.getSize().width!==1280;i++)await sleep(100);
+  for(let i=0;i<40&&output.image?.getSize().width!==1280;i++){
+    await textures?.request(true);
+    await sleep(100);
+  }
   if(output.image?.getSize().width!==1280||output.image?.getSize().height!==720)throw Error('Wrong Program dimensions');
   report('720p25 selected');
   await run('document.querySelector("#lc-camera").click()');
@@ -444,6 +540,8 @@ async function quit(code=0){
     else recorder.stop();
     for(let i=0;i<35&&recorder.file;i++)await sleep(100);
   }
+  if(textures&&code===0)fs.rmSync(path.join(data,'texture-test.pending'),{force:true});
+  textures?.close();
   output?.close();
   program?.destroy();
   panel?.destroy();

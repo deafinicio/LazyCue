@@ -1,4 +1,4 @@
-const {ipcRenderer:ipc}=require('electron');
+const {ipcRenderer:ipc,sharedTexture}=require('electron');
 const call=(cmd,arg)=>ipc.invoke('studio',cmd,arg);
 const $=id=>document.getElementById(id);
 window.addEventListener('DOMContentLoaded',()=>{
@@ -32,7 +32,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 2';
-  $('about').textContent='LazyCue Studio 2 · 2.5.0';
+  $('about').textContent='LazyCue Studio 2 · 2.6.0';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -133,6 +133,11 @@ window.addEventListener('DOMContentLoaded',()=>{
   ipc.on('performance',(_,s)=>{
     const text=[t('CPU системи ','System CPU ')+s.cpu+'%'];
     const missed=t('пропущено','missed');
+    const paths={compat:t('Сумісний','Compatibility'),unavailable:t('Сумісний · GPU недоступний','Compatibility · no GPU'),
+      guard:t('Сумісний · запуск було перервано','Compatibility · interrupted startup'),
+      probe:t('Сумісний · тест GPU не пройдено','Compatibility · GPU test failed')};
+    if(s.path)text.push('Program · '+(paths[s.path]||s.path));
+    if(s.readMisses)text.push(t('Пропуски зчитування GPU ','GPU readback skips ')+s.readMisses);
     if(s.formats)text.push('IN '+s.formats);
     const m=s.monitor;
     if(m?.enabled)text.push(m.ms===null?t('Program · без оновлень','Program · unchanged'):
@@ -203,7 +208,20 @@ window.addEventListener('DOMContentLoaded',()=>{
   note.className='note-box';
   note.textContent=t('CAM · RGB/sRGB. LIVE · H.264 BT.709. REC · WebM з можливістю експорту в MP4 BT.709. Частота залежить від джерела, ПК та програми відеозв’язку.',
     'CAM · RGB/sRGB. LIVE · H.264 BT.709. REC · WebM with optional BT.709 MP4 export. Actual FPS depends on the source, computer and video client.');
-  line.append(mode,apply,current);block.append(line,note);
+  const engine=document.createElement('select');
+  engine.id='lc-engine';
+  engine.disabled=true;
+  engine.add(new Option(t('Авто · перевірка Direct3D 11','Auto · test Direct3D 11'),'auto'));
+  engine.add(new Option(t('Сумісний · без спільних текстур','Compatibility · no shared textures'),'compat'));
+  const engineRow=document.createElement('label');
+  const savedMode=document.createElement('small');
+  savedMode.setAttribute('role','status');
+  engineRow.append(t('Вивід Program','Program output'),engine,savedMode);
+  engine.onchange=()=>handle(async()=>{
+    await call('program-mode',engine.value);
+    savedMode.textContent=t('Збережено. Перезапусти LazyCue після ефіру.','Saved. Restart LazyCue after the show.');
+  });
+  line.append(mode,apply,current);block.append(line,engineRow,note);
   let selected,camOn=false,recordOn=false,applying=false;
   function lockMode(){
     mode.disabled=apply.disabled=!selected||camOn||recordOn||applying;
@@ -581,6 +599,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     const state=await call('state');
     for(const p of state.profiles||[])mode.add(new Option(p.width+' × '+p.height+' · '+p.fps+' FPS',p.id));
     if(state.selected)showProfile(state.selected);
+    engine.value=state.programMode||'auto';engine.disabled=false;
     folder.textContent=state.folder||'';port.value=state.port||3000;
     status(state);
     networkStatus(state.network);
@@ -607,6 +626,20 @@ window.addEventListener('DOMContentLoaded',()=>{
 
   // Never poll for Program. Acknowledge even failed frames so the producer
   // cannot block capture, recording or future paints on a closed monitor.
+  sharedTexture?.setSharedTextureReceiver(async({importedSharedTexture:surface},id,limit)=>{
+    let frame,ok=false;
+    try{
+      frame=surface.getVideoFrame();
+      const width=Math.min(limit,frame.displayWidth);
+      program.draw(frame,width,Math.round(width*frame.displayHeight/frame.displayWidth));
+      ok=true;
+    }catch{ /* The main process switches the panel to BGRA on failure. */ }
+    finally{
+      frame?.close();
+      surface.release();
+      ipc.send('monitor-drawn',id,ok);
+    }
+  });
   let raw=false;
   ipc.on('program-frame',(_,packet)=>{
     const {id,width,height,pixels}=packet;

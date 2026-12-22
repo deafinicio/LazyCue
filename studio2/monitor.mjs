@@ -30,6 +30,13 @@ export class ProgramMonitor {
   }
   flush(){
     if(!this.width||this.busy||!this.image||!this.dirty)return;
+    if(this.image.present){
+      this.busy=++this.sequence;
+      this.sentAt=this.painted;
+      this.dirty=false;
+      this.image.present(this.busy,this.width);
+      return;
+    }
     const size=this.image.getSize();
     if(!size.width||!size.height)return;
     const width=Math.min(this.width,size.width);
