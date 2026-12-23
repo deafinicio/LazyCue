@@ -9,11 +9,20 @@ function compositor(ipc){
     c.width=w;c.height=h;
     return c;
   }
-  const surface=canvas(),proof=canvas(640,360),thumb=canvas(640,360),bars=canvas();
-  surface.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
-  document.body.prepend(surface);
-  const ctx=surface.getContext('2d',{alpha:false,colorSpace:'srgb'});
-  ctx.imageSmoothingQuality='high';
+  const proof=canvas(640,360),thumb=canvas(640,360),bars=canvas();
+  let surface,ctx;
+  function createSurface(width,height){
+    // Do not resize a backing store that may still be shared with the GPU
+    // compositor or a pending rehearsal frame. Replace it in the same DOM slot.
+    const next=canvas(width,height);
+    next.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
+    const context=next.getContext('2d',{alpha:false,colorSpace:'srgb'});
+    context.imageSmoothingQuality='high';
+    if(surface)surface.replaceWith(next);
+    else document.body.prepend(next);
+    surface=next;ctx=context;
+  }
+  createSurface(1920,1080);
   const small=thumb.getContext('2d',{alpha:false});
   const sample=proof.getContext('2d',{alpha:false,colorSpace:'srgb'});
   small.imageSmoothingQuality=sample.imageSmoothingQuality='high';
@@ -125,10 +134,29 @@ function compositor(ipc){
       }finally{c.restore()}
     }
   }
-  let lastDraw=0;
+  // The camera layer alone already covers the canvas. The DOM overlay still
+  // composites above this layer. Transitions and corrections use render().
+  function plainFrame(){
+    if(!live.simple||live.layers.length!==1||transition||grade)return;
+    const layer=live.layers[0];
+    if(layer.kind!=='video'||layer.hidden||layer.angle||layer.opacity!==100||layer.blur||
+      layer.left||layer.right||layer.top||layer.bottom||layer.x||layer.y||
+      layer.w!==1920||layer.h!==1080||layer.brightness!==100||
+      layer.contrast!==100||layer.saturation!==100)return;
+    const v=pool.get(key(layer));
+    if(!v?.frame||v.lost)return;
+    const f=v.frame;
+    if(f.displayWidth===surface.width&&f.displayHeight===surface.height)return f;
+  }
+  let lastDraw=0,fastFrames=0;
   function draw(){
     lastDraw=performance.now();
-    render(ctx,live,surface.width/1920);
+    const direct=plainFrame();
+    if(direct){
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.drawImage(direct,0,0);
+      fastFrames++;
+    }else render(ctx,live,surface.width/1920);
     frames++;
     renderMs+=performance.now()-lastDraw;
     if(transition){
@@ -159,7 +187,8 @@ function compositor(ipc){
     if(!fallback){
       let frame;
       try{
-        frame=new VideoFrame(draft?proof:surface,{timestamp:Math.round(performance.now()*1000)});
+        const direct=!draft&&plainFrame();
+        frame=direct?direct.clone():new VideoFrame(draft?proof:surface,{timestamp:Math.round(performance.now()*1000)});
         link.postMessage(frame,[frame]);
         return;
       }catch{frame?.close();fallback=true}
@@ -213,6 +242,13 @@ function compositor(ipc){
     v.lastFrame=performance.now();
     if(v.lost&&!v.track.muted)v.lost=false;
     v.received++;
+    // Keep draining the input even when the selected output is slower.
+    // Accumulate fractional periods instead of rounding 59.94/25 to an integer.
+    if(v.samplePeriod){
+      const time=v.lastFrame,period=v.samplePeriod;
+      if(time+0.5<v.nextSample)return;
+      v.nextSample=v.nextSample>time-period?v.nextSample+period:time+period;
+    }
     if(now!==lastDraft&&draft?.layers.some(l=>!l.hidden&&key(l)===id)){
       lastDraft=now;
       rehearse();
@@ -302,17 +338,28 @@ function compositor(ipc){
   }
   function retune(v){
     const track=v.track;
+    const {width,height,frameRate}=track.getSettings();
+    v.nextSample=v.samplePeriod=0;
+    // A lower output profile does not require renegotiating a working
+    // camera. Keep the original track while it covers the new 16:9 profile.
+    if(v.reader&&!v.tuning&&width>=format.width&&height>=format.height&&
+      width*format.height===height*format.width&&frameRate>=target-0.001){
+      if(frameRate>target+0.001)v.samplePeriod=1000/target;
+      return;
+    }
+    const token=v.tuning={};
     track.applyConstraints({...track.getConstraints(),...captureSize()})
-      .catch(()=>ipc.send('source-info',{error:'IN · '+track.label+' · '+format.width+'×'+format.height+' @ '+target}));
+      .catch(()=>{
+        if(!v.closed&&v.tuning===token)ipc.send('source-info',{error:'IN · '+track.label+' · '+format.width+'×'+format.height+' @ '+target});
+      }).finally(()=>{if(v.tuning===token)v.tuning=null});
   }
   function setRate(fps){
     target=fps;
+    clearTimeout(scheduled);scheduled=null;
     clearInterval(watchdog);
     watchdog=setInterval(checkFrames,1000/fps);
     if(surface.width!==format.width||surface.height!==format.height){
-      surface.width=format.width;
-      surface.height=format.height;
-      ctx.imageSmoothingQuality='high';
+      createSurface(format.width,format.height);
     }
     for(const v of pool.values())retune(v);
     test.fillStyle='black';test.fillRect(0,840,1920,240);
@@ -339,7 +386,7 @@ function compositor(ipc){
       const slow=v.camera&&observed!==null&&observed<Math.min(fps||target,target)*.5;
       v.slow=slow?(v.slow||0)+1:0;
       const below=width<format.width||height<format.height||(fps>0&&fps<format.fps*0.99)||v.slow>=2;
-      inputs.push({path,width,height,configuredFps:fps,observedFps:observed,slow:v.slow>=2,
+      inputs.push({path,width,height,format:v.frame?.format||null,rateLimited:!!v.samplePeriod,configuredFps:fps,observedFps:observed,slow:v.slow>=2,
         muted:v.track.muted,ageMs:Math.round(now-v.lastFrame),kind:l.kind});
       sources.add((below?'⚠ ':'')+path+' '+width+'×'+height+(fps?' @ '+Math.round(fps*100)/100:'')+
         (observed!==null?' / '+observed+' FPS':''));
@@ -351,11 +398,11 @@ function compositor(ipc){
     const quality=movie?.getVideoPlaybackQuality?.();
     const playback=quality?{total:quality.totalVideoFrames,dropped:quality.droppedVideoFrames,
       paused:movie.paused,readyState:movie.readyState}:null;
-    ipc.send('pipeline',{inputs,cue,playback,visibility:document.visibilityState,renderFps:Math.round(frames*10000/elapsed)/10,
+    ipc.send('pipeline',{inputs,cue,playback,fastFrames,lut:!!grade,visibility:document.visibilityState,renderFps:Math.round(frames*10000/elapsed)/10,
       renderMs:frames?Number((renderMs/frames).toFixed(2)):null,losses:lost,
       signalLost:visible(live).some(l=>['display','video'].includes(l.kind)&&(!pool.has(key(l))||pool.get(key(l)).lost)),
       audioDelayMs:session?.delay?Math.round(session.delay.delayTime.value*1000):null});
-    frames=renderMs=0;
+    frames=renderMs=fastFrames=0;
     ipc.send('source-formats',[...sources].join(' · '));
   },1000);
   async function acquire(l){

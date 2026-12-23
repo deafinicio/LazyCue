@@ -23,7 +23,7 @@ import {watchGPU} from './gpu-startup.mjs';
 const gpuStatus=watchGPU(app);
 const smoke = process.argv.includes('--studio-test');
 const testCamera=smoke&&process.argv.includes('--test-camera-input');
-if(testCamera)app.commandLine.appendSwitch('use-fake-device-for-media-stream','fps=30');
+if(testCamera)app.commandLine.appendSwitch('use-fake-device-for-media-stream','fps=60');
 const soak=smoke&&process.argv.includes('--soak-90');
 const root = import.meta.dirname;
 const bin = path.dirname(process.execPath);

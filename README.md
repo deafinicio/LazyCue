@@ -2,7 +2,7 @@
 
 # LazyCue Studio 3 Alpha · Desktop studio for Windows
 
-**3.0.0-alpha.3** · [Parallel installation, video settings and validation](STUDIO2.md). This preview is separate from stable 2.6.0.
+**3.0.0-alpha.4** · [Parallel installation, video settings and validation](STUDIO2.md). This preview is separate from stable 2.6.0.
 
 [Studio 2.6.0 guide](STUDIO2.md#en) · [Windows installer](https://github.com/deafinicio/LazyCue/releases/tag/v2.6.0)
 

@@ -2,6 +2,28 @@
 // Exercise getUserMedia -> actual offscreen compositor -> panel, not a DOM animation.
 export async function testInput(panel,history,report,sleep){
   const run=js=>panel.webContents.executeJavaScript(js);
+  async function profile(id){
+    const changed=await run(`(async()=>{
+      const mode=document.querySelector('#lc-profile'),apply=document.querySelector('#lc-apply');
+      for(let i=0;i<60;i++){
+        if(mode&&apply&&!apply.disabled){
+          mode.value=${JSON.stringify(id)};
+          if(!mode.value)return false;
+          apply.click();
+          return true;
+        }
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      return false;
+    })()`);
+    if(!changed)throw Error('Profile control unavailable '+id);
+    for(let i=0;i<30;i++){
+      await sleep(100);
+      if(history.at(-1)?.profile===id)return;
+    }
+    throw Error('Profile not applied '+id);
+  }
+  await profile('1080p59.94');
   const selected=await run(`(async()=>{
     for(let i=0;i<80;i++){
       const source=document.querySelector('#lc-input option[value^="video:"]');
@@ -15,15 +37,26 @@ export async function testInput(panel,history,report,sleep){
     return false;
   })()`);
   if(!selected)throw Error('No synthetic camera input');
-  for(let i=0;i<60;i++){
-    await sleep(200);
-    const samples=history.filter(x=>x.inputs?.[0]?.path==='Track').slice(-3);
-    if(samples.length===3&&samples.slice(-2).every(x=>x.inputs[0].observedFps>=10&&x.renderFps>=10&&x.monitor?.fps>=10)){
-      for(const s of samples)report('Synthetic input '+s.inputs[0].observedFps+' FPS · Render '+s.renderFps+' · Program '+s.monitor.fps+' · '+s.path);
-      report('PASS CAMERA INPUT');
-      return;
+  for(const [index,id] of ['1080p59.94','720p25','1080p59.94'].entries()){
+    if(index)await profile(id);
+    const start=history.length;
+    let ok=false;
+    for(let i=0;i<50;i++){
+      await sleep(200);
+      const samples=history.slice(start).filter(x=>x.profile===id&&x.inputs?.[0]?.path==='Track').slice(-3);
+      if(samples.length<3)continue;
+      const steady=samples.slice(-2);
+      if(steady.every(x=>x.inputs[0].observedFps>=10&&x.renderFps>=10&&x.monitor?.fps>=10&&
+          (index===1?x.inputs[0].rateLimited&&x.renderFps<29:!x.inputs[0].rateLimited&&x.fastFrames>0))){
+        for(const s of steady)report('Synthetic input '+id+' · '+s.inputs[0].observedFps+' FPS · Render '+s.renderFps+' · Program '+s.monitor.fps+' · '+s.path);
+        ok=true;
+        break;
+      }
+    }
+    if(!ok){
+      report(JSON.stringify(history.slice(-3)));
+      throw Error('Camera input did not reach Program at '+id);
     }
   }
-  report(JSON.stringify(history.slice(-3)));
-  throw Error('Camera input did not reach Program');
+  report('PASS CAMERA INPUT');
 }

@@ -32,7 +32,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 3 Alpha';
-  $('about').textContent='LazyCue Studio · 3.0.0-alpha.3';
+  $('about').textContent='LazyCue Studio · 3.0.0-alpha.4';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -151,7 +151,11 @@ window.addEventListener('DOMContentLoaded',()=>{
     if(m?.enabled)text.push(m.ms===null?t('Program · без оновлень','Program · unchanged'):
       'Program '+m.fps+' FPS · '+t('до полотна ','to canvas ')+m.ms+' '+t('мс','ms')+
       ' · '+t('пік ','peak ')+m.max+' '+t('мс','ms')+' · '+missed+' '+m.skipped);
-    if(s.camera)text.push(s.reading?'CAM '+(s.client?s.client+' / ':'')+s.cameraFps+' FPS · '+missed+' '+s.dropped+' · '+t('повтори ','repeats ')+s.repeated:t('CAM · очікує підключення','CAM · waiting for client'));
+    if(s.camera){
+      const unique=s.clients?.length===1?t(' · нові ',' · new ')+s.clients[0].unique+' FPS':'';
+      text.push(s.reading?'CAM '+(s.client?s.client+' · ':'')+t('читання ','reads ')+s.cameraFps+' FPS'+unique+
+        ' · '+missed+' '+s.dropped:t('CAM · очікує підключення','CAM · waiting for client'));
+    }
     if(s.recording)text.push('REC '+s.recordFps+' FPS · '+missed+' '+s.skipped+' · '+s.renderer);
     if(s.codec)text.push('LIVE '+s.codec+(s.codec==='libx264'&&encoder.value!=='libx264'?t(' (резерв)',' (fallback)'):''));
     perf.textContent=text.join('   |   ');
@@ -709,7 +713,7 @@ window.addEventListener('DOMContentLoaded',()=>{
         canvas.width=width;canvas.height=height;
       }
       if(frame instanceof ImageData)ctx.putImageData(frame,0,0);
-      else ctx.drawImage(frame,0,0);
+      else ctx.drawImage(frame,0,0,width,height);
     }
     return {canvas,draw};
   });

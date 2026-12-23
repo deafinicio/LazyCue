@@ -80,17 +80,23 @@ try{
   await page.selectOption('#lc-engine','compat');
   const rendered=await page.evaluate(async()=>{
     const source=document.createElement('canvas');
-    source.width=1280;source.height=720;
+    source.width=1920;source.height=1080;
     const ctx=source.getContext('2d');
-    ctx.fillStyle='#1d52d3';ctx.fillRect(0,0,1280,720);
+    const colors=['#1d52d3','#d32819','#2ab63f','#eee153'];
+    for(let i=0;i<4;i++){
+      ctx.fillStyle=colors[i];ctx.fillRect((i%2)*960,Math.floor(i/2)*540,960,540);
+    }
     const frame=new VideoFrame(source,{timestamp:0});
     let released=0;
     await window.receive({importedSharedTexture:{getVideoFrame:()=>frame,release(){released++}}},17,640);
     const screen=document.querySelector('.program .lc-feed');
-    const result=[...screen.getContext('2d').getImageData(10,10,1,1).data];
+    const result=[[10,10],[629,10],[10,349],[629,349]].map(([x,y])=>
+      [...screen.getContext('2d').getImageData(x,y,1,1).data]);
     return [released,frame.codedWidth,screen.width,screen.height,result,window.ack];
   });
-  assert.deepEqual(rendered,[1,0,640,360,[29,82,211,255],['monitor-drawn',17,true]]);
+  assert.deepEqual(rendered,[1,0,640,360,[
+    [29,82,211,255],[211,40,25,255],[42,182,63,255],[238,225,83,255]
+  ],['monitor-drawn',17,true]]);
   await page.selectOption('#lc-profile','720p25');
   await page.click('#lc-apply');
   await page.waitForFunction(()=>document.body.dataset.studioOutput?.includes('25 FPS'));

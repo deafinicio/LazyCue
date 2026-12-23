@@ -4,7 +4,7 @@ $registration = Start-Process regsvr32.exe -ArgumentList "/s ""$filter""" -PassT
 if ($registration.ExitCode) {throw 'DirectShow registration failed'}
 try {
     $camera = Start-Process bundle/LazyCue.exe -ArgumentList '--studio-test --test-camera-input' -PassThru
-    if (!$camera.WaitForExit(45000)) {
+    if (!$camera.WaitForExit(80000)) {
         Stop-Process -Id $camera.Id -Force
         throw 'Synthetic camera test timed out'
     }

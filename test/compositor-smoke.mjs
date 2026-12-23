@@ -41,7 +41,7 @@ try{
       port2.postMessage({drawn:true});
     };
     port2.postMessage({show:true});
-    const surface=document.body.firstChild;
+    let surface=document.body.firstChild;
     const pixel=(x=960)=>[...surface.getContext('2d').getImageData(x,540,1,1).data].slice(0,3);
     const layer={x:0,y:0,w:1920,h:1080,kind:'video',id:'red',left:0,right:0,top:0,bottom:0,
       opacity:100,brightness:100,contrast:100,saturation:100,blur:0,angle:0,fit:'stretch'};
@@ -76,6 +76,7 @@ try{
     await wait(350);
     const filtered=pixel();
     handlers.profile(null,{width:1280,height:720,fps:25});
+    surface=document.body.firstChild;
     const dimensions=[surface.width,surface.height];
     handlers.adjust(null,{kind:'video',id:'red',brightness:100});
     const scenePixel=pixel();

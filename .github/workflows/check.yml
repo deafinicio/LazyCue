@@ -21,6 +21,7 @@ jobs:
       - run: node test/gpu-smoke.mjs
       - run: node test/compositor-smoke.mjs
       - run: node test/camera-input-smoke.mjs
+      - run: node test/profile-switch-smoke.mjs
       - run: node test/video-editor-smoke.mjs
       - run: node test/control-smoke.mjs
       - run: node test/desk-smoke.mjs
