@@ -1,17 +1,15 @@
-# LazyCue Studio 3.0.0-alpha.2 · Windows x64
+# LazyCue Studio 3.0.0-alpha.3 · Windows x64
 
-## Камера та Program
+## Вивід Program та діагностика
 
-- У режимі «Авто» студія читає кадри камери безпосередньо з відеодоріжки. Це усуває залежність від частоти показу прихованого відеоелемента. Для непідтримуваних входів залишено автоматичний резервний режим.
-- У «Статистиці» перевір рядок IN. Track означає пряме читання. Video означає сумісний режим. Перше число після @ показує налаштування доріжки, друге показує частоту фактичних оновлень. При тривалому падінні FPS з’явиться попередження.
-- Alpha 2 оновлює Alpha 1 у тій самій теці. Закрий клієнти камери та студію перед встановленням. Стабільна 2.6.0 залишається окремо. Попередній спосіб захоплення доступний у «Відео → Захоплення камери → Сумісний» після перезапуску.
-- Виправлення перевіряється на синтетичних джерелах. Потрібне окреме підтвердження на фізичному ATEM. Якщо сама відеодоріжка постачає 1 кадр/с, студія не створює штучні кадри.
+- В автоматичному режимі LazyCue чекає до 2,5 с на готовність GPU перед вибором способу передачі кадрів. Для Direct3D 11 залишається обов’язковою перевірка рухомої тестової текстури. Якщо перевірка не пройшла, студія запускається в сумісному режимі.
+- Експорт JSON охоплює до 600 останніх вимірювань, приблизно 10 хвилин. Звіт показує рішення під час запуску, поточний стан GPU, тип заставки або ролика й лічильники програвача. Графік на екрані охоплює останню хвилину.
+- Закрий клієнти камери та LazyCue після ефіру. Встанови оновлення в ту саму теку Alpha. Вибери «Відео → Вивід Program → Авто» і перезапусти студію, якщо змінив режим. Стабільна 2.6.0 встановлюється окремо. Реальна частота кадрів залежить від обладнання та навантаження.
 
-## Camera and Program
+## Program output and diagnostics
 
-- Auto reads the latest camera frame directly from the media track. It bypasses presentation callbacks on hidden video elements. Unsupported inputs fall back to video playback on the same stream.
-- Check IN in Statistics for Track or Video, configured rate, observed updates and low-rate warnings. The JSON report includes per-source readings.
-- Close all camera clients and Studio before updating Alpha 1 in place. Stable 2.6.0 remains separate. Settings → Video → Camera capture → Compatibility restores the previous input path after restart.
-- Tests use synthetic inputs. Actual ATEM delivery still needs verification. The change cannot create missing frames when the input itself stalls.
+- Auto waits up to 2.5 s for GPU compositing before choosing the Program path. The moving D3D11 texture check and compatibility fallback remain in place.
+- JSON reports include up to 600 recent samples, GPU startup and current status, slate and clip markers and playback counters. The graph retains its one-minute window.
+- Close camera clients and Studio after the show and install over the previous Alpha. Select Video → Program output → Auto and restart if changed. Stable 2.6.0 remains separate. Check throughput on the actual capture hardware.
 
-[Інструкція / Guide](https://github.com/deafinicio/LazyCue/blob/v3.0.0-alpha.2/STUDIO2.md)
+[Інструкція / Guide](https://github.com/deafinicio/LazyCue/blob/v3.0.0-alpha.3/STUDIO2.md)

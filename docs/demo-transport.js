@@ -1,7 +1,7 @@
-import { expireLayers } from './formats.js?v=f0db03313abb';
-import { tr } from './locale.js?v=f0db03313abb';
+import { expireLayers } from './formats.js?v=34fea107a322';
+import { tr } from './locale.js?v=34fea107a322';
 // Browser-only transport for the GitHub Pages preview. Never connects to OBS or /api.
-import { upgradeBranding, initialState, applyAction, liveState } from './demo-state.js?v=f0db03313abb';
+import { upgradeBranding, initialState, applyAction, liveState } from './demo-state.js?v=34fea107a322';
 
 const base = new URL('./', import.meta.url);
 const storageKey = `obs-overlay-demo-v1:${base.pathname}`;
@@ -64,7 +64,7 @@ export class DemoEvents extends EventTarget {
 function library(data){
   return Object.keys(data.assets).reverse().map(asset=>data.names?.[asset]||{asset,name:asset.split('/').pop().split('.')[0],ext:asset.split('.').pop()});
 }
-function meta(data){return {demo:true,library:library(data),base:base.href,lan:[],overlayUrl:new URL('overlay.html?key=demo&v=f0db03313abb',base).href,audienceUrl:new URL('vote.html?key=demo&v=f0db03313abb',base).href,audiencePublic:false,operatorCode:'',obs:{connected:false,error:''},assetList:Object.keys(data.assets)};}
+function meta(data){return {demo:true,library:library(data),base:base.href,lan:[],overlayUrl:new URL('overlay.html?key=demo&v=34fea107a322',base).href,audienceUrl:new URL('vote.html?key=demo&v=34fea107a322',base).href,audiencePublic:false,operatorCode:'',obs:{connected:false,error:''},assetList:Object.keys(data.assets)};}
 function pollForAudience(state){
   const p=state.polls.find(p=>p.id===state.activePollId);if(!p)return null;
   return {...p,options:p.options.map(o=>({id:o.id,label:o.label,...(p.reveal?{votes:o.votes}:{})})),total:p.options.reduce((n,o)=>n+o.votes,0)};

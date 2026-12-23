@@ -1,5 +1,5 @@
-import {demoFetch as fetch} from './demo-transport.js?v=f0db03313abb';
-import { tr } from './locale.js?v=f0db03313abb';
+import {demoFetch as fetch} from './demo-transport.js?v=34fea107a322';
+import { tr } from './locale.js?v=34fea107a322';
 const $=s=>document.querySelector(s), key=new URLSearchParams(location.search).get('key');
 const escape=v=>String(v??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[s]);
 // crypto.randomUUID is unavailable on remote HTTP LAN origins, so use getRandomValues.

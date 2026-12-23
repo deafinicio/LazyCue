@@ -388,6 +388,7 @@ function render() {
   stage.className = `${brand.theme} ${brand.reducedMotion ? 'reduced' : ''} ${live.slate.visible ? 'on-slate' : ''}`;
   stage.style.setProperty('--accent', brand.accent); stage.style.setProperty('--margin', `${brand.margin}px`); stage.style.setProperty('--scale', brand.scale);
   fit();styleStage(brand);
+  stage.dataset.cue=live.slate.visible?(live.slate.clip?'clip':live.slate.countdown?'countdown':'slate'):'none';
   stage.classList.toggle('cinema-active',!!live.slate.visible&&live.slate.layout==='full');
   stage.dataset.background=live.slate.background||brand.backdrop||'waves';
   if(stage.dataset.layout!=='wide')stage.style.setProperty('--scale',Math.min(brand.scale,1));

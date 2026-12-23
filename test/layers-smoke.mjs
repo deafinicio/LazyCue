@@ -47,8 +47,10 @@ try{
  await page.check('[name=autoHide]');await page.check('[name=buildUp]');
  await take('slate');
  await out.locator('.slate-time').waitFor();
+ assert.equal(await out.locator('#stage').getAttribute('data-cue'),'countdown');
  assert.ok(await out.locator('.slate-time').evaluate(e=>!!e.style.scale));
  await out.locator('.slate').waitFor({state:'detached'});
+ assert.equal(await out.locator('#stage').getAttribute('data-cue'),'none');
  await tab('canvas');await tab('logo');
  await page.setInputFiles('#asset-upload',{name:'square.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aXioAAAAASUVORK5CYII=','base64')});
  await proof.locator('.placed.editing').waitFor();

@@ -1,8 +1,26 @@
-# LazyCue Studio 3.0.0-alpha.2 · Windows x64
+# LazyCue Studio 3.0.0-alpha.3 · Windows x64
+
+## Вивід Program та діагностика
+
+- В автоматичному режимі LazyCue чекає до 2,5 с на готовність GPU перед вибором способу передачі кадрів. Для Direct3D 11 залишається обов’язковою перевірка рухомої тестової текстури. Якщо перевірка не пройшла, студія запускається в сумісному режимі.
+- Експорт JSON охоплює до 600 останніх вимірювань, приблизно 10 хвилин. Звіт показує рішення під час запуску, поточний стан GPU, тип заставки або ролика й лічильники програвача. Графік на екрані охоплює останню хвилину.
+- Закрий клієнти камери та LazyCue після ефіру. Встанови оновлення в ту саму теку Alpha. Вибери «Відео → Вивід Program → Авто» і перезапусти студію, якщо змінив режим. Стабільна 2.6.0 встановлюється окремо. Реальна частота кадрів залежить від обладнання та навантаження.
+
+## Program output and diagnostics
+
+- Auto waits up to 2.5 s for GPU compositing before choosing the Program path. The moving D3D11 texture check and compatibility fallback remain in place.
+- JSON reports include up to 600 recent samples, GPU startup and current status, slate and clip markers and playback counters. The graph retains its one-minute window.
+- Close camera clients and Studio after the show and install over the previous Alpha. Select Video → Program output → Auto and restart if changed. Stable 2.6.0 remains separate. Check throughput on the actual capture hardware.
+
+### Як читати звіт / Reading the report
+
+`gpuStartup` фіксує рішення під час запуску. `history[].gpuCompositing` показує поточний стан Electron. `path` показує фактичний шлях Program. Пізніше ввімкнення GPU не перемикає вивід під час ефіру. Для порівняння запусти камеру без графіки, потім відлік із роликом і знову камеру. Перед експортом залиш клієнт підключеним.
+
+`cue` records the overlay state at sampling time. Values are `none` (no slate or clip), `slate`, `countdown` or `clip`. Other graphics may be present. `playback.total` and `playback.dropped` are cumulative counters for the current HTML video element and can reset on clip changes. The report omits filenames and overlay text. Very short transitions can fall between samples. Compare camera-only periods before and after the clip with the client still connected.
 
 ## Alpha 2 · Перевірка низької частоти кадрів
 
-Інсталятор оновлює Alpha 1. Після ефіру закрий програми, що використовують камеру, та LazyCue. Збережи стандартну теку Alpha. У «Відео → Захоплення камери» залиш «Авто». Параметр «Вивід Program» окремо визначає передачу готового зображення. Пряме читання відеодоріжки працює й у сумісному режимі виводу.
+Інсталятор оновлює попередні збірки Alpha. Після ефіру закрий програми, що використовують камеру, та LazyCue. Збережи стандартну теку Alpha. У «Відео → Захоплення камери» залиш «Авто». Параметр «Вивід Program» окремо визначає передачу готового зображення. Пряме читання відеодоріжки працює й у сумісному режимі виводу.
 
 Вибери камеру й профіль, близький до її виходу, наприклад 1080p59.94 для джерела 1920 × 1080 при 59,94 FPS. Застосуй джерело. Перевір «Статистику» під час руху до та після відкриття віртуальної камери у клієнті.
 
@@ -12,7 +30,7 @@
 
 ## Alpha 2 · Troubleshooting low input FPS
 
-Close Studio and camera clients before upgrading Alpha 1 in place. Camera capture defaults to Auto, independently of Program output. IN Track measures frames read from the camera stream. IN Video measures presentation callbacks in compatibility mode. Compare the configured rate after @ with observed updates after /. The report includes per-source values under inputs. Check motion before and after opening the virtual camera. If input is slow but the Motion and frame ID source runs smoothly, close Studio and test the device directly. Select Video → Camera capture → Compatibility and restart to use the previous path.
+Close Studio and camera clients before upgrading an earlier Alpha in place. Camera capture defaults to Auto, independently of Program output. IN Track measures frames read from the camera stream. IN Video measures presentation callbacks in compatibility mode. Compare the configured rate after @ with observed updates after /. The report includes per-source values under inputs. Check motion before and after opening the virtual camera. If input is slow but the Motion and frame ID source runs smoothly, close Studio and test the device directly. Select Video → Camera capture → Compatibility and restart to use the previous path.
 
 ## Встановлення та перший тест
 

@@ -32,7 +32,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 3 Alpha';
-  $('about').textContent='LazyCue Studio · 3.0.0-alpha.2';
+  $('about').textContent='LazyCue Studio · 3.0.0-alpha.3';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -136,7 +136,9 @@ window.addEventListener('DOMContentLoaded',()=>{
   ipc.on('performance',(_,s)=>{
     const text=[t('CPU системи ','System CPU ')+s.cpu+'%'];
     const missed=t('пропущено','missed');
-    const paths={compat:t('Сумісний','Compatibility'),unavailable:t('Сумісний · GPU-компонування вимкнене','Compatibility · GPU compositing disabled'),
+    const paths={compat:t('Сумісний','Compatibility'),unavailable:s.gpuCompositing?.startsWith('enabled')?
+      t('Сумісний · GPU став доступним після перевірки','Compatibility · GPU became available after startup check'):
+      t('Сумісний · GPU не готовий під час запуску','Compatibility · GPU not ready at startup'),
       noTextures:t('Сумісний · немає обміну текстурами','Compatibility · texture sharing unavailable'),
       guard:t('Сумісний · запуск було перервано','Compatibility · interrupted startup'),
       probe:t('Сумісний · тест GPU не пройдено','Compatibility · GPU test failed')};

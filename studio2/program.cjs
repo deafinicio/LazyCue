@@ -345,7 +345,13 @@ function compositor(ipc){
         (observed!==null?' / '+observed+' FPS':''));
     }
     for(const v of pool.values())v.received=0;
-    ipc.send('pipeline',{inputs,visibility:document.visibilityState,renderFps:Math.round(frames*10000/elapsed)/10,
+    // Record only the type and playback counters, never titles or file URLs.
+    const cue=document.getElementById('stage')?.dataset.cue||'none';
+    const movie=document.querySelector('#slate-layer video');
+    const quality=movie?.getVideoPlaybackQuality?.();
+    const playback=quality?{total:quality.totalVideoFrames,dropped:quality.droppedVideoFrames,
+      paused:movie.paused,readyState:movie.readyState}:null;
+    ipc.send('pipeline',{inputs,cue,playback,visibility:document.visibilityState,renderFps:Math.round(frames*10000/elapsed)/10,
       renderMs:frames?Number((renderMs/frames).toFixed(2)):null,losses:lost,
       signalLost:visible(live).some(l=>['display','video'].includes(l.kind)&&(!pool.has(key(l))||pool.get(key(l)).lost)),
       audioDelayMs:session?.delay?Math.round(session.delay.delayTime.value*1000):null});

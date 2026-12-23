@@ -18,6 +18,9 @@ import {ProgramMonitor,snapshots} from './monitor.mjs';
 import {TextureOutput,probeTextures,readbackWorker} from './textures.mjs';
 import {VideoOutput} from './output.mjs';
 
+import {watchGPU} from './gpu-startup.mjs';
+
+const gpuStatus=watchGPU(app);
 const smoke = process.argv.includes('--studio-test');
 const testCamera=smoke&&process.argv.includes('--test-camera-input');
 if(testCamera)app.commandLine.appendSwitch('use-fake-device-for-media-stream','fps=30');
@@ -133,12 +136,15 @@ async function main(){
     worker.close();
     report('D3D11 module loaded in Electron worker');
   }
-  if(mode==='auto')await app.getGPUInfo('basic').catch(()=>{});
+  const gpuStartup={mode};
   if(mode==='auto'){
     reason=sharedTexture?.importSharedTexture?'unavailable':'noTextures';
     if(fs.existsSync(guard))reason='guard';
-    else if(process.platform==='win32'&&sharedTexture?.importSharedTexture&&
-      app.getGPUFeatureStatus().gpu_compositing?.startsWith('enabled')){
+    else if(process.platform==='win32'&&sharedTexture?.importSharedTexture){
+      Object.assign(gpuStartup,await gpuStatus.waitForCompositing());
+      report('GPU startup '+JSON.stringify(gpuStartup));
+    }
+    if(gpuStartup.decision?.startsWith('enabled')){
       let probe,passed=false;
       try{
         fs.writeFileSync(guard,'probe');
@@ -194,7 +200,6 @@ async function main(){
   let previous=cpuTimes();
   mf=new CameraSession(bin,value=>notify('status',value));
   const history=[];
-  const gpuCompositing=app.getGPUFeatureStatus().gpu_compositing||'unknown';
   let pipeline={},formats='';
   ipcMain.on('pipeline',(event,value)=>{if(trusted(event,program))pipeline=value});
   ipcMain.on('source-formats',(event,value)=>{if(trusted(event,program))formats=value});
@@ -204,7 +209,7 @@ async function main(){
     const cpu=elapsed>0?100*(1-(current.idle-previous.idle)/elapsed):0;
     previous=current;
     const metrics=app.getAppMetrics();
-    const entry={timestamp:Date.now(),profile:selected.id,gpuCompositing,...pipeline,
+    const entry={timestamp:Date.now(),profile:selected.id,gpuCompositing:gpuStatus.current(),...pipeline,
       videoDelayMs:output.videoDelay||0,memoryMB:Math.round(metrics.reduce((n,p)=>n+p.memory.workingSetSize,0)/1024),
       gpuProcessCPU:Number((metrics.find(p=>p.type==='GPU')?.cpu.percentCPUUsage||0).toFixed(1)),
       readback:distribution(textures?.readTimes.splice(0)||[]),directFrames:textures?.directFrames||0,
@@ -212,7 +217,7 @@ async function main(){
       camera:output.active,reading:!!output.reading,recording:!!output.recording,renderer:output.renderer,
       codec:recorder?.streaming?recorder.codec:null};
     history.push(entry);
-    if(history.length>60)history.shift();
+    if(history.length>600)history.shift();
     notify('performance',entry);
   },1000);
   telemetry.unref();
@@ -362,7 +367,7 @@ async function main(){
         const file=await dialog.showSaveDialog(panel,{defaultPath:'LazyCue-video.json',filters:[{name:'JSON',extensions:['json']}]});
         if(file.canceled)return false;
         await fs.promises.writeFile(file.filePath,JSON.stringify({version:app.getVersion(),
-          gpu:app.getGPUFeatureStatus(),history},null,2));
+          gpu:app.getGPUFeatureStatus(),gpuStartup,history},null,2));
         return true;
       }
       case 'camera': {
@@ -450,6 +455,7 @@ async function main(){
     }
     if(!textures)fs.rmSync(guard,{force:true});
   }
+  gpuStartup.path=textures?.path||reason;
   report('Program engine '+(textures?.path||reason));
   await panel.loadURL(origin+'/control');
   panel.show();

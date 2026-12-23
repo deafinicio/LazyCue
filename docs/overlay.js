@@ -1,6 +1,6 @@
-import {DemoEvents} from './demo-transport.js?v=f0db03313abb';
-import { tr } from './locale.js?v=f0db03313abb';
-import {mountAssets,artLayer,expireLayers,effects,markers,effectDuration} from './formats.js?v=f0db03313abb';
+import {DemoEvents} from './demo-transport.js?v=34fea107a322';
+import { tr } from './locale.js?v=34fea107a322';
+import {mountAssets,artLayer,expireLayers,effects,markers,effectDuration} from './formats.js?v=34fea107a322';
 const key = new URLSearchParams(location.search).get('key');
 const stage = document.querySelector('#stage');
 if(new URLSearchParams(location.search).has('preview'))document.documentElement.classList.add('preview-mode');
@@ -389,6 +389,7 @@ function render() {
   stage.className = `${brand.theme} ${brand.reducedMotion ? 'reduced' : ''} ${live.slate.visible ? 'on-slate' : ''}`;
   stage.style.setProperty('--accent', brand.accent); stage.style.setProperty('--margin', `${brand.margin}px`); stage.style.setProperty('--scale', brand.scale);
   fit();styleStage(brand);
+  stage.dataset.cue=live.slate.visible?(live.slate.clip?'clip':live.slate.countdown?'countdown':'slate'):'none';
   stage.classList.toggle('cinema-active',!!live.slate.visible&&live.slate.layout==='full');
   stage.dataset.background=live.slate.background||brand.backdrop||'waves';
   if(stage.dataset.layout!=='wide')stage.style.setProperty('--scale',Math.min(brand.scale,1));

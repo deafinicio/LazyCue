@@ -12,6 +12,7 @@ try{
     await page.addScriptTag({content:'const require=()=>({ipcRenderer:{on(){}}});'+preload});
     const stats=await page.evaluate(async mode=>{
       const events={},samples=[],failures=[];
+      document.body.innerHTML='<div id="stage" data-cue="clip"><div id="slate-layer"><video></video></div></div>';
       const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
       const source=document.createElement('canvas');
       source.width=320;source.height=180;
@@ -54,13 +55,15 @@ try{
       await wait(40);
       const last=samples.at(-1);
       return {mode,opens,active:stream.active,changes:colours.size,failures,
-        render:last?.renderFps,...last?.inputs?.[0]};
+        render:last?.renderFps,cue:last?.cue,playback:last?.playback,...last?.inputs?.[0]};
     },mode);
     console.log(stats);
     assert.deepEqual(errors,[]);
     assert.deepEqual(stats.failures,[]);
     assert.equal(stats.active,false);
     assert.equal(stats.opens,1);
+    assert.equal(stats.cue,'clip');
+    assert.deepEqual(stats.playback,{total:0,dropped:0,paused:true,readyState:0});
     if(mode==='direct'){
       assert.equal(stats.path,'Track');
       assert.ok(stats.changes>=12&&stats.render>10&&stats.observedFps>10);
