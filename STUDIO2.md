@@ -1,4 +1,18 @@
-# LazyCue Studio 3.0.0-alpha.1 · Windows x64
+# LazyCue Studio 3.0.0-alpha.2 · Windows x64
+
+## Alpha 2 · Перевірка низької частоти кадрів
+
+Інсталятор оновлює Alpha 1. Після ефіру закрий програми, що використовують камеру, та LazyCue. Збережи стандартну теку Alpha. У «Відео → Захоплення камери» залиш «Авто». Параметр «Вивід Program» окремо визначає передачу готового зображення. Пряме читання відеодоріжки працює й у сумісному режимі виводу.
+
+Вибери камеру й профіль, близький до її виходу, наприклад 1080p59.94 для джерела 1920 × 1080 при 59,94 FPS. Застосуй джерело. Перевір «Статистику» під час руху до та після відкриття віртуальної камери у клієнті.
+
+- **IN Track** показує налаштовану частоту після @ та кількість отриманих відеокадрів за секунду після /. **IN Video** рахує події показу відеоелемента. Без підтримки прямого читання або в разі помилки студія автоматично переходить на відеоелемент.
+- Якщо Track близький до 1 FPS, порівняй з «Рух і номер кадру» до ефіру. За нормальної роботи тесту закрий LazyCue і перевір той самий Blackmagic Design напряму в іншій програмі. Якщо він працює плавно, додай звіт JSON і результати порівняння. Для ручного повернення до старого способу вибери «Захоплення камери → Сумісний» і перезапусти студію.
+- Якщо Track і Render стабільні, а Program відстає, перевір «Вивід Program» та звіт JSON. Зміна режиму потребує перезапуску. Лічильник CAM включає повтори. Унікальні кадри відображаються окремо.
+
+## Alpha 2 · Troubleshooting low input FPS
+
+Close Studio and camera clients before upgrading Alpha 1 in place. Camera capture defaults to Auto, independently of Program output. IN Track measures frames read from the camera stream. IN Video measures presentation callbacks in compatibility mode. Compare the configured rate after @ with observed updates after /. The report includes per-source values under inputs. Check motion before and after opening the virtual camera. If input is slow but the Motion and frame ID source runs smoothly, close Studio and test the device directly. Select Video → Camera capture → Compatibility and restart to use the previous path.
 
 ## Встановлення та перший тест
 

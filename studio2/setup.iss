@@ -1,7 +1,7 @@
 [Setup]
 AppId=LazyCue.Studio3Alpha
 AppName=LazyCue Studio 3 Alpha
-AppVersion=3.0.0-alpha.1
+AppVersion=3.0.0-alpha.2
 AppPublisher=LazyCue
 AppPublisherURL=https://github.com/deafinicio/LazyCue
 DefaultDirName={autopf}\LazyCue Studio 3 Alpha
@@ -11,7 +11,7 @@ RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=LazyCue-Studio-3.0.0-alpha.1-x64
+OutputBaseFilename=LazyCue-Studio-3.0.0-alpha.2-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern

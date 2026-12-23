@@ -32,7 +32,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 3 Alpha';
-  $('about').textContent='LazyCue Studio · 3.0.0-alpha.1';
+  $('about').textContent='LazyCue Studio · 3.0.0-alpha.2';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -136,12 +136,15 @@ window.addEventListener('DOMContentLoaded',()=>{
   ipc.on('performance',(_,s)=>{
     const text=[t('CPU системи ','System CPU ')+s.cpu+'%'];
     const missed=t('пропущено','missed');
-    const paths={compat:t('Сумісний','Compatibility'),unavailable:t('Сумісний · GPU недоступний','Compatibility · no GPU'),
+    const paths={compat:t('Сумісний','Compatibility'),unavailable:t('Сумісний · GPU-компонування вимкнене','Compatibility · GPU compositing disabled'),
+      noTextures:t('Сумісний · немає обміну текстурами','Compatibility · texture sharing unavailable'),
       guard:t('Сумісний · запуск було перервано','Compatibility · interrupted startup'),
       probe:t('Сумісний · тест GPU не пройдено','Compatibility · GPU test failed')};
     if(s.path)text.push('Program · '+(paths[s.path]||s.path));
     if(s.readMisses)text.push(t('Пропуски зчитування GPU ','GPU readback skips ')+s.readMisses);
     if(s.formats)text.push('IN '+s.formats);
+    if(s.inputs?.some(input=>input.slow))text.push(t('⚠ Низький FPS на вході. До ефіру перевір «Рух і номер кадру» та камеру напряму.',
+      '⚠ Low input FPS. Before going live, check Motion and frame ID and the camera directly.'));
     const m=s.monitor;
     if(m?.enabled)text.push(m.ms===null?t('Program · без оновлень','Program · unchanged'):
       'Program '+m.fps+' FPS · '+t('до полотна ','to canvas ')+m.ms+' '+t('мс','ms')+
@@ -224,7 +227,18 @@ window.addEventListener('DOMContentLoaded',()=>{
     await call('program-mode',engine.value);
     savedMode.textContent=t('Збережено. Перезапусти LazyCue після ефіру.','Saved. Restart LazyCue after the show.');
   });
-  line.append(mode,apply,current);block.append(line,engineRow,note);
+  const inputMode=document.createElement('select');
+  inputMode.id='lc-input-mode';
+  inputMode.disabled=true;
+  inputMode.add(new Option(t('Авто · пряме читання кадрів','Auto · direct frames'),'auto'));
+  inputMode.add(new Option(t('Сумісний · відеоелемент','Compatibility · video element'),'video'));
+  const inputRow=document.createElement('label');
+  inputRow.append(t('Захоплення камери','Camera capture'),inputMode);
+  inputMode.onchange=()=>handle(async()=>{
+    await call('capture-mode',inputMode.value);
+    savedMode.textContent=t('Збережено. Перезапусти LazyCue після ефіру.','Saved. Restart LazyCue after the show.');
+  });
+  line.append(mode,apply,current);block.append(line,inputRow,engineRow,note);
   let selected,camOn=false,recordOn=false,applying=false;
   function lockMode(){
     mode.disabled=apply.disabled=!selected||camOn||recordOn||applying;
@@ -676,6 +690,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     for(const p of state.profiles||[])mode.add(new Option(p.width+' × '+p.height+' · '+Number(p.fps.toFixed(2))+' FPS',p.id));
     if(state.selected)showProfile(state.selected);
     mfAvailable=!!state.mfSupported;
+    inputMode.value=state.captureMode||'auto';inputMode.disabled=false;
     engine.value=state.programMode||'auto';engine.disabled=false;
     folder.textContent=state.folder||'';port.value=state.port||3000;
     status(state);

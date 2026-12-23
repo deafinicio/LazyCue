@@ -19,6 +19,8 @@ import {TextureOutput,probeTextures,readbackWorker} from './textures.mjs';
 import {VideoOutput} from './output.mjs';
 
 const smoke = process.argv.includes('--studio-test');
+const testCamera=smoke&&process.argv.includes('--test-camera-input');
+if(testCamera)app.commandLine.appendSwitch('use-fake-device-for-media-stream','fps=30');
 const soak=smoke&&process.argv.includes('--soak-90');
 const root = import.meta.dirname;
 const bin = path.dirname(process.execPath);
@@ -115,6 +117,8 @@ async function main(){
     try{selected=profile(fs.readFileSync(profilePath,'utf8').trim())}
     catch{report('Invalid profile, using 1080p30')}
   }
+  const captureFile=path.join(data,'camera-input.txt');
+  const captureMode=fs.existsSync(captureFile)&&fs.readFileSync(captureFile,'utf8').trim()==='video'?'video':'auto';
   const modeFile=path.join(data,'program-mode.txt');
   const guard=path.join(data,'texture-test.pending');
   const mode=fs.existsSync(modeFile)&&fs.readFileSync(modeFile,'utf8').trim()==='compat'?'compat':'auto';
@@ -131,7 +135,7 @@ async function main(){
   }
   if(mode==='auto')await app.getGPUInfo('basic').catch(()=>{});
   if(mode==='auto'){
-    reason='unavailable';
+    reason=sharedTexture?.importSharedTexture?'unavailable':'noTextures';
     if(fs.existsSync(guard))reason='guard';
     else if(process.platform==='win32'&&sharedTexture?.importSharedTexture&&
       app.getGPUFeatureStatus().gpu_compositing?.startsWith('enabled')){
@@ -190,6 +194,7 @@ async function main(){
   let previous=cpuTimes();
   mf=new CameraSession(bin,value=>notify('status',value));
   const history=[];
+  const gpuCompositing=app.getGPUFeatureStatus().gpu_compositing||'unknown';
   let pipeline={},formats='';
   ipcMain.on('pipeline',(event,value)=>{if(trusted(event,program))pipeline=value});
   ipcMain.on('source-formats',(event,value)=>{if(trusted(event,program))formats=value});
@@ -199,7 +204,7 @@ async function main(){
     const cpu=elapsed>0?100*(1-(current.idle-previous.idle)/elapsed):0;
     previous=current;
     const metrics=app.getAppMetrics();
-    const entry={timestamp:Date.now(),profile:selected.id,...pipeline,
+    const entry={timestamp:Date.now(),profile:selected.id,gpuCompositing,...pipeline,
       videoDelayMs:output.videoDelay||0,memoryMB:Math.round(metrics.reduce((n,p)=>n+p.memory.workingSetSize,0)/1024),
       gpuProcessCPU:Number((metrics.find(p=>p.type==='GPU')?.cpu.percentCPUUsage||0).toFixed(1)),
       readback:distribution(textures?.readTimes.splice(0)||[]),directFrames:textures?.directFrames||0,
@@ -313,6 +318,11 @@ async function main(){
         for(const l of scene?.layers||[])if(l.kind==='display'&&!l.hidden)allowedDisplays.add(l.id);
         return compose(cmd==='take-video'?'live':'draft',scene);
       }
+      case 'capture-mode':
+        if(!['auto','video'].includes(arg))throw Error('Invalid input mode');
+        fs.writeFileSync(captureFile+'.tmp',arg);
+        fs.renameSync(captureFile+'.tmp',captureFile);
+        return;
       case 'program-mode':
         if(!['auto','compat'].includes(arg))throw Error('Invalid Program mode');
         fs.writeFileSync(modeFile+'.tmp',arg);
@@ -385,7 +395,7 @@ async function main(){
         fs.writeFileSync(folderFile,filePaths[0]);
         return recorder.folder=filePaths[0];
       }
-      case 'state': return {mfSupported:supported,programMode:mode,folder:recorder.folder,port,selected,profiles,camera:output.active,recording:!!recorder.file,streaming:recorder.streaming,network:networkInfo()};
+      case 'state': return {captureMode,mfSupported:supported,programMode:mode,folder:recorder.folder,port,selected,profiles,camera:output.active,recording:!!recorder.file,streaming:recorder.streaming,network:networkInfo()};
       case 'invite': {
         const qr=(await import('qrcode')).default;
         if(!networkInfo()?.urls.includes(arg))throw Error('LAN offline');
@@ -423,6 +433,7 @@ async function main(){
   });
   async function loadProgram(){
     await program.loadURL(origin+'/overlay?key='+studio.secrets.overlay);
+    send('capture-mode',captureMode);
     send('profile',selected);
   }
   await loadProgram();
@@ -444,7 +455,10 @@ async function main(){
   panel.show();
   if(textures)setTimeout(()=>fs.rmSync(guard,{force:true}),5000).unref();
   report('loaded');
-  if(smoke)await smokeTest();
+  if(testCamera){
+    await (await import('./input-test.mjs')).testInput(panel,history,report,sleep);
+    await quit();
+  }else if(smoke)await smokeTest();
 }
 
 function networkInfo(){

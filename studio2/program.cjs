@@ -60,7 +60,25 @@ function compositor(ipc){
   const pool=new Map();
   const key=l=>l.kind+':'+l.id;
   const visible=s=>s?.layers.filter(l=>!l.hidden)||[];
-  const stop=v=>v.srcObject?.getTracks().forEach(t=>t.stop());
+  let captureMode='auto';
+  ipc.on('capture-mode',(_,mode)=>{captureMode=mode});
+  function detachReader(v){
+    const reader=v.reader;
+    v.reader=null;
+    if(reader)reader.cancel().catch(()=>{}).finally(()=>reader.releaseLock());
+  }
+  function stop(v){
+    v.closed=true;
+    detachReader(v);
+    v.frame?.close();
+    v.frame=null;
+    if(v.callback!=null)v.cancelVideoFrameCallback?.(v.callback);
+    for(const track of v.stream?.getTracks()||[]){
+      track.onended=track.onmute=track.onunmute=null;
+      track.stop();
+    }
+    v.srcObject=null;
+  }
   let grade,transition,draft,working=false,dirty=true;
   function single(source){
     const base={x:0,y:0,w:1920,h:1080,angle:0,left:0,right:0,top:0,bottom:0,
@@ -80,11 +98,12 @@ function compositor(ipc){
     for(const [i,l] of scene.layers.entries()){
       if(l.hidden)continue;
       const v=pool.get(key(l));
-      const missing=(!v||v.lost||v.readyState<2)&&['video','display'].includes(l.kind);
+      const missing=(!v||v.lost||(!v.frame&&v.readyState<2))&&['video','display'].includes(l.kind);
       if(missing&&signal!=='slate')continue;
       if(v&&scene===live)v.lastRendered=v.currentTime;
-      const image=missing?reserve:l.kind==='motion'?motionFrame():v?(grade&&i===0?grade.apply(v):v):l.kind==='chart'?chart:bars;
-      const width=image.videoWidth||image.width,height=image.videoHeight||image.height;
+      const input=v?.frame||v;
+      const image=missing?reserve:l.kind==='motion'?motionFrame():input?(grade&&i===0?grade.apply(input):input):l.kind==='chart'?chart:bars;
+      const width=image.displayWidth||image.videoWidth||image.width,height=image.displayHeight||image.videoHeight||image.height;
       const sw=width*(100-l.left-l.right)/100,sh=height*(100-l.top-l.bottom)/100;
       let {x,y,w,h}=l;
       if(l.corner){
@@ -96,13 +115,14 @@ function compositor(ipc){
       const ratio=Math.min(w/sw,h/sh);
       const dw=l.fit==='stretch'?w:sw*ratio,dh=l.fit==='stretch'?h:sh*ratio;
       c.save();
-      c.translate(x+w/2,y+h/2);c.rotate(l.angle*Math.PI/180);
-      c.globalAlpha=l.opacity/100;
-      if(l.brightness!==100||l.contrast!==100||l.saturation!==100||l.blur)
-        c.filter='brightness('+l.brightness+'%) contrast('+l.contrast+'%) saturate('+l.saturation+'%) blur('+l.blur*scale+'px)';
-      if(l.kind==='black')c.fillRect(-w/2,-h/2,w,h);
-      else c.drawImage(image,width*l.left/100,height*l.top/100,sw,sh,-dw/2,-dh/2,dw,dh);
-      c.restore();
+      try{
+        c.translate(x+w/2,y+h/2);c.rotate(l.angle*Math.PI/180);
+        c.globalAlpha=l.opacity/100;
+        if(l.brightness!==100||l.contrast!==100||l.saturation!==100||l.blur)
+          c.filter='brightness('+l.brightness+'%) contrast('+l.contrast+'%) saturate('+l.saturation+'%) blur('+l.blur*scale+'px)';
+        if(l.kind==='black')c.fillRect(-w/2,-h/2,w,h);
+        else c.drawImage(image,width*l.left/100,height*l.top/100,sw,sh,-dw/2,-dh/2,dw,dh);
+      }finally{c.restore()}
     }
   }
   let lastDraw=0;
@@ -175,35 +195,94 @@ function compositor(ipc){
     }catch(e){ipc.send('source-info',{error:e.message})}
   });
   draw();
-  // Drive composition from decoded frames. Coalesce multiple layers arriving
-  // during one refresh. The watchdog covers transitions and stalled callbacks.
-  let lastRefresh=-1,lastDraft=-1;
-  const decoded=new WeakMap();
-  function observe(v,id){
+  // A hidden video element may present far fewer frames than the camera
+  // delivers. Read camera tracks directly and keep just the newest frame.
+  // Display capture and older Chromium builds retain the video element path.
+  let lastRefresh=-1,lastDraft=-1,scheduled;
+  // Coalesce PiP/camera updates within a refresh without waiting for rAF.
+  function scheduleDraw(){
+    const remaining=1000/target-(performance.now()-lastDraw);
+    if(remaining<=1||live.layers.length===1){
+      clearTimeout(scheduled);scheduled=null;
+      draw();
+    }else if(!scheduled){
+      scheduled=setTimeout(()=>{scheduled=null;draw()},Math.ceil(remaining));
+    }
+  }
+  function arrived(v,id,now){
+    v.lastFrame=performance.now();
+    if(v.lost&&!v.track.muted)v.lost=false;
+    v.received++;
+    if(now!==lastDraft&&draft?.layers.some(l=>!l.hidden&&key(l)===id)){
+      lastDraft=now;
+      rehearse();
+    }
+    if(now!==lastRefresh&&live.layers.some(l=>!l.hidden&&key(l)===id)){
+      lastRefresh=now;
+      scheduleDraw();
+    }
+  }
+  function observeVideo(v,id){
     if(!v.requestVideoFrameCallback)return;
     function frame(now){
       if(pool.get(id)!==v)return;
-      v.requestVideoFrameCallback(frame);
-      v.lastFrame=performance.now();
-      if(v.lost&&!v.srcObject.getVideoTracks()[0].muted)v.lost=false;
-      decoded.set(v,(decoded.get(v)||0)+1);
-      if(now!==lastDraft&&draft?.layers.some(l=>!l.hidden&&key(l)===id)){
-        lastDraft=now;
-        rehearse();
-      }
-      if(now!==lastRefresh&&live.layers.some(l=>!l.hidden&&key(l)===id)){
-        lastRefresh=now;
-        draw();
-      }
+      v.callback=v.requestVideoFrameCallback(frame);
+      arrived(v,id,now);
     }
-    v.requestVideoFrameCallback(frame);
+    v.callback=v.requestVideoFrameCallback(frame);
+  }
+  async function openReader(v){
+    if(!v.camera||captureMode==='video'||typeof MediaStreamTrackProcessor!=='function')return false;
+    let timer;
+    try{
+      const processor=new MediaStreamTrackProcessor({track:v.track,maxBufferSize:1});
+      const reader=v.reader=processor.readable.getReader();
+      const first=reader.read().then(({value})=>{
+        if(v.reader!==reader){value?.close();return false}
+        if(!value)return false;
+        v.frame=value;
+        return true;
+      });
+      if(await Promise.race([first,new Promise(resolve=>{timer=setTimeout(()=>resolve(false),1800)})]))return true;
+    }catch{ /* unsupported track, use the same stream with HTML video */ }
+    finally{clearTimeout(timer)}
+    detachReader(v);
+    v.fallback=true;
+    return false;
+  }
+  async function readCamera(v,id){
+    const reader=v.reader;
+    try{
+      while(pool.get(id)===v){
+        const {value,done}=await reader.read();
+        if(v.closed||pool.get(id)!==v){value?.close();return}
+        if(done)break;
+        const previous=v.frame;
+        v.frame=value;
+        previous?.close();
+        arrived(v,id,performance.now());
+      }
+    }catch{ /* switch just this input to video playback below */ }
+    if(v.closed||pool.get(id)!==v||v.track.readyState==='ended')return;
+    detachReader(v);
+    v.fallback=true;
+    try{
+      v.srcObject=v.stream;
+      await v.play();
+      if(v.closed||pool.get(id)!==v)return;
+      v.frame?.close();v.frame=null;
+      observeVideo(v,id);
+      arrived(v,id,performance.now());
+    }catch{
+      if(!v.closed&&pool.get(id)===v)v.track.onended?.();
+    }
   }
   let target=30,watchdog;
   function checkFrames(){
     const age=performance.now()-lastDraw;
     for(const v of pool.values()){
-      const track=v.srcObject.getVideoTracks()[0];
-      const stalled=v.camera&&v.requestVideoFrameCallback&&performance.now()-v.lastFrame>2500;
+      const track=v.track;
+      const stalled=v.camera&&(v.reader||v.requestVideoFrameCallback)&&performance.now()-v.lastFrame>2500;
       if(!v.lost&&(stalled||track.muted&&performance.now()-v.mutedAt>750)){
         v.lost=true;lost++;draw();if(draft)rehearse();
       }
@@ -211,18 +290,18 @@ function compositor(ipc){
     if(live.layers.some(l=>!l.hidden&&l.kind==='motion')){draw();return}
     if(draft?.layers.some(l=>{
       const v=!l.hidden&&pool.get(key(l));
-      return v&&!v.requestVideoFrameCallback;
+      return v&&!v.reader&&!v.requestVideoFrameCallback;
     }))rehearse();
     if(transition&&age>=15||live.layers.some(l=>{
       const v=!l.hidden&&pool.get(key(l));
-      return v&&age>=(v.requestVideoFrameCallback?85:15)&&v.currentTime!==v.lastRendered;
+      return v&&!v.reader&&age>=(v.requestVideoFrameCallback?85:15)&&v.currentTime!==v.lastRendered;
     }))draw();
   }
   function captureSize(){
     return {width:{ideal:format.width},height:{ideal:format.height},frameRate:{ideal:target,max:target}};
   }
   function retune(v){
-    const track=v.srcObject.getVideoTracks()[0];
+    const track=v.track;
     track.applyConstraints({...track.getConstraints(),...captureSize()})
       .catch(()=>ipc.send('source-info',{error:'IN · '+track.label+' · '+format.width+'×'+format.height+' @ '+target}));
   }
@@ -248,19 +327,25 @@ function compositor(ipc){
   setInterval(()=>{
     const now=performance.now(),elapsed=now-countedAt;
     countedAt=now;
-    const sources=new Set(),seen=new Set();
+    const sources=new Set(),seen=new Set(),inputs=[];
     for(const l of visible(live)){
       const v=pool.get(key(l));
       if(!v||seen.has(v))continue;
       seen.add(v);
-      const observed=Math.round((decoded.get(v)||0)*10000/elapsed)/10;
-      const fps=v.srcObject.getVideoTracks()[0].getSettings().frameRate;
-      const below=v.videoWidth<format.width||v.videoHeight<format.height||(fps>0&&fps<format.fps*0.99);
-      sources.add((below?'⚠ ':'')+v.videoWidth+'×'+v.videoHeight+(fps?' @ '+Math.round(fps*100)/100:'')+
-        (v.requestVideoFrameCallback?' / '+observed+' FPS':''));
+      const observed=v.reader||v.requestVideoFrameCallback?Math.round(v.received*10000/elapsed)/10:null;
+      const fps=v.track.getSettings().frameRate;
+      const width=v.frame?.displayWidth||v.videoWidth,height=v.frame?.displayHeight||v.videoHeight;
+      const path=v.reader?'Track':v.fallback?'Video (fallback)':'Video';
+      const slow=v.camera&&observed!==null&&observed<Math.min(fps||target,target)*.5;
+      v.slow=slow?(v.slow||0)+1:0;
+      const below=width<format.width||height<format.height||(fps>0&&fps<format.fps*0.99)||v.slow>=2;
+      inputs.push({path,width,height,configuredFps:fps,observedFps:observed,slow:v.slow>=2,
+        muted:v.track.muted,ageMs:Math.round(now-v.lastFrame),kind:l.kind});
+      sources.add((below?'⚠ ':'')+path+' '+width+'×'+height+(fps?' @ '+Math.round(fps*100)/100:'')+
+        (observed!==null?' / '+observed+' FPS':''));
     }
-    for(const v of pool.values())decoded.set(v,0);
-    ipc.send('pipeline',{renderFps:Math.round(frames*10000/elapsed)/10,
+    for(const v of pool.values())v.received=0;
+    ipc.send('pipeline',{inputs,visibility:document.visibilityState,renderFps:Math.round(frames*10000/elapsed)/10,
       renderMs:frames?Number((renderMs/frames).toFixed(2)):null,losses:lost,
       signalLost:visible(live).some(l=>['display','video'].includes(l.kind)&&(!pool.has(key(l))||pool.get(key(l)).lost)),
       audioDelayMs:session?.delay?Math.round(session.delay.delayTime.value*1000):null});
@@ -282,15 +367,20 @@ function compositor(ipc){
         timer=setTimeout(()=>{expired=true;reject(Error('Capture timeout'))},10000);
       });
       try{
-        v.srcObject=await Promise.race([request,timeout]);
-        await Promise.race([v.play(),timeout]);
+        v.stream=await Promise.race([request,timeout]);
+        v.track=v.stream.getVideoTracks()[0];
+        v.camera=l.kind==='video';
+        if(!await Promise.race([openReader(v),timeout])){
+          v.srcObject=v.stream;
+          await Promise.race([v.play(),timeout]);
+        }
       }finally{
         clearTimeout(timer);
-        if(expired&&!v.srcObject)request.then(stream=>stream.getTracks().forEach(t=>t.stop()),()=>{});
+        if(expired&&!v.stream)request.then(stream=>stream.getTracks().forEach(t=>t.stop()),()=>{});
       }
-      const track=v.srcObject.getVideoTracks()[0];
+      const track=v.track;
       if(track.readyState==='ended')throw Error('Signal lost');
-      v.camera=l.kind==='video';v.lastFrame=v.mutedAt=performance.now();
+      v.received=0;v.lastFrame=v.mutedAt=performance.now();
       track.onmute=()=>{v.mutedAt=performance.now()};
       track.onunmute=()=>{v.lastFrame=performance.now();v.lost=false;draw();if(draft)rehearse()};
       track.onended=()=>{
@@ -300,7 +390,7 @@ function compositor(ipc){
       };
       pool.set(key(l),v);
       if(initial!==format)retune(v);
-      observe(v,key(l));
+      if(v.reader)void readCamera(v,key(l));else observeVideo(v,key(l));
     }catch(e){stop(v);throw e}
   }
   // Serialize display requests. Coalesce pointer moves and newer cuts separately.
@@ -331,7 +421,7 @@ function compositor(ipc){
           live=scene;
           try{draw()}catch(error){live=prior;transition=null;draw();throw error}
           const first=scene.layers[0];
-          ipc.send('source-info',{label:scene.name||pool.get(key(first))?.srcObject.getVideoTracks()[0].label||first.kind});
+          ipc.send('source-info',{label:scene.name||pool.get(key(first))?.track.label||first.kind});
         }
         if(slot==='draft')rehearse();
         if(token)ipc.send('scene-result',{token,ok:true});

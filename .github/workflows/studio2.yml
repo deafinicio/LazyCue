@@ -34,13 +34,13 @@ jobs:
           & $compiler /Qp studio2/setup.iss
           if ($LASTEXITCODE) { throw 'Packaging failed' }
           $hash = (Get-FileHash dist/*.exe).Hash.ToLower()
-          "$hash  LazyCue-Studio-3.0.0-alpha.1-x64.exe" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          "$hash  LazyCue-Studio-3.0.0-alpha.2-x64.exe" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
           Get-FileHash dist/*.exe | Format-List
       - name: Install, verify a real title on the camera, and uninstall
         run: ./studio2/test-install.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: LazyCue-Studio-3.0.0-alpha.1-x64
+          name: LazyCue-Studio-3.0.0-alpha.2-x64
           path: dist/*
           if-no-files-found: error
   publish:
@@ -56,7 +56,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: LazyCue-Studio-3.0.0-alpha.1-x64
+          name: LazyCue-Studio-3.0.0-alpha.2-x64
           path: dist
       - name: Publish tested installer
         env:
@@ -70,6 +70,6 @@ jobs:
             sleep 15
           done
           test "$status" = success
-          if ! gh release view v3.0.0-alpha.1 >/dev/null 2>&1; then
-            gh release create v3.0.0-alpha.1 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "LazyCue Studio 3.0.0-alpha.1 · Windows x64" --notes-file studio2/RELEASE.md --prerelease --latest=false
+          if ! gh release view v3.0.0-alpha.2 >/dev/null 2>&1; then
+            gh release create v3.0.0-alpha.2 dist/*.exe dist/SHA256SUMS.txt --target "$GITHUB_SHA" --title "LazyCue Studio 3.0.0-alpha.2 · Windows x64" --notes-file studio2/RELEASE.md --prerelease --latest=false
           fi
