@@ -35,7 +35,7 @@ try{
     }
   });
   const code=['audio-choice.js','scene-editor.cjs','panel.cjs'].map(f=>fs.readFileSync('studio2/'+f,'utf8')).join('\n');
-  await page.addInitScript("if(window.top===window){let require=()=>({sharedTexture:{setSharedTextureReceiver:f=>window.receive=f},ipcRenderer:{on(){},send:(...args)=>window.ack=args,invoke:(...args)=>window.invoke(...args)}});"+code+'}');
+  await page.addInitScript("if(window.top===window){let require=()=>({sharedTexture:{setSharedTextureReceiver:f=>window.receive=f},ipcRenderer:{on:(k,f)=>{((window.ipcOn??={})[k]??=[]).push(f)},send:(...args)=>window.ack=args,invoke:(...args)=>window.invoke(...args)}});"+code+'}');
   await page.goto(root+'/control');
   const visit=tab=>page.click('#nav [data-tab="'+tab+'"]');
   await page.waitForSelector('#nav [data-tab=audio]');
@@ -54,6 +54,15 @@ try{
     assert.equal(await page.locator('#lc-pip').isVisible(),tab==='pip');
     const dup=await page.evaluate(()=>[...document.querySelectorAll('[id]')].filter(el=>document.getElementById(el.getAttribute('id'))!==el).map(el=>el.getAttribute('id')));
     assert.deepEqual(dup,[],tab);
+  }
+  await visit('stats');
+  for(const [verdict,text] of [[{state:'ok',fps:30,goal:30},/^✓ .*30 FPS: .*30$/],
+    [{state:'bad',reason:'rate',from:50,to:30},/^⚠ .*50.*30/],[{state:'bad',reason:'camera',fps:28.4,goal:30},/28\.4 \/ 30\.$/]]){
+    await page.evaluate(verdict=>{for(const f of window.ipcOn.performance)f(null,{verdict,cpu:12,renderFps:59.9,renderMs:3,memoryMB:640,gpuProcessCPU:7,
+      losses:0,directFrames:900,monitor:{enabled:true,fps:59.9,ms:4,max:9,skipped:0},inputs:[],
+      clients:[{id:1,width:1920,height:1080,format:'RGB24',limit:30,requested:30,fps:30,unique:30,repeats:0,missed:0,black:0}]})},verdict);
+    assert.match(await page.textContent('#lc-verdict'),text);
+    if(process.env.PANEL_TEST&&verdict.state==='ok')await page.screenshot({path:process.env.PANEL_TEST+'-verdict.png'});
   }
   await visit('connect');
   await page.click('#lc-lan');

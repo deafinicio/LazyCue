@@ -14,7 +14,7 @@ export async function soak(run,output,report,minutes){
   })()`);
   try{
     const end=performance.now()+minutes*60000;
-    let previous=0;
+    let previous=0,first=true;
     while(performance.now()<end){
       const start=performance.now(),reads=output.sent,repeats=output.repeated;
       await sleep(5000);
@@ -23,6 +23,10 @@ export async function soak(run,output,report,minutes){
       report(JSON.stringify({time:new Date().toISOString(),client:count-previous,fresh,
         elapsedMs:Math.round(performance.now()-start),rss:process.memoryUsage().rss,missed:output.dropped}));
       if(count<=previous||fresh<1||!output.active)throw Error('Camera stalled');
+      // Allow start-up in the first sample, then require the selected rate.
+      const rate=fresh*1000/(performance.now()-start);
+      if(!first&&rate<output.profile.fps*0.95)throw Error('Camera below profile: '+rate.toFixed(1)+' of '+output.profile.fps.toFixed(2)+' new FPS');
+      first=false;
       previous=count;
     }
   }finally{await run('window.soakVideo.srcObject.getTracks().forEach(t=>t.stop())')}

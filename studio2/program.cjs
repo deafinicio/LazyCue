@@ -3,6 +3,25 @@
 const {ipcRenderer:ipc}=require('electron');
 // One capture per device, shared by the independent rehearsal and on-air
 // compositions. Only the on-air canvas is attached to the Program DOM.
+// Choose which input frames to draw when the camera is faster than the output.
+// Works on capture timestamps (ms), so a late delivery cannot change the choice.
+// Near-integer ratios (59.94 -> 30) take exactly every Nth frame. Other ratios
+// (50 -> 30) keep the average rate and cannot be perfectly even.
+function cadence(source,target){
+  const period=1000/target;
+  let interval=1000/source,last,next;
+  return time=>{
+    const delta=time-last;
+    last=time;
+    if(next===undefined||delta<=0||delta>1000){next=time+period;return true}
+    if(delta<interval*1.5)interval+=(delta-interval)/32;
+    if(time+interval/2<next)return false;
+    const ratio=period/interval,whole=Math.round(ratio);
+    next=Math.abs(ratio-whole)<whole*0.01?time+period:next+period;
+    if(next<=time)next=time+period;
+    return true;
+  };
+}
 function compositor(ipc){
   function canvas(w=1920,h=1080){
     const c=document.createElement('canvas');
@@ -243,12 +262,7 @@ function compositor(ipc){
     if(v.lost&&!v.track.muted)v.lost=false;
     v.received++;
     // Keep draining the input even when the selected output is slower.
-    // Accumulate fractional periods instead of rounding 59.94/25 to an integer.
-    if(v.samplePeriod){
-      const time=v.lastFrame,period=v.samplePeriod;
-      if(time+0.5<v.nextSample)return;
-      v.nextSample=v.nextSample>time-period?v.nextSample+period:time+period;
-    }
+    if(v.cadence&&!v.cadence(v.frame?v.frame.timestamp/1000:v.lastFrame))return;
     if(now!==lastDraft&&draft?.layers.some(l=>!l.hidden&&key(l)===id)){
       lastDraft=now;
       rehearse();
@@ -333,25 +347,32 @@ function compositor(ipc){
       return v&&!v.reader&&age>=(v.requestVideoFrameCallback?85:15)&&v.currentTime!==v.lastRendered;
     }))draw();
   }
-  function captureSize(){
-    return {width:{ideal:format.width},height:{ideal:format.height},frameRate:{ideal:target,max:target}};
+  function captureSize(camera){
+    // Ask cameras for their full rate and drop frames here. With a maximum
+    // Chromium drops them first, unevenly when the rates are not exact multiples.
+    const full=target%25===0?50:60;
+    return {width:{ideal:format.width},height:{ideal:format.height},
+      frameRate:camera?{ideal:full}:{ideal:target,max:target}};
+  }
+  function pace(v){
+    const rate=v.track.getSettings().frameRate;
+    v.cadence=v.camera&&rate>target*1.01?cadence(rate,target):null;
   }
   function retune(v){
     const track=v.track;
     const {width,height,frameRate}=track.getSettings();
-    v.nextSample=v.samplePeriod=0;
     // A lower output profile does not require renegotiating a working
     // camera. Keep the original track while it covers the new 16:9 profile.
     if(v.reader&&!v.tuning&&width>=format.width&&height>=format.height&&
-      width*format.height===height*format.width&&frameRate>=target-0.001){
-      if(frameRate>target+0.001)v.samplePeriod=1000/target;
+      width*format.height===height*format.width&&frameRate>=target*0.998){
+      pace(v);
       return;
     }
     const token=v.tuning={};
-    track.applyConstraints({...track.getConstraints(),...captureSize()})
+    track.applyConstraints({...track.getConstraints(),...captureSize(v.camera)})
       .catch(()=>{
         if(!v.closed&&v.tuning===token)ipc.send('source-info',{error:'IN · '+track.label+' · '+format.width+'×'+format.height+' @ '+target});
-      }).finally(()=>{if(v.tuning===token)v.tuning=null});
+      }).finally(()=>{if(v.tuning===token){v.tuning=null;pace(v)}});
   }
   function setRate(fps){
     target=fps;
@@ -386,7 +407,7 @@ function compositor(ipc){
       const slow=v.camera&&observed!==null&&observed<Math.min(fps||target,target)*.5;
       v.slow=slow?(v.slow||0)+1:0;
       const below=width<format.width||height<format.height||(fps>0&&fps<format.fps*0.99)||v.slow>=2;
-      inputs.push({path,width,height,format:v.frame?.format||null,rateLimited:!!v.samplePeriod,configuredFps:fps,observedFps:observed,slow:v.slow>=2,
+      inputs.push({path,width,height,format:v.frame?.format||null,rateLimited:!!v.cadence,configuredFps:fps,observedFps:observed,slow:v.slow>=2,
         muted:v.track.muted,ageMs:Math.round(now-v.lastFrame),kind:l.kind});
       sources.add((below?'⚠ ':'')+path+' '+width+'×'+height+(fps?' @ '+Math.round(fps*100)/100:'')+
         (observed!==null?' / '+observed+' FPS':''));
@@ -409,7 +430,7 @@ function compositor(ipc){
     if(['black','bars','chart','motion'].includes(l.kind)||pool.has(key(l)))return;
     const v=document.createElement('video');
     v.muted=true;v.playsInline=true;
-    const initial=format,size=captureSize();
+    const initial=format,size=captureSize(l.kind==='video');
     try{
       if(l.kind==='display')await ipc.invoke('choose-display',l.id);
       const request=l.kind==='display'?navigator.mediaDevices.getDisplayMedia({video:size,audio:false}):
@@ -442,7 +463,7 @@ function compositor(ipc){
         ipc.send('source-info',{error:'Signal lost · '+(l.label||track.label)});
       };
       pool.set(key(l),v);
-      if(initial!==format)retune(v);
+      if(initial!==format)retune(v);else pace(v);
       if(v.reader)void readCamera(v,key(l));else observeVideo(v,key(l));
     }catch(e){stop(v);throw e}
   }

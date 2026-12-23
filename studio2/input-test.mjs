@@ -49,6 +49,11 @@ export async function testInput(panel,history,report,sleep){
       if(steady.every(x=>x.inputs[0].observedFps>=10&&x.renderFps>=10&&x.monitor?.fps>=10&&
           (index===1?x.inputs[0].rateLimited&&x.renderFps<29:!x.inputs[0].rateLimited&&x.fastFrames>0))){
         for(const s of steady)report('Synthetic input '+id+' · '+s.inputs[0].observedFps+' FPS · Render '+s.renderFps+' · Program '+s.monitor.fps+' · '+s.path);
+        // Software-only build runners cannot reach the profile. Never hide it.
+        const goal=index===1?25:60000/1001;
+        const low=steady.filter(s=>s.renderFps<goal*0.97);
+        if(low.length)report('WARN '+id+' below profile: Render '+low.map(s=>s.renderFps).join(', '));
+        if(low.length&&process.argv.includes('--strict-fps'))throw Error('Render below profile at '+id);
         ok=true;
         break;
       }

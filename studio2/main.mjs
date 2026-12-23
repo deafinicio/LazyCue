@@ -1,4 +1,4 @@
-import {distribution} from './statistics.mjs';
+import {distribution,assess} from './statistics.mjs';
 import {CameraSession,supported} from './mf/session.mjs';
 import {adapters,diagnose,validPort,matchFirewall} from './network.mjs';
 import {profile,profiles,export709} from './profiles.mjs';
@@ -218,6 +218,7 @@ async function main(){
       codec:recorder?.streaming?recorder.codec:null};
     history.push(entry);
     if(history.length>600)history.shift();
+    entry.verdict=assess(history,selected.fps);
     notify('performance',entry);
   },1000);
   telemetry.unref();

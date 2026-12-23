@@ -99,7 +99,7 @@ try{
   assert.ok(result.moved);
   assert.deepEqual(result.reserve,[17,21,30]);
   assert.deepEqual(result.dimensions,[1280,720]);
-  assert.deepEqual(result.constraints,[{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:25,max:25}}]);
+  assert.deepEqual(result.constraints,[{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:50}}]);
   assert.deepEqual(result.scenePixel,[0,0,0]);
   assert.deepEqual(result.livePixel,[255,0,0]);
   assert.deepEqual(result.adjusted,[0,0,0]);

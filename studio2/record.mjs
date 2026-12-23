@@ -1,6 +1,6 @@
 import {broadcast,destination} from './broadcast.mjs';
 import {matrix} from './profiles.mjs';
-import {probe} from './encoders.mjs';
+import {probe,liveRate} from './encoders.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -27,7 +27,10 @@ export class Recording {
     this.codec=null;
     this.sentStart=false;
     this.url=url;
-    this.profile=device.profile;this.inputMatrix=device.matrix;
+    this.profile=url&&device.liveRate?{...device.profile,liveRate:device.liveRate}:device.profile;
+    // The WebM feeds the H.264 encoder. Keep it clearly above the stream rate.
+    if(url&&device.profile)device={...device,videoRate:Math.max(device.videoRate||0,liveRate(this.profile)*1500)};
+    this.inputMatrix=device.matrix;
     const file=this.file=fs.createWriteStream(this.path,{flags:'wx'});
     this.done=finished(file).catch(e=>{this.failure=e.code||'Write failed'});
     file.once('error',e=>{

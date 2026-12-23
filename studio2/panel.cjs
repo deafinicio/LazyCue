@@ -32,7 +32,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   ].join('\n');
   document.head.append(style);
   document.title='LazyCue Studio 3 Alpha';
-  $('about').textContent='LazyCue Studio · 3.0.0-alpha.4';
+  $('about').textContent='LazyCue Studio · 3.0.0-alpha.5';
   const strip=document.createElement('section');
   strip.id='lc-strip';
   strip.innerHTML='<select id="lc-input"></select><button id="lc-rescan">↻</button><button id="lc-take"></button><small id="lc-info" role="status">TEST</small><button id="lc-record">● REC</button><button id="lc-camera"></button><button id="lc-lan"></button>';
@@ -85,6 +85,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   preference('channels',t('Запит входу','Input request'),[[2,'Stereo'],[1,'Mono']]);
   preference('audioRate','Opus',[[192000,'192 kbps'],[256000,'256 kbps']]);
   preference('videoRate','VP8',[[8000000,'8 Mbps'],[12000000,'12 Mbps'],[16000000,'16 Mbps']]);
+  preference('liveRate','LIVE H.264',[[0,t('Авто за профілем','Auto by profile')],[4500,'4.5 Mbps'],[6000,'6 Mbps'],[9000,'9 Mbps'],[12000,'12 Mbps']]);
   $('delay').value=localStorage.getItem('lc-sync')||0;
   $('delay').parentElement.firstChild.textContent=t('Синхронізація REC / LIVE, мс (+ звук, − відео) ','REC / LIVE sync, ms (+ audio, − video) ');
   $('delay').onchange=()=>localStorage.setItem('lc-sync',String(Math.max(-120,Math.min(1500,+$('delay').value||0))));
@@ -313,7 +314,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     stopMonitor();rec.disabled=listen.disabled=true;
     try{await call('record',{start:rec.getAttribute('aria-pressed')!=='true',encoder:encoder.value,gpu:gpu.checked,device:{
       matrix:settings.matrix.value,inputs:[audio.value,second.value],mix:mix(),latency:settings.latency.value,
-      channels:+settings.channels.value,audioRate:+settings.audioRate.value,videoRate:+settings.videoRate.value},url});$('stream').value=''}
+      channels:+settings.channels.value,audioRate:+settings.audioRate.value,videoRate:+settings.videoRate.value,liveRate:+settings.liveRate.value},url});$('stream').value=''}
     catch(e){rec.disabled=listen.disabled=false;throw e}
   })}
   const input=$('lc-input'),info=$('lc-info'),cam=$('lc-camera'),lan=$('lc-lan');
@@ -562,6 +563,26 @@ window.addEventListener('DOMContentLoaded',()=>{
   clients.style.cssText='width:100%;line-height:1.7;font-variant-numeric:tabular-nums;white-space:pre-line';
   exportStats.textContent=t('Зберегти звіт JSON','Save JSON report');
   exportStats.onclick=()=>handle(async()=>{if(await call('diagnostics'))message(t('Звіт збережено','Report saved'))});
+  const verdict=document.createElement('strong');
+  verdict.id='lc-verdict';verdict.setAttribute('role','status');verdict.style.cssText='width:100%;line-height:1.5';
+  function judge(v){
+    const n=x=>String(x);
+    const why={
+      source:t('Чесні FPS: вибери камеру як джерело.','Real FPS: select a camera source.'),
+      measure:t('Чесні FPS: вимірюю, зачекай 10 секунд.','Real FPS: measuring, wait 10 seconds.'),
+      client:t('Чесні FPS: увімкни CAM і відкрий камеру в Meet, Zoom або Teams.','Real FPS: turn CAM on and open the camera in Meet, Zoom or Teams.'),
+      rate:t('ні. Джерело ','no. Source ')+n(v.from)+t(' не ділиться рівно на профіль ',' does not divide evenly into profile ')+n(v.to)+
+        t('. Вибери однакову частоту або рівно вдвічі меншу.','. Select the same rate or exactly half.'),
+      'client-rate':t('ні. Програма дзвінка читає ','no. The call client reads ')+n(v.to)+t(' з профілю ',' from profile ')+n(v.from)+
+        t('. Зміни профіль на 29.97, 30, 59.94 або 60.','. Change the profile to 29.97, 30, 59.94 or 60.'),
+      input:t('ні. Замало кадрів надходить від джерела.','no. The source delivers too few frames.'),
+      render:t('ні. Комп’ютер не встигає малювати Program.','no. This computer cannot draw Program in time.'),
+      camera:t('ні. Кадри губляться між Program і віртуальною камерою.','no. Frames are lost between Program and the virtual camera.')};
+    if(v.state==='ok')return '✓ '+t('Чесні ','Real ')+n(v.goal)+' FPS: '+t('так, нових кадрів за секунду ','yes, new frames per second ')+n(v.fps);
+    if(v.state!=='bad')return why[v.reason];
+    return '⚠ '+t('Чесні FPS: ','Real FPS: ')+why[v.reason]+(v.fps!==undefined&&v.reason!=='client-rate'?' '+n(v.fps)+' / '+n(v.goal)+'.':'');
+  }
+  pane('stats',t('Чи отримує дзвінок повну частоту','Does the call receive the full rate'),verdict);
   pane('stats',t('Відео за останню хвилину · FPS','Video over the last minute · FPS'),perf,graph,summary,exportStats);
   const explain=document.createElement('small');
   explain.textContent=t('Вік кадру вимірюємо від публікації до читання. Нерухомий кадр може повторюватися. Для перевірки вибери «Рух і номер кадру» перед ефіром.',
@@ -571,6 +592,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     const list=s.clients||[],colours=['#aaf570','#50dbea','#ffaa6c'];
     history.push([s.renderFps,s.monitor?.enabled?s.monitor.fps:null,list.length?Math.max(...list.map(c=>c.unique)):null]);
     if(history.length>60)history.shift();
+    if(s.verdict)verdict.textContent=judge(s.verdict);
     if(document.body.dataset.workspace!=='stats')return;
     const ctx=graph.getContext('2d');
     ctx.clearRect(0,0,960,154);ctx.font='14px sans-serif';

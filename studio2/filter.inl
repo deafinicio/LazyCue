@@ -98,7 +98,9 @@
             ++c->repeats;InterlockedIncrement64(&s->repeats);
         }else if(s->phase&&c->age>0&&c->age<period&&period<=target+1){
             // Bound the optional phase servo to 0.25 ms per fresh sample.
-            LONG64 error=20000-c->age;
+            // Read a third of a period after publication. A 2 ms goal sits on the
+            // edge: ordinary publish jitter turns it into repeats and skips.
+            LONG64 error=target/3-c->age;
             if(error<-period/2)error+=period;
             pace.adjust=error>2500?2500:error<-2500?-2500:error;
         }

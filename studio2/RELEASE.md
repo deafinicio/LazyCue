@@ -1,21 +1,21 @@
-# LazyCue Studio 3.0.0-alpha.4 · Windows x64
+# LazyCue Studio 3.0.0-alpha.5 · Windows x64
 
-## Повний кадр Program і перемикання профілів
+## Рівні 30 FPS для Meet, Zoom і Teams
 
-- Вікно Program зменшує всю текстуру D3D11 до розміру перегляду. Масштабування монітора не змінює кадр для віртуальної камери.
-- Якщо прямий вхід 16∶9 вже покриває новий профіль, студія зберігає параметри захоплення й обмежує частоту малювання на виході. Для іншої роздільної здатності створюється нове полотно.
-- Для однієї камери без корекції, PiP та переходів у розмірі виходу спрощено малювання й передачу кадру в «Репетицію». Віртуальна камера зберігає графіку Program.
-- Статистика для одного клієнта розділяє частоту читання й кількість нових кадрів. Частоту на боці віддаленого учасника студія не вимірює.
+- Якщо камера швидша за профіль, студія бере рівно кожен другий кадр за часом зйомки. Джерело 59,94 або 60 дає рівні 29,97 або 30.
+- У «Статистиці» з’явилася відповідь «Чесні FPS»: так чи ні, і де губляться кадри. Вона оцінює шлях до програми дзвінка, а не картинку в глядача.
+- «Фазова корекція» тепер має запас у третину кадру. Вона досі тестова й вимкнена за замовчуванням.
+- Бітрейт LIVE залежить від профілю: 9 Мбіт/с для 1080p60, 6 для 1080p30. Його можна вибрати вручну. Для Twitch вибери 6 Мбіт/с.
 
-Закрий студію та клієнти камери перед оновленням попередньої Alpha. Версія 2.6.0 залишається окремо. Перевір частоту на своєму обладнанні перед ефіром.
+Закрий студію та клієнти камери перед оновленням. Версія 2.6.0 залишається окремо. Перевір частоту на своєму обладнанні перед ефіром.
 
-## Full Program frame and profile changes
+## Steady 30 FPS for Meet, Zoom and Teams
 
-- The Program monitor fits the complete D3D11 frame into its canvas. The monitor size does not change the virtual camera frame.
-- A direct 16∶9 camera track can stay at its original resolution and rate when it covers a smaller output profile. The compositor samples it at the selected rate and replaces the drawing surface on resolution changes.
-- An unmodified single camera matching the output size uses a shorter draw path and a cloned frame for Rehearsal. Program overlays remain on the virtual camera.
-- Single-client telemetry distinguishes read FPS from new publications. Remote conferencing frame rates are outside this measurement.
+- When a camera is faster than the profile, Studio takes exactly every second frame by capture time. 59.94 or 60 FPS sources give an even 29.97 or 30.
+- Statistics answers whether the call client receives real FPS and names the stage that loses frames. It does not measure the remote viewer.
+- Phase correction now keeps a margin of one third of a frame. It stays experimental and off by default.
+- LIVE bitrate follows the profile: 9 Mbps for 1080p60, 6 for 1080p30, with a manual choice. Select 6 Mbps for Twitch.
 
 Close camera clients and Studio before upgrading in place. Stable 2.6.0 remains separate. Verify performance on your capture hardware before a show.
 
-[Інструкція / Guide](https://github.com/deafinicio/LazyCue/blob/v3.0.0-alpha.4/STUDIO2.md)
+[Інструкція / Guide](https://github.com/deafinicio/LazyCue/blob/v3.0.0-alpha.5/STUDIO2.md)
